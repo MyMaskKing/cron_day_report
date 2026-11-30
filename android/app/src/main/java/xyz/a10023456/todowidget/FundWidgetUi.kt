@@ -85,6 +85,11 @@ private fun FundRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) {
         context, WidgetModule.FUND, widgetId, FundWidgetResponse.serializer()
     )
     val baseUrl = Prefs.getBaseUrl(context, widgetId)
+    val size = LocalSize.current
+    android.util.Log.d(
+        "TodoWidget",
+        "FundRoot widget=$widgetId size=${size.width.value.toInt()}x${size.height.value.toInt()} large=${mwIsLarge(size)}"
+    )
     Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
         ModuleScaffold(frame.opacity, dark) {
             if (!frame.ready) {
@@ -116,8 +121,9 @@ private fun FundRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) {
                 }
             )
             Column(
+                // 4×2 预算仅 110dp，body 上下边距收紧到 4，给内容让位
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
             ) {
                 when {
                     data != null && !data.isEmptyPortfolio() -> {
@@ -180,55 +186,54 @@ private fun FundSmall(
     val raw = mwRaw(dark)
     val openUrl = fullFundUrl(baseUrl, data.open_path)
     if (frame.failed) FundFailedLine(frame, dark)
-    ModuleCard(frame.opacity, dark) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().then(
-                if (openUrl != null) {
-                    GlanceModifier.clickable(
-                        actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
-                    )
-                } else GlanceModifier
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(
-                    "现值（元）",
-                    style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10)),
-                    maxLines = 1
+    // 4×2 回归 demo 结构：裸 hero（不套白卡省 12dp 内边距）+ 底部信息行
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().then(
+            if (openUrl != null) {
+                GlanceModifier.clickable(
+                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
                 )
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    mwNum(data.totals.value, 0),
-                    style = TextStyle(
-                        color = w.text,
-                        fontSize = mwFs(frame.fontScale, 19),
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    "${signed(data.totals.profit, 0)}（${signedPct(data.totals.rate)}）",
-                    style = TextStyle(
-                        color = fundColor(data.totals.profit, dark),
-                        fontSize = mwFs(frame.fontScale, 10),
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
-            }
-            Spacer(GlanceModifier.width(6.dp))
-            val points = data.profit_series.map { it.profit }
-            if (points.size >= 2) {
-                Sparkline(
-                    values = points,
-                    color = if (data.totals.profit >= 0) raw.red else raw.green,
-                    widthDp = 84.dp,
-                    heightDp = 40.dp,
-                    dotStroke = raw.card
-                )
-            }
+            } else GlanceModifier
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                "现值（元）",
+                style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10)),
+                maxLines = 1
+            )
+            Spacer(GlanceModifier.height(1.dp))
+            Text(
+                mwNum(data.totals.value, 0),
+                style = TextStyle(
+                    color = w.text,
+                    fontSize = mwFs(frame.fontScale, 16),
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+            Spacer(GlanceModifier.height(1.dp))
+            Text(
+                "${signed(data.totals.profit, 0)}（${signedPct(data.totals.rate)}）",
+                style = TextStyle(
+                    color = fundColor(data.totals.profit, dark),
+                    fontSize = mwFs(frame.fontScale, 10),
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+        }
+        Spacer(GlanceModifier.width(6.dp))
+        val points = data.profit_series.map { it.profit }
+        if (points.size >= 2) {
+            Sparkline(
+                values = points,
+                color = if (data.totals.profit >= 0) raw.red else raw.green,
+                widthDp = 80.dp,
+                heightDp = 36.dp,
+                dotStroke = raw.card
+            )
         }
     }
     Spacer(GlanceModifier.height(4.dp))

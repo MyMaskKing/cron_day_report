@@ -106,6 +106,11 @@ private fun WeightRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int)
         context, WidgetModule.WEIGHT, widgetId, WeightWidgetResponse.serializer()
     )
     val baseUrl = Prefs.getBaseUrl(context, widgetId)
+    val size = LocalSize.current
+    android.util.Log.d(
+        "TodoWidget",
+        "WeightRoot widget=$widgetId size=${size.width.value.toInt()}x${size.height.value.toInt()} large=${mwIsLarge(size)}"
+    )
     Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
         ModuleScaffold(frame.opacity, dark) {
             if (!frame.ready) {
@@ -132,8 +137,9 @@ private fun WeightRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int)
                     }
                 } else null
             )
+            // 4×2 预算仅 110dp，body 上下边距收紧到 4，给内容让位
             val bodyModifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
+                .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
             Column(modifier = bodyModifier) {
                 when {
                     data != null && data.members.isNotEmpty() -> {
@@ -205,62 +211,61 @@ private fun WeightSmall(
     if (frame.failed) {
         WeightFailedLine(frame, dark)
     }
-    ModuleCard(frame.opacity, dark) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().then(
-                if (openUrl != null) {
-                    GlanceModifier.clickable(
-                        actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
-                    )
-                } else GlanceModifier
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(
-                    "${member.name} · 今日",
-                    style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10)),
-                    maxLines = 1
+    // 4×2 回归 demo 结构：裸 hero（不套白卡省 12dp 内边距）+ 底部成员条
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().then(
+            if (openUrl != null) {
+                GlanceModifier.clickable(
+                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
                 )
-                Spacer(GlanceModifier.height(2.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    val latest = data.displayWeight(s?.latest_weight)
-                    Text(
-                        if (latest != null) mwNum(latest, 1) else "--",
-                        style = TextStyle(
-                            color = w.text,
-                            fontSize = mwFs(frame.fontScale, 19),
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Spacer(GlanceModifier.width(3.dp))
-                    Text(
-                        data.unitLabel,
-                        style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 11))
-                    )
-                }
-                Spacer(GlanceModifier.height(2.dp))
+            } else GlanceModifier
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                "${member.name} · 今日",
+                style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10)),
+                maxLines = 1
+            )
+            Spacer(GlanceModifier.height(1.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                val latest = data.displayWeight(s?.latest_weight)
                 Text(
-                    weightDeltaText(s?.delta?.let { data.displayWeight(it) }, data.unitLabel),
+                    if (latest != null) mwNum(latest, 1) else "--",
                     style = TextStyle(
-                        color = weightDeltaColor(s?.delta, dark),
-                        fontSize = mwFs(frame.fontScale, 10)
-                    ),
-                    maxLines = 1
+                        color = w.text,
+                        fontSize = mwFs(frame.fontScale, 16),
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Spacer(GlanceModifier.width(3.dp))
+                Text(
+                    data.unitLabel,
+                    style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10))
                 )
             }
-            Spacer(GlanceModifier.width(6.dp))
-            val points = s?.points.orEmpty().mapNotNull { data.displayWeight(it.weight) }
-            if (points.size >= 2) {
-                Sparkline(
-                    values = points,
-                    color = mwRaw(dark).blue,
-                    widthDp = 84.dp,
-                    heightDp = 40.dp,
-                    showAvg = false,
-                    dotStroke = mwRaw(dark).card
-                )
-            }
+            Spacer(GlanceModifier.height(1.dp))
+            Text(
+                weightDeltaText(s?.delta?.let { data.displayWeight(it) }, data.unitLabel),
+                style = TextStyle(
+                    color = weightDeltaColor(s?.delta, dark),
+                    fontSize = mwFs(frame.fontScale, 10)
+                ),
+                maxLines = 1
+            )
+        }
+        Spacer(GlanceModifier.width(6.dp))
+        val points = s?.points.orEmpty().mapNotNull { data.displayWeight(it.weight) }
+        if (points.size >= 2) {
+            Sparkline(
+                values = points,
+                color = mwRaw(dark).blue,
+                widthDp = 80.dp,
+                heightDp = 36.dp,
+                showAvg = false,
+                dotStroke = mwRaw(dark).card
+            )
         }
     }
     Spacer(GlanceModifier.height(4.dp))
@@ -480,7 +485,7 @@ private fun MemberSegRow(
                             )
                         )
                     )
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(

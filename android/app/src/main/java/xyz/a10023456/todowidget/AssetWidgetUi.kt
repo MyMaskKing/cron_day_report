@@ -111,6 +111,11 @@ private fun AssetRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) 
         context, WidgetModule.ASSET, widgetId, AssetWidgetResponse.serializer()
     )
     val baseUrl = Prefs.getBaseUrl(context, widgetId)
+    val size = LocalSize.current
+    android.util.Log.d(
+        "TodoWidget",
+        "AssetRoot widget=$widgetId size=${size.width.value.toInt()}x${size.height.value.toInt()} large=${mwIsLarge(size)}"
+    )
     Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
         ModuleScaffold(frame.opacity, dark) {
             if (!frame.ready) {
@@ -137,8 +142,9 @@ private fun AssetRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) 
                 }
             )
             Column(
+                // 4×2 预算仅 110dp，body 上下边距收紧到 4，给内容让位
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
             ) {
                 when {
                     data != null && !data.month.isNullOrBlank() -> {
@@ -201,75 +207,91 @@ private fun AssetSmall(
     val raw = mwRaw(dark)
     val openUrl = fullAssetUrl(baseUrl, data.open_path)
     if (frame.failed) AssetFailedLine(frame, dark)
-    ModuleCard(frame.opacity, dark) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().then(
-                if (openUrl != null) {
-                    GlanceModifier.clickable(
-                        actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
-                    )
-                } else GlanceModifier
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(
-                    "净资产（元）",
-                    style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10)),
-                    maxLines = 1
+    // 4×2 回归 demo 结构：裸 hero（不套白卡省 12dp 内边距）+ 底部目标行
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().then(
+            if (openUrl != null) {
+                GlanceModifier.clickable(
+                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
                 )
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    mwNum(data.latest.net_worth, 0),
-                    style = TextStyle(
-                        color = w.text,
-                        fontSize = mwFs(frame.fontScale, 19),
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
-                Spacer(GlanceModifier.height(2.dp))
-                val change = data.net_worth_change
-                val changeText = when {
-                    change == null -> "暂无上月对比"
-                    change > 0 -> "↑+${mwNum(change, 0)} 较上月"
-                    change < 0 -> "↓${mwNum(change, 0)} 较上月"
-                    else -> "持平 · 较上月"
-                }
-                Text(
-                    changeText,
-                    style = TextStyle(
-                        color = assetColor(change, dark),
-                        fontSize = mwFs(frame.fontScale, 10),
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
+            } else GlanceModifier
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                "净资产（元）",
+                style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10)),
+                maxLines = 1
+            )
+            Spacer(GlanceModifier.height(1.dp))
+            Text(
+                mwNum(data.latest.net_worth, 0),
+                style = TextStyle(
+                    color = w.text,
+                    fontSize = mwFs(frame.fontScale, 16),
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+            Spacer(GlanceModifier.height(1.dp))
+            val change = data.net_worth_change
+            val changeText = when {
+                change == null -> "暂无上月对比"
+                change > 0 -> "↑+${mwNum(change, 0)} 较上月"
+                change < 0 -> "↓${mwNum(change, 0)} 较上月"
+                else -> "持平 · 较上月"
             }
-            Spacer(GlanceModifier.width(6.dp))
-            val points = data.net_series.map { it.net }
-            if (points.size >= 2) {
-                Sparkline(
-                    values = points,
-                    color = raw.green,
-                    widthDp = 84.dp,
-                    heightDp = 40.dp,
-                    showArea = true,
-                    dotStroke = raw.card
-                )
-            }
+            Text(
+                changeText,
+                style = TextStyle(
+                    color = assetColor(change, dark),
+                    fontSize = mwFs(frame.fontScale, 10),
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+        }
+        Spacer(GlanceModifier.width(6.dp))
+        val points = data.net_series.map { it.net }
+        if (points.size >= 2) {
+            Sparkline(
+                values = points,
+                color = raw.green,
+                widthDp = 80.dp,
+                heightDp = 36.dp,
+                showArea = true,
+                dotStroke = raw.card
+            )
         }
     }
     val goal = data.goal
     if (goal != null && goal.target > 0) {
         Spacer(GlanceModifier.height(4.dp))
-        GoalProgressBar(goal, thin = true, dark = dark)
-        Spacer(GlanceModifier.height(3.dp))
-        Text(
-            "🎯 年度目标 ${wan(goal.target)} · 已完成 ${mwNum(goal.progress, 0)}%",
-            style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 9)),
-            maxLines = 1
-        )
+        // 小卡单行：固定宽细进度条 + 百分比，避免两行文字撑爆 110dp
+        val trackW = 64.dp
+        val frac = (goal.progress.coerceIn(0.0, 100.0) / 100.0).toFloat()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = GlanceModifier.width(trackW).height(4.dp)
+                    .background(ColorProvider(raw.sub.copy(alpha = 0.15f)))
+                    .cornerRadius(50.dp)
+            ) {
+                if (frac > 0.01f) {
+                    Box(
+                        modifier = GlanceModifier.width(trackW * frac).height(4.dp)
+                            .background(ColorProvider(raw.brand))
+                            .cornerRadius(50.dp)
+                    ) {}
+                }
+            }
+            Spacer(GlanceModifier.width(6.dp))
+            Text(
+                "🎯 目标 ${mwNum(goal.progress, 0)}%",
+                style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 9)),
+                maxLines = 1
+            )
+        }
     }
 }
 
