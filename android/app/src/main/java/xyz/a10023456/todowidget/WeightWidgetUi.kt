@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
@@ -16,7 +17,6 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.border
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -414,8 +414,9 @@ private fun MemberRow(
                         fontSize = mwFs(frame.fontScale, 10),
                         fontWeight = FontWeight.Bold
                     ),
+                    // Glance 1.1.0 无 border 修饰，用品牌淡底胶囊替代描边按钮
                     modifier = GlanceModifier
-                        .border(1.dp, raw.brand)
+                        .background(ColorProvider(raw.brand.copy(alpha = 0.15f)))
                         .cornerRadius(6.dp)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                         .clickable(

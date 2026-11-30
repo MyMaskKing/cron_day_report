@@ -90,7 +90,8 @@ private val DarkRaw = MWRawColors(
     card = Color(0xFF38383A)
 )
 
-private class MWColors(r: MWRawColors) {
+/** 三模块统一语义色（ColorProvider 形态，供 Glance 组件直接消费）。public 以支撑跨文件 [mwColors] 返回类型。 */
+class MWColors(r: MWRawColors) {
     val text = ColorProvider(r.text)
     val sub = ColorProvider(r.sub)
     val brand = ColorProvider(r.brand)

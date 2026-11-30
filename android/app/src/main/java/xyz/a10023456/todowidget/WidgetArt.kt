@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
-import androidx.glance.LocalDensity
+import androidx.glance.LocalContext
 import androidx.glance.layout.height
 import androidx.glance.layout.width
 import androidx.glance.appwidget.cornerRadius
@@ -132,9 +132,11 @@ fun Sparkline(
     tiny: Boolean = false,
     dotStroke: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.White
 ) {
-    val density = LocalDensity.current
-    val widthPx = with(density) { widthDp.roundToPx() }
-    val heightPx = with(density) { heightDp.roundToPx() }
+    // Glance 1.1.0 无 LocalDensity（1.2.0 才有），用 displayMetrics.density 手算 dp→px
+    val context = LocalContext.current
+    val density = context.resources.displayMetrics.density
+    val widthPx = (widthDp.value * density).toInt()
+    val heightPx = (heightDp.value * density).toInt()
     val bitmap = remember(values, widthPx, heightPx, color, showAvg, showArea, tiny, dotStroke) {
         WidgetArt.sparkBitmap(
             widthPx = widthPx,

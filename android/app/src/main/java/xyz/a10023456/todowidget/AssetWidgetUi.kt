@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
@@ -20,6 +21,7 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
+import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
@@ -399,7 +401,7 @@ private fun AssetLarge(
 }
 
 @Composable
-private fun AssetStatCell(
+private fun RowScope.AssetStatCell(
     label: String,
     value: String,
     valueColor: ColorProvider,
@@ -425,47 +427,50 @@ private fun AssetStatCell(
     }
 }
 
-/** 目标进度条：品牌紫填充 + 次级灰轨道，weight 比例切分宽度。 */
+/**
+ * 目标进度条：品牌紫填充 + 次级灰轨道，按比例切固定 dp 宽度。
+ * Glance 1.1.0 的 defaultWeight() 无参，不支持自定义权重，可用宽 = 组件宽 - body(20) - 卡片(20)。
+ */
 @Composable
 private fun GoalProgressBar(goal: AssetGoal, thin: Boolean, dark: Boolean) {
     val raw = mwRaw(dark)
-    val pct = goal.progress.coerceIn(0.0, 100.0).toFloat()
+    val frac = (goal.progress.coerceIn(0.0, 100.0) / 100.0).toFloat()
     val barHeight = if (thin) 4.dp else 8.dp
-    Row(
+    val barWidth = LocalSize.current.width - 40.dp
+    Box(
         modifier = GlanceModifier.fillMaxWidth().height(barHeight)
             .background(ColorProvider(raw.sub.copy(alpha = 0.15f)))
             .cornerRadius(50.dp)
     ) {
-        if (pct > 0.5f) {
+        if (frac > 0.005f) {
             Box(
-                modifier = GlanceModifier.defaultWeight(pct)
+                modifier = GlanceModifier
+                    .width(barWidth * frac)
                     .height(barHeight)
                     .background(ColorProvider(raw.brand))
                     .cornerRadius(50.dp)
             ) {}
         }
-        val rest = 100f - pct
-        if (rest > 0.5f) {
-            Box(modifier = GlanceModifier.defaultWeight(rest).height(barHeight)) {}
-        }
     }
 }
 
-/** 堆叠分布条：按各类型余额比例切 weight，信用负债同条展示（暖橙）。 */
+/** 堆叠分布条：按各类型余额比例切固定 dp 宽度，信用负债同条展示（暖橙）。 */
 @Composable
 private fun DistributionBar(data: AssetWidgetResponse, dark: Boolean) {
     val total = data.type_totals.sumOf { it.balance }
     if (total <= 0) return
+    val barWidth = LocalSize.current.width - 40.dp
     Row(
         modifier = GlanceModifier.fillMaxWidth().height(8.dp)
             .background(ColorProvider(mwRaw(dark).sub.copy(alpha = 0.15f)))
             .cornerRadius(50.dp)
     ) {
         data.type_totals.forEach { t ->
-            val w = (t.balance / total * 100.0).toFloat()
-            if (w > 0.5f) {
+            val frac = (t.balance / total).toFloat()
+            if (frac > 0.005f) {
                 Box(
-                    modifier = GlanceModifier.defaultWeight(w)
+                    modifier = GlanceModifier
+                        .width(barWidth * frac)
                         .height(8.dp)
                         .background(ColorProvider(typeColor(t.type, dark)))
                 ) {}
