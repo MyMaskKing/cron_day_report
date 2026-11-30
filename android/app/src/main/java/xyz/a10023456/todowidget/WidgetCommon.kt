@@ -131,6 +131,10 @@ fun mwCardBg(opacity: Int, dark: Boolean): ColorProvider =
             .copy(alpha = opacity / 100f)
     )
 
+/** 中性分隔/未选中底色：对齐 demo --line（text 色 8% alpha，浅深主题同源），白卡内的分段条用它才能与卡面区分。 */
+fun mwLineBg(dark: Boolean): ColorProvider =
+    ColorProvider(mwRaw(dark).text.copy(alpha = 0.08f))
+
 // ==================== 尺寸 / 字号 ====================
 
 val MW_PANEL_RADIUS = 22.dp
@@ -250,15 +254,28 @@ fun ModuleChip(text: String, color: ColorProvider, bg: ColorProvider, fontScale:
     )
 }
 
-/** 白卡片容器（12dp 圆角），卡片间距由调用方放 Spacer(MW_CARD_GAP)。 */
+/**
+ * 白卡片容器（12dp 圆角），卡片间距由调用方放 Spacer(MW_CARD_GAP)。
+ * compact=true 供 4×2 小卡：110dp 预算下垂直内边距收紧（左右不变），大卡/状态卡走默认值。
+ */
 @Composable
-fun ModuleCard(opacity: Int, dark: Boolean, content: @Composable ColumnScope.() -> Unit) {
+fun ModuleCard(
+    opacity: Int,
+    dark: Boolean,
+    compact: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         modifier = GlanceModifier
             .fillMaxWidth()
             .background(mwCardBg(opacity, dark))
             .cornerRadius(MW_CARD_RADIUS)
-            .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 5.dp),
+            .padding(
+                start = 10.dp,
+                end = 10.dp,
+                top = if (compact) 4.dp else 7.dp,
+                bottom = if (compact) 3.dp else 5.dp
+            ),
         content = content
     )
 }

@@ -13,6 +13,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -35,6 +36,9 @@ import androidx.glance.unit.ColorProvider
  * 大卡（4×4）三数统计、30 天组合收益曲线、信号条与持仓前 3 行（含占比、净值兜底标记）。
  */
 class FundAppWidget : GlanceAppWidget() {
+    // Exact：桌面 resize 后重新组合并更新 LocalSize，否则默认 Single 模式下尺寸恒为初始 110dp，永远切不到大卡
+    override val sizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widgetId = id.resolveAppWidgetId(context)
         ModuleWidgetStateStore.publish(context, WidgetModule.FUND, widgetId)
@@ -121,9 +125,9 @@ private fun FundRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) {
                 }
             )
             Column(
-                // 4×2 预算仅 110dp，body 上下边距收紧到 4，给内容让位
+                // 4×2 预算仅 110dp：小卡白卡占掉垂直内边距后，body 上下边距压到 2/1（大卡内容宽松不受影响）
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                    .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 1.dp)
             ) {
                 when {
                     data != null && !data.isEmptyPortfolio() -> {
@@ -185,59 +189,61 @@ private fun FundSmall(
     val w = mwColors(dark)
     val raw = mwRaw(dark)
     val openUrl = fullFundUrl(baseUrl, data.open_path)
-    if (frame.failed) FundFailedLine(frame, dark)
-    // 4×2 回归 demo 结构：裸 hero（不套白卡省 12dp 内边距）+ 底部信息行
-    Row(
-        modifier = GlanceModifier.fillMaxWidth().then(
-            if (openUrl != null) {
-                GlanceModifier.clickable(
-                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
+    // 用户意志：4×2 同样白卡包裹；compact 紧凑内边距 + hero 9/15/9sp 守住 110dp 不裁剪
+    ModuleCard(frame.opacity, dark, compact = true) {
+        if (frame.failed) FundFailedLine(frame, dark)
+        Row(
+            modifier = GlanceModifier.fillMaxWidth().then(
+                if (openUrl != null) {
+                    GlanceModifier.clickable(
+                        actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
+                    )
+                } else GlanceModifier
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                Text(
+                    "现值（元）",
+                    style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 9)),
+                    maxLines = 1
                 )
-            } else GlanceModifier
-        ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(
-                "现值（元）",
-                style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10)),
-                maxLines = 1
-            )
-            Spacer(GlanceModifier.height(1.dp))
-            Text(
-                mwNum(data.totals.value, 0),
-                style = TextStyle(
-                    color = w.text,
-                    fontSize = mwFs(frame.fontScale, 16),
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            Spacer(GlanceModifier.height(1.dp))
-            Text(
-                "${signed(data.totals.profit, 0)}（${signedPct(data.totals.rate)}）",
-                style = TextStyle(
-                    color = fundColor(data.totals.profit, dark),
-                    fontSize = mwFs(frame.fontScale, 10),
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
+                Spacer(GlanceModifier.height(1.dp))
+                Text(
+                    mwNum(data.totals.value, 0),
+                    style = TextStyle(
+                        color = w.text,
+                        fontSize = mwFs(frame.fontScale, 15),
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                Spacer(GlanceModifier.height(1.dp))
+                Text(
+                    "${signed(data.totals.profit, 0)}（${signedPct(data.totals.rate)}）",
+                    style = TextStyle(
+                        color = fundColor(data.totals.profit, dark),
+                        fontSize = mwFs(frame.fontScale, 9),
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+            }
+            Spacer(GlanceModifier.width(6.dp))
+            val points = data.profit_series.map { it.profit }
+            if (points.size >= 2) {
+                Sparkline(
+                    values = points,
+                    color = if (data.totals.profit >= 0) raw.red else raw.green,
+                    widthDp = 80.dp,
+                    heightDp = 36.dp,
+                    dotStroke = raw.card
+                )
+            }
         }
-        Spacer(GlanceModifier.width(6.dp))
-        val points = data.profit_series.map { it.profit }
-        if (points.size >= 2) {
-            Sparkline(
-                values = points,
-                color = if (data.totals.profit >= 0) raw.red else raw.green,
-                widthDp = 80.dp,
-                heightDp = 36.dp,
-                dotStroke = raw.card
-            )
-        }
+        Spacer(GlanceModifier.height(2.dp))
+        FundSmallFoot(frame, data, dark)
     }
-    Spacer(GlanceModifier.height(4.dp))
-    FundSmallFoot(frame, data, dark)
 }
 
 /** 小卡底部分段：昨日差额、头部持仓、总数，三段均分。 */

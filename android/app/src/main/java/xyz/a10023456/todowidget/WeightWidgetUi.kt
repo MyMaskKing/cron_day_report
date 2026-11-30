@@ -13,6 +13,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -40,6 +41,9 @@ import kotlin.math.abs
  * 状态帧走 [ModuleWidgetStateStore]，缓存/失败/遮罩口径与待办 widget 一致。
  */
 class WeightAppWidget : GlanceAppWidget() {
+    // Exact：桌面 resize 后重新组合并更新 LocalSize，否则默认 Single 模式下尺寸恒为初始 110dp，永远切不到大卡
+    override val sizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widgetId = id.resolveAppWidgetId(context)
         // 与待办同口径：新 session 先从 SP 重读一帧，让 6s 惰性过期的遮罩立即回落
@@ -137,9 +141,9 @@ private fun WeightRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int)
                     }
                 } else null
             )
-            // 4×2 预算仅 110dp，body 上下边距收紧到 4，给内容让位
+            // 4×2 预算仅 110dp：小卡白卡占掉垂直内边距后，body 上下边距压到 2/1（大卡内容宽松不受影响）
             val bodyModifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
+                .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 1.dp)
             Column(modifier = bodyModifier) {
                 when {
                     data != null && data.members.isNotEmpty() -> {
@@ -208,68 +212,70 @@ private fun WeightSmall(
     val s = data.seriesOf(member.id)
     val w = mwColors(dark)
     val openUrl = fullUrl(baseUrl, data.open_path)
-    if (frame.failed) {
-        WeightFailedLine(frame, dark)
-    }
-    // 4×2 回归 demo 结构：裸 hero（不套白卡省 12dp 内边距）+ 底部成员条
-    Row(
-        modifier = GlanceModifier.fillMaxWidth().then(
-            if (openUrl != null) {
-                GlanceModifier.clickable(
-                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
-                )
-            } else GlanceModifier
-        ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(
-                "${member.name} · 今日",
-                style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10)),
-                maxLines = 1
-            )
-            Spacer(GlanceModifier.height(1.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                val latest = data.displayWeight(s?.latest_weight)
-                Text(
-                    if (latest != null) mwNum(latest, 1) else "--",
-                    style = TextStyle(
-                        color = w.text,
-                        fontSize = mwFs(frame.fontScale, 16),
-                        fontWeight = FontWeight.Bold
+    // 用户意志：4×2 同样白卡包裹；compact 紧凑内边距 + hero 9/15/9sp 守住 110dp 不裁剪
+    ModuleCard(frame.opacity, dark, compact = true) {
+        if (frame.failed) {
+            WeightFailedLine(frame, dark)
+        }
+        Row(
+            modifier = GlanceModifier.fillMaxWidth().then(
+                if (openUrl != null) {
+                    GlanceModifier.clickable(
+                        actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
                     )
-                )
-                Spacer(GlanceModifier.width(3.dp))
+                } else GlanceModifier
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
-                    data.unitLabel,
-                    style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 10))
+                    "${member.name} · 今日",
+                    style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 9)),
+                    maxLines = 1
+                )
+                Spacer(GlanceModifier.height(1.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    val latest = data.displayWeight(s?.latest_weight)
+                    Text(
+                        if (latest != null) mwNum(latest, 1) else "--",
+                        style = TextStyle(
+                            color = w.text,
+                            fontSize = mwFs(frame.fontScale, 15),
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Spacer(GlanceModifier.width(3.dp))
+                    Text(
+                        data.unitLabel,
+                        style = TextStyle(color = w.sub, fontSize = mwFs(frame.fontScale, 9))
+                    )
+                }
+                Spacer(GlanceModifier.height(1.dp))
+                Text(
+                    weightDeltaText(s?.delta?.let { data.displayWeight(it) }, data.unitLabel),
+                    style = TextStyle(
+                        color = weightDeltaColor(s?.delta, dark),
+                        fontSize = mwFs(frame.fontScale, 9)
+                    ),
+                    maxLines = 1
                 )
             }
-            Spacer(GlanceModifier.height(1.dp))
-            Text(
-                weightDeltaText(s?.delta?.let { data.displayWeight(it) }, data.unitLabel),
-                style = TextStyle(
-                    color = weightDeltaColor(s?.delta, dark),
-                    fontSize = mwFs(frame.fontScale, 10)
-                ),
-                maxLines = 1
-            )
+            Spacer(GlanceModifier.width(6.dp))
+            val points = s?.points.orEmpty().mapNotNull { data.displayWeight(it.weight) }
+            if (points.size >= 2) {
+                Sparkline(
+                    values = points,
+                    color = mwRaw(dark).blue,
+                    widthDp = 80.dp,
+                    heightDp = 36.dp,
+                    showAvg = false,
+                    dotStroke = mwRaw(dark).card
+                )
+            }
         }
-        Spacer(GlanceModifier.width(6.dp))
-        val points = s?.points.orEmpty().mapNotNull { data.displayWeight(it.weight) }
-        if (points.size >= 2) {
-            Sparkline(
-                values = points,
-                color = mwRaw(dark).blue,
-                widthDp = 80.dp,
-                heightDp = 36.dp,
-                showAvg = false,
-                dotStroke = mwRaw(dark).card
-            )
-        }
+        Spacer(GlanceModifier.height(2.dp))
+        MemberSegRow(frame, widgetId, data, dark)
     }
-    Spacer(GlanceModifier.height(4.dp))
-    MemberSegRow(frame, widgetId, data, dark)
 }
 
 // ==================== 大卡 4×4 ====================
@@ -474,7 +480,7 @@ private fun MemberSegRow(
                     .defaultWeight()
                     .background(
                         if (selected) ColorProvider(raw.brand.copy(alpha = 0.15f))
-                        else mwCardBg(frame.opacity, dark)
+                        else mwLineBg(dark)
                     )
                     .cornerRadius(50.dp)
                     .clickable(
@@ -485,7 +491,7 @@ private fun MemberSegRow(
                             )
                         )
                     )
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    .padding(horizontal = 7.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
