@@ -16,6 +16,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -141,9 +142,9 @@ private fun WeightRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int)
                     }
                 } else null
             )
-            // 4×2 预算仅 110dp：小卡白卡占掉垂直内边距后，body 上下边距压到 2/1（大卡内容宽松不受影响）
+            // body 顶部留 6dp：白卡上沿与标题栏之间的呼吸间隙；bottom 1dp 守 110dp 预算
             val bodyModifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 1.dp)
+                .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 1.dp)
             Column(modifier = bodyModifier) {
                 when {
                     data != null && data.members.isNotEmpty() -> {
@@ -288,54 +289,66 @@ private fun WeightLarge(
     baseUrl: String,
     dark: Boolean
 ) {
-    if (frame.failed) {
-        WeightFailedLine(frame, dark)
-    }
     val member = selectMember(data, frame.selectedMember)
     val s = data.seriesOf(member.id)
     val raw = mwRaw(dark)
     val openUrl = fullUrl(baseUrl, data.open_path)
+    // 曲线宽度必须在 LazyColumn 外取 LocalSize：item 在独立 RemoteViews 中组合，内部 LocalSize 是 item 自身尺寸
     val curveWidth = LocalSize.current.width - 40.dp
 
-    // 卡片一：成员分段条 + 主曲线（均值虚线）
-    ModuleCard(frame.opacity, dark) {
-        MemberSegRow(frame, widgetId, data, dark)
-        Spacer(GlanceModifier.height(6.dp))
-        val points = s?.points.orEmpty().mapNotNull { data.displayWeight(it.weight) }
-        Box(
-            modifier = GlanceModifier.fillMaxWidth().then(
-                if (openUrl != null) {
-                    GlanceModifier.clickable(
-                        actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
-                    )
-                } else GlanceModifier
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (points.size >= 2) {
-                Sparkline(
-                    values = points,
-                    color = raw.blue,
-                    widthDp = curveWidth,
-                    heightDp = 70.dp,
-                    showAvg = true,
-                    dotStroke = raw.card
-                )
-            } else {
-                Text(
-                    "记录不足，暂无曲线",
-                    style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 11)),
-                    modifier = GlanceModifier.padding(vertical = 20.dp)
-                )
+    // 大卡可滚动（待办 widget 同款 LazyColumn→ListView）：卡片逐张拆 item、稳定 itemId、卡外 Spacer 留真缝隙
+    LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+        item(itemId = 0L) {
+            Column {
+                if (frame.failed) {
+                    WeightFailedLine(frame, dark)
+                }
+                // 卡片一：成员分段条 + 主曲线（均值虚线）
+                ModuleCard(frame.opacity, dark) {
+                    MemberSegRow(frame, widgetId, data, dark)
+                    Spacer(GlanceModifier.height(6.dp))
+                    val points = s?.points.orEmpty().mapNotNull { data.displayWeight(it.weight) }
+                    Box(
+                        modifier = GlanceModifier.fillMaxWidth().then(
+                            if (openUrl != null) {
+                                GlanceModifier.clickable(
+                                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
+                                )
+                            } else GlanceModifier
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (points.size >= 2) {
+                            Sparkline(
+                                values = points,
+                                color = raw.blue,
+                                widthDp = curveWidth,
+                                heightDp = 70.dp,
+                                showAvg = true,
+                                dotStroke = raw.card
+                            )
+                        } else {
+                            Text(
+                                "记录不足，暂无曲线",
+                                style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 11)),
+                                modifier = GlanceModifier.padding(vertical = 20.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(GlanceModifier.height(MW_CARD_GAP))
             }
         }
-    }
-    Spacer(GlanceModifier.height(MW_CARD_GAP))
-
-    // 卡片二：成员行（今日值 + 迷你曲线 + 增减/去录入）
-    ModuleCard(frame.opacity, dark) {
+        // 一人一卡：ListView item 自身不能内部滚动，成员拆卡才能保证成员多时全部可滑达
         data.members.forEach { m ->
-            MemberRow(frame, widgetId, data, m, dark, baseUrl)
+            item(itemId = m.id) {
+                Column {
+                    ModuleCard(frame.opacity, dark) {
+                        MemberRow(frame, widgetId, data, m, dark, baseUrl)
+                    }
+                    Spacer(GlanceModifier.height(MW_CARD_GAP))
+                }
+            }
         }
     }
 }

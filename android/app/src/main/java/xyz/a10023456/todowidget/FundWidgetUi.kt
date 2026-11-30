@@ -14,6 +14,7 @@ import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -125,9 +126,9 @@ private fun FundRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) {
                 }
             )
             Column(
-                // 4×2 预算仅 110dp：小卡白卡占掉垂直内边距后，body 上下边距压到 2/1（大卡内容宽松不受影响）
+                // body 顶部留 6dp：白卡上沿与标题栏之间的呼吸间隙；bottom 1dp 守 110dp 预算
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                    .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 1.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 1.dp)
             ) {
                 when {
                     data != null && !data.isEmptyPortfolio() -> {
@@ -316,100 +317,112 @@ private fun FundLarge(
     baseUrl: String,
     dark: Boolean
 ) {
-    if (frame.failed) FundFailedLine(frame, dark)
     val raw = mwRaw(dark)
     val openUrl = fullFundUrl(baseUrl, data.open_path)
+    // 曲线宽度必须在 LazyColumn 外取 LocalSize：item 在独立 RemoteViews 中组合，内部 LocalSize 是 item 自身尺寸
     val curveWidth = LocalSize.current.width - 40.dp
 
-    // 卡片一：三数统计 + 30 天曲线 + 信号
-    ModuleCard(frame.opacity, dark) {
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            FundStatCell("总本金", mwNum(data.totals.cost, 0), mwColors(dark).text, mwColors(dark).sub, frame.fontScale)
-            FundStatCell("现值", mwNum(data.totals.value, 0), mwColors(dark).text, mwColors(dark).sub, frame.fontScale)
-            FundStatCell(
-                "总收益",
-                signed(data.totals.profit, 0),
-                fundColor(data.totals.profit, dark),
-                mwColors(dark).sub,
-                frame.fontScale
-            )
-        }
-        Spacer(GlanceModifier.height(4.dp))
-        val points = data.profit_series.map { it.profit }
-        Box(modifier = GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (points.size >= 2) {
-                Sparkline(
-                    values = points,
-                    color = if (data.totals.profit >= 0) raw.red else raw.green,
-                    widthDp = curveWidth,
-                    heightDp = 48.dp,
-                    dotStroke = raw.card
-                )
-            } else {
-                Text(
-                    "收益曲线数据不足",
-                    style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
-                    modifier = GlanceModifier.padding(vertical = 14.dp)
-                )
+    // 大卡可滚动（待办 widget 同款 LazyColumn→ListView）：卡片逐张拆 item、稳定 itemId、卡外 Spacer 留真缝隙
+    LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+        item(itemId = 0L) {
+            Column {
+                if (frame.failed) FundFailedLine(frame, dark)
+                // 卡片一：三数统计 + 30 天曲线 + 信号
+                ModuleCard(frame.opacity, dark) {
+                    Row(modifier = GlanceModifier.fillMaxWidth()) {
+                        FundStatCell("总本金", mwNum(data.totals.cost, 0), mwColors(dark).text, mwColors(dark).sub, frame.fontScale)
+                        FundStatCell("现值", mwNum(data.totals.value, 0), mwColors(dark).text, mwColors(dark).sub, frame.fontScale)
+                        FundStatCell(
+                            "总收益",
+                            signed(data.totals.profit, 0),
+                            fundColor(data.totals.profit, dark),
+                            mwColors(dark).sub,
+                            frame.fontScale
+                        )
+                    }
+                    Spacer(GlanceModifier.height(4.dp))
+                    val points = data.profit_series.map { it.profit }
+                    Box(modifier = GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (points.size >= 2) {
+                            Sparkline(
+                                values = points,
+                                color = if (data.totals.profit >= 0) raw.red else raw.green,
+                                widthDp = curveWidth,
+                                heightDp = 48.dp,
+                                dotStroke = raw.card
+                            )
+                        } else {
+                            Text(
+                                "收益曲线数据不足",
+                                style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
+                                modifier = GlanceModifier.padding(vertical = 14.dp)
+                            )
+                        }
+                    }
+                    Spacer(GlanceModifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "近 30 天组合收益 · 较昨日 ",
+                            style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
+                            maxLines = 1
+                        )
+                        Text(
+                            "${data.profit_delta?.let { signed(it, 0) + " 元" } ?: "--"}",
+                            style = TextStyle(
+                                color = fundColor(data.profit_delta, dark),
+                                fontSize = mwFs(frame.fontScale, 10),
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                    if (!data.signal.isNullOrBlank()) {
+                        Spacer(GlanceModifier.height(4.dp))
+                        Text(
+                            data.signal,
+                            style = TextStyle(color = mwColors(dark).warn, fontSize = mwFs(frame.fontScale, 10)),
+                            maxLines = 2
+                        )
+                    }
+                }
+                Spacer(GlanceModifier.height(MW_CARD_GAP))
             }
         }
-        Spacer(GlanceModifier.height(2.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "近 30 天组合收益 · 较昨日 ",
-                style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
-                maxLines = 1
-            )
-            Text(
-                "${data.profit_delta?.let { signed(it, 0) + " 元" } ?: "--"}",
-                style = TextStyle(
-                    color = fundColor(data.profit_delta, dark),
-                    fontSize = mwFs(frame.fontScale, 10),
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-        }
-        if (!data.signal.isNullOrBlank()) {
-            Spacer(GlanceModifier.height(4.dp))
-            Text(
-                data.signal,
-                style = TextStyle(color = mwColors(dark).warn, fontSize = mwFs(frame.fontScale, 10)),
-                maxLines = 2
-            )
-        }
-    }
-    Spacer(GlanceModifier.height(MW_CARD_GAP))
-
-    // 卡片二：持仓前 3 行 + 兜底/查看全部
-    ModuleCard(frame.opacity, dark) {
-        data.holdings.take(3).forEach { h ->
-            HoldingRow(frame, h, dark)
-        }
-        val staleNames = data.holdings.filter { it.nav_stale }.joinToString("、") { it.name }
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().padding(top = 3.dp, bottom = 1.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                if (staleNames.isNotBlank()) "⚠️ $staleNames 净值缓存兜底" else "",
-                style = TextStyle(color = mwColors(dark).warn, fontSize = mwFs(frame.fontScale, 9)),
-                maxLines = 1,
-                modifier = GlanceModifier.defaultWeight()
-            )
-            if (openUrl != null) {
-                Text(
-                    "查看全部 ${data.holding_count} 只 ▸",
-                    style = TextStyle(
-                        color = mwColors(dark).brand,
-                        fontSize = mwFs(frame.fontScale, 10),
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1,
-                    modifier = GlanceModifier.clickable(
-                        actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
-                    )
-                )
+        item(itemId = 1L) {
+            Column {
+                // 卡片二：持仓前 3 行 + 兜底/查看全部
+                ModuleCard(frame.opacity, dark) {
+                    data.holdings.take(3).forEach { h ->
+                        HoldingRow(frame, h, dark)
+                    }
+                    val staleNames = data.holdings.filter { it.nav_stale }.joinToString("、") { it.name }
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth().padding(top = 3.dp, bottom = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (staleNames.isNotBlank()) "⚠️ $staleNames 净值缓存兜底" else "",
+                            style = TextStyle(color = mwColors(dark).warn, fontSize = mwFs(frame.fontScale, 9)),
+                            maxLines = 1,
+                            modifier = GlanceModifier.defaultWeight()
+                        )
+                        if (openUrl != null) {
+                            Text(
+                                "查看全部 ${data.holding_count} 只 ▸",
+                                style = TextStyle(
+                                    color = mwColors(dark).brand,
+                                    fontSize = mwFs(frame.fontScale, 10),
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1,
+                                modifier = GlanceModifier.clickable(
+                                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
+                                )
+                            )
+                        }
+                    }
+                }
+                Spacer(GlanceModifier.height(MW_CARD_GAP))
             }
         }
     }

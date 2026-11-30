@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -16,6 +17,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -146,9 +148,9 @@ private fun AssetRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) 
                 }
             )
             Column(
-                // 4×2 预算仅 110dp：小卡白卡占掉垂直内边距后，body 上下边距压到 2/1（大卡内容宽松不受影响）
+                // body 顶部留 6dp：白卡上沿与标题栏之间的呼吸间隙；bottom 1dp 守 110dp 预算
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                    .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 1.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 1.dp)
             ) {
                 when {
                     data != null && !data.month.isNullOrBlank() -> {
@@ -272,7 +274,7 @@ private fun AssetSmall(
         }
         val goal = data.goal
         if (goal != null && goal.target > 0) {
-            Spacer(GlanceModifier.height(2.dp))
+            Spacer(GlanceModifier.height(1.dp))
             // 小卡单行：固定宽细进度条 + 百分比，避免两行文字撑爆 110dp
             val trackW = 64.dp
             val frac = (goal.progress.coerceIn(0.0, 100.0) / 100.0).toFloat()
@@ -310,120 +312,137 @@ private fun AssetLarge(
     baseUrl: String,
     dark: Boolean
 ) {
-    if (frame.failed) AssetFailedLine(frame, dark)
     val raw = mwRaw(dark)
     val openUrl = fullAssetUrl(baseUrl, data.open_path)
+    // 曲线/进度条宽度必须在 LazyColumn 外取 LocalSize：item 在独立 RemoteViews 中组合，内部 LocalSize 是 item 自身尺寸
     val curveWidth = LocalSize.current.width - 40.dp
 
-    // 卡片一：三数统计 + 面积趋势
-    ModuleCard(frame.opacity, dark) {
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            AssetStatCell("资产合计", mwNum(data.latest.assets, 0), mwColors(dark).text, mwColors(dark).sub, frame.fontScale)
-            AssetStatCell("负债(信用)", mwNum(data.latest.debt, 0), mwColors(dark).warn, mwColors(dark).sub, frame.fontScale)
-            AssetStatCell("净资产", mwNum(data.latest.net_worth, 0), mwColors(dark).text, mwColors(dark).sub, frame.fontScale)
-        }
-        Spacer(GlanceModifier.height(4.dp))
-        val points = data.net_series.map { it.net }
-        Box(
-            modifier = GlanceModifier.fillMaxWidth().then(
-                if (openUrl != null) {
-                    GlanceModifier.clickable(
-                        actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
-                    )
-                } else GlanceModifier
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (points.size >= 2) {
-                Sparkline(
-                    values = points,
-                    color = raw.green,
-                    widthDp = curveWidth,
-                    heightDp = 60.dp,
-                    showArea = true,
-                    dotStroke = raw.card
-                )
-            } else {
-                Text(
-                    "趋势数据不足",
-                    style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
-                    modifier = GlanceModifier.padding(vertical = 16.dp)
-                )
+    // 大卡可滚动（待办 widget 同款 LazyColumn→ListView）：卡片逐张拆 item、稳定 itemId、卡外 Spacer 留真缝隙
+    LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+        item(itemId = 0L) {
+            Column {
+                if (frame.failed) AssetFailedLine(frame, dark)
+                // 卡片一：三数统计 + 面积趋势
+                ModuleCard(frame.opacity, dark) {
+                    Row(modifier = GlanceModifier.fillMaxWidth()) {
+                        AssetStatCell("资产合计", mwNum(data.latest.assets, 0), mwColors(dark).text, mwColors(dark).sub, frame.fontScale)
+                        AssetStatCell("负债(信用)", mwNum(data.latest.debt, 0), mwColors(dark).warn, mwColors(dark).sub, frame.fontScale)
+                        AssetStatCell("净资产", mwNum(data.latest.net_worth, 0), mwColors(dark).text, mwColors(dark).sub, frame.fontScale)
+                    }
+                    Spacer(GlanceModifier.height(4.dp))
+                    val points = data.net_series.map { it.net }
+                    Box(
+                        modifier = GlanceModifier.fillMaxWidth().then(
+                            if (openUrl != null) {
+                                GlanceModifier.clickable(
+                                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to openUrl))
+                                )
+                            } else GlanceModifier
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (points.size >= 2) {
+                            Sparkline(
+                                values = points,
+                                color = raw.green,
+                                widthDp = curveWidth,
+                                heightDp = 60.dp,
+                                showArea = true,
+                                dotStroke = raw.card
+                            )
+                        } else {
+                            Text(
+                                "趋势数据不足",
+                                style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
+                                modifier = GlanceModifier.padding(vertical = 16.dp)
+                            )
+                        }
+                    }
+                    Spacer(GlanceModifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "近 ${points.size} 个月净资产 · 环比 ",
+                            style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
+                            maxLines = 1
+                        )
+                        val change = data.net_worth_change
+                        Text(
+                            if (change != null) "${if (change > 0) "+" else ""}${mwNum(change, 0)} 元" else "--",
+                            style = TextStyle(
+                                color = assetColor(change, dark),
+                                fontSize = mwFs(frame.fontScale, 10),
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(GlanceModifier.height(MW_CARD_GAP))
             }
         }
-        Spacer(GlanceModifier.height(2.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "近 ${points.size} 个月净资产 · 环比 ",
-                style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
-                maxLines = 1
-            )
-            val change = data.net_worth_change
-            Text(
-                if (change != null) "${if (change > 0) "+" else ""}${mwNum(change, 0)} 元" else "--",
-                style = TextStyle(
-                    color = assetColor(change, dark),
-                    fontSize = mwFs(frame.fontScale, 10),
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-        }
-    }
 
-    // 卡片二：年度目标（无目标则整卡省略）
-    val goal = data.goal
-    if (goal != null && goal.target > 0) {
-        Spacer(GlanceModifier.height(MW_CARD_GAP))
-        ModuleCard(frame.opacity, dark) {
-            Text(
-                "🎯 年度目标 ${mwNum(goal.target, 0)} 元",
-                style = TextStyle(
-                    color = mwColors(dark).text,
-                    fontSize = mwFs(frame.fontScale, 11),
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            Spacer(GlanceModifier.height(5.dp))
-            GoalProgressBar(goal, thin = false, dark = dark)
-            Spacer(GlanceModifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "已完成 ${mwNum(goal.progress, 0)}% · 还差 ",
-                    style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
-                    maxLines = 1
-                )
-                Text(
-                    "${wan(goal.remaining)} 元",
-                    style = TextStyle(
-                        color = mwColors(dark).text,
-                        fontSize = mwFs(frame.fontScale, 10),
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
+        // 卡片二：年度目标（无目标则整 item 省略）
+        val goal = data.goal
+        if (goal != null && goal.target > 0) {
+            item(itemId = 1L) {
+                Column {
+                    ModuleCard(frame.opacity, dark) {
+                        Text(
+                            "🎯 年度目标 ${mwNum(goal.target, 0)} 元",
+                            style = TextStyle(
+                                color = mwColors(dark).text,
+                                fontSize = mwFs(frame.fontScale, 11),
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                        Spacer(GlanceModifier.height(5.dp))
+                        GoalProgressBar(goal, thin = false, dark = dark, barWidth = curveWidth)
+                        Spacer(GlanceModifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "已完成 ${mwNum(goal.progress, 0)}% · 还差 ",
+                                style = TextStyle(color = mwColors(dark).sub, fontSize = mwFs(frame.fontScale, 10)),
+                                maxLines = 1
+                            )
+                            Text(
+                                "${wan(goal.remaining)} 元",
+                                style = TextStyle(
+                                    color = mwColors(dark).text,
+                                    fontSize = mwFs(frame.fontScale, 10),
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Spacer(GlanceModifier.height(MW_CARD_GAP))
+                }
             }
         }
-    }
 
-    // 卡片三：钱包分布
-    if (data.type_totals.isNotEmpty()) {
-        Spacer(GlanceModifier.height(MW_CARD_GAP))
-        ModuleCard(frame.opacity, dark) {
-            Text(
-                "钱包分布（当月）",
-                style = TextStyle(
-                    color = mwColors(dark).sub,
-                    fontSize = mwFs(frame.fontScale, 11),
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            Spacer(GlanceModifier.height(5.dp))
-            DistributionBar(data, dark)
-            Spacer(GlanceModifier.height(5.dp))
-            DistributionLegend(frame, data, dark)
+        // 卡片三：钱包分布（无分布则整 item 省略）
+        if (data.type_totals.isNotEmpty()) {
+            item(itemId = 2L) {
+                Column {
+                    ModuleCard(frame.opacity, dark) {
+                        Text(
+                            "钱包分布（当月）",
+                            style = TextStyle(
+                                color = mwColors(dark).sub,
+                                fontSize = mwFs(frame.fontScale, 11),
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                        Spacer(GlanceModifier.height(5.dp))
+                        DistributionBar(data, dark, curveWidth)
+                        Spacer(GlanceModifier.height(5.dp))
+                        DistributionLegend(frame, data, dark)
+                    }
+                    Spacer(GlanceModifier.height(MW_CARD_GAP))
+                }
+            }
         }
     }
 }
@@ -457,14 +476,14 @@ private fun RowScope.AssetStatCell(
 
 /**
  * 目标进度条：品牌紫填充 + 次级灰轨道，按比例切固定 dp 宽度。
- * Glance 1.1.0 的 defaultWeight() 无参，不支持自定义权重，可用宽 = 组件宽 - body(20) - 卡片(20)。
+ * barWidth 由调用方在 LazyColumn 外算好传入（item 内 LocalSize 是 item 自身尺寸，不能直接读）。
+ * Glance 1.1.0 的 defaultWeight() 无参，不支持自定义权重。
  */
 @Composable
-private fun GoalProgressBar(goal: AssetGoal, thin: Boolean, dark: Boolean) {
+private fun GoalProgressBar(goal: AssetGoal, thin: Boolean, dark: Boolean, barWidth: Dp) {
     val raw = mwRaw(dark)
     val frac = (goal.progress.coerceIn(0.0, 100.0) / 100.0).toFloat()
     val barHeight = if (thin) 4.dp else 8.dp
-    val barWidth = LocalSize.current.width - 40.dp
     Box(
         modifier = GlanceModifier.fillMaxWidth().height(barHeight)
             .background(ColorProvider(raw.sub.copy(alpha = 0.15f)))
@@ -484,10 +503,9 @@ private fun GoalProgressBar(goal: AssetGoal, thin: Boolean, dark: Boolean) {
 
 /** 堆叠分布条：按各类型余额比例切固定 dp 宽度，信用负债同条展示（暖橙）。 */
 @Composable
-private fun DistributionBar(data: AssetWidgetResponse, dark: Boolean) {
+private fun DistributionBar(data: AssetWidgetResponse, dark: Boolean, barWidth: Dp) {
     val total = data.type_totals.sumOf { it.balance }
     if (total <= 0) return
-    val barWidth = LocalSize.current.width - 40.dp
     Row(
         modifier = GlanceModifier.fillMaxWidth().height(8.dp)
             .background(ColorProvider(mwRaw(dark).sub.copy(alpha = 0.15f)))
