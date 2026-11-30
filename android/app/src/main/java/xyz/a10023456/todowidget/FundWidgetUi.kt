@@ -19,6 +19,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
@@ -311,7 +312,7 @@ private fun FundSmallFoot(
 // ==================== 大卡 4×4 ====================
 
 @Composable
-private fun FundLarge(
+private fun ColumnScope.FundLarge(
     frame: ModuleWidgetStateStore.ModuleFrame,
     data: FundWidgetResponse,
     baseUrl: String,

@@ -23,6 +23,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
@@ -306,7 +307,7 @@ private fun AssetSmall(
 // ==================== 大卡 4×4 ====================
 
 @Composable
-private fun AssetLarge(
+private fun ColumnScope.AssetLarge(
     frame: ModuleWidgetStateStore.ModuleFrame,
     data: AssetWidgetResponse,
     baseUrl: String,
