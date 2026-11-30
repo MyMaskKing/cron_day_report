@@ -3,4 +3,10 @@
     <string name="app_name">生活清单</string>
     <string name="widget_label">待办速览</string>
     <string name="widget_description">在桌面速览今日/逾期待办，可勾选完成与快速新增。</string>
+    <string name="weight_widget_label">体重曲线</string>
+    <string name="weight_widget_description">在桌面查看成员今日体重、近期曲线与均值，支持成员切换与快速录入。</string>
+    <string name="fund_widget_label">基金追踪</string>
+    <string name="fund_widget_description">在桌面查看基金组合现值、收益曲线与持仓明细，红涨绿跌。</string>
+    <string name="asset_widget_label">家庭资产</string>
+    <string name="asset_widget_description">在桌面查看净资产、月度趋势、年度目标进度与钱包分布。</string>
 </resources>

@@ -342,9 +342,77 @@ async function publicAssetReport({ env, params }) {
   return json({ success: true, report, wallets, records });
 }
 
+// ==================== 安卓小组件 ====================
+
+/**
+ * 资产小组件 payload 构造（登录态/公开两口径共用）。
+ * 趋势取近 12 个月净资产；信用支付(credit)只进 debt，type_totals 余额为正、端上取负展示负债。
+ * @param {string|null} reportToken 非空=公开口径，open_path 走免密报告页 /ar/；空=登录态走 /asset
+ */
+async function buildAssetWidgetPayload(storage, userId, reportToken = null) {
+  const wallets = await storage.asset.listWallets(userId);
+  const records = await storage.asset.listRecords(userId);
+  const report = buildAssetReportData(wallets, records);
+
+  // 近 12 个月净资产趋势（months 与 netWorthSeries 同序等长）
+  const start = Math.max(0, report.months.length - 12);
+  const netSeries = report.months
+    .slice(start)
+    .map((m, i) => ({ month: m, net: report.netWorthSeries[start + i] }));
+
+  const year = currentYear();
+  const goalRow = await storage.asset.getGoal(userId, year);
+  const goal = goalRow
+    ? calcGoalProgress(goalRow.target_amount, report.latest.netWorth)
+    : null;
+
+  const typeTotals = report.byTypeTotal.map(t => ({ type: t.type, balance: t.balance }));
+
+  // ＋记账：首个未封存且已有免密 token 的钱包；无 token 则 null，端上退化到 open_path
+  const addTarget = wallets.find(w => !w.archived && w.share_token);
+  const addPath = addTarget ? `/a/${addTarget.share_token}` : null;
+
+  return {
+    success: true,
+    month: report.latestMonth,
+    open_path: reportToken ? `/ar/${reportToken}` : '/asset',
+    add_path: addPath,
+    latest: {
+      assets: report.latest.assets,
+      debt: report.latest.debt,
+      net_worth: report.latest.netWorth
+    },
+    net_worth_change: report.netWorthChange,
+    prev_month: report.prevMonth,
+    net_series: netSeries,
+    goal,
+    type_totals: typeTotals
+  };
+}
+
+/** GET /api/asset-widget  登录态小组件数据（遵循 X-Data-As 数据源） */
+async function widgetAsset({ request, env }) {
+  const auth = await requireAuth(request, env);
+  if (auth instanceof Response) return auth;
+  const storage = getStorage(env);
+  const dc = await requireDataContext(storage, auth, 'asset', request);
+  if (dc instanceof Response) return dc;
+  return json(await buildAssetWidgetPayload(storage, dc.uid));
+}
+
+/** GET /api/public/asset-widget/:token  免密小组件数据（仅认 asset 模块 report_token） */
+async function publicWidgetAsset({ env, params }) {
+  const storage = getStorage(env);
+  const row = await storage.push.findByReportToken(params.token);
+  if (!row || row.module !== 'asset') return error('链接无效或已失效', 404);
+  await storage.users.updateLastPublic(row.user_id);
+  return json(await buildAssetWidgetPayload(storage, row.user_id, params.token));
+}
+
 export {
   listWallets, createWallet, updateWallet, removeWallet, getWalletShareLink,
   saveRecord, updateRecord, removeRecord, assetReport, getGoal, setGoal,
   listAnalyses, getAnalysis, saveAnalysis, removeAnalysis,
-  publicWalletInfo, publicSaveRecord, publicAssetReport
+  publicWalletInfo, publicSaveRecord, publicAssetReport,
+  widgetAsset, publicWidgetAsset
 };

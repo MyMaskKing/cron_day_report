@@ -94,8 +94,12 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
                         .map { it.resolveAppWidgetId(appCtx) }
                         .filter { it >= 0 }
                 }.getOrDefault(emptyList())
+                // 三模块各自枚举，建立 module→ids 映射供过期判断复用
+                val moduleIds = WidgetModule.entries.associateWith { module ->
+                    existingModuleWidgetIds(appCtx, module)
+                }
 
-                if (ids.isEmpty()) {
+                if (ids.isEmpty() && moduleIds.values.all { it.isEmpty() }) {
                     WidgetRefreshScheduler.cancel(appCtx)
                     RefreshWorker.cancelPeriodic(appCtx)
                     return@launch
@@ -103,11 +107,18 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
 
                 WidgetRefreshScheduler.scheduleNext(appCtx)
                 val loggedIn = Prefs.isLoggedIn(appCtx)
-                val needRefresh = ids.any { id ->
+                val staleThreshold = WidgetRefreshScheduler.staleThresholdMs()
+                val todoStale = ids.any { id ->
                     (loggedIn || Prefs.isConfigured(appCtx, id)) &&
-                        Prefs.isCacheStale(appCtx, id, WidgetRefreshScheduler.staleThresholdMs())
+                        Prefs.isCacheStale(appCtx, id, staleThreshold)
                 }
-                if (needRefresh) {
+                val moduleStale = moduleIds.any { (module, moduleWidgetIds) ->
+                    moduleWidgetIds.any { id ->
+                        (loggedIn || Prefs.isConfigured(appCtx, id)) &&
+                            Prefs.isModuleCacheStale(appCtx, module, id, staleThreshold)
+                    }
+                }
+                if (todoStale || moduleStale) {
                     RefreshWorker.enqueueImmediate(appCtx)
                 }
             } catch (e: Throwable) {

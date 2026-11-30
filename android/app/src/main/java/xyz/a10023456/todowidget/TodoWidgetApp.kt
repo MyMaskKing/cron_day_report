@@ -40,15 +40,25 @@ class TodoWidgetApp : Application() {
                             .map { it.resolveAppWidgetId(appCtx) }
                             .filter { it >= 0 }
                     }.getOrDefault(emptyList())
-                    if (ids.isEmpty()) return@launch
+                    // 三模块桌面实例：任一存在即保持调度，任一缓存过期即触发统一刷新
+                    val moduleIds = WidgetModule.entries.associateWith { module ->
+                        existingModuleWidgetIds(appCtx, module)
+                    }
+                    if (ids.isEmpty() && moduleIds.values.all { it.isEmpty() }) return@launch
 
                     WidgetRefreshScheduler.scheduleNext(appCtx)
                     val loggedIn = Prefs.isLoggedIn(appCtx)
-                    val stale = ids.any { id ->
+                    val todoStale = ids.any { id ->
                         (loggedIn || Prefs.isConfigured(appCtx, id)) &&
                             Prefs.isCacheStale(appCtx, id, UNLOCK_STALE_MS)
                     }
-                    if (stale) {
+                    val moduleStale = moduleIds.any { (module, moduleWidgetIds) ->
+                        moduleWidgetIds.any { id ->
+                            (loggedIn || Prefs.isConfigured(appCtx, id)) &&
+                                Prefs.isModuleCacheStale(appCtx, module, id, UNLOCK_STALE_MS)
+                        }
+                    }
+                    if (todoStale || moduleStale) {
                         RefreshWorker.enqueueImmediate(appCtx)
                     }
                 } catch (e: Throwable) {

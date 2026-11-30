@@ -31,15 +31,23 @@
 | `MainActivity.kt` | App 主体：原生壳 + 单 WebView + 底部 5 Tab（待办/基金/体重/资产/我的）。含 sid Cookie 同步、深链总线、`todoChanged` JS 桥、软键盘高度注入、下拉刷新冲突处理 |
 | `MeScreen.kt` | 「我的」原生菜单：服务器地址修改、浏览器打开、主题、退出登录 |
 | `AppConfig.kt` | **全局服务器地址**（SP `app_config`），含 `normalize()` 规范化 |
-| `ApiClient.kt` | OkHttp 网络层：`fetchWidget`（小组件数据）、`markDone`（勾选）；10s 超时、手动跟随 3xx 重定向（防 PUT 被降级 GET） |
-| `WidgetRepo.kt` | 小组件数据仓储：拉取、写缓存、失败记录；`friendlyErrorMsg()` 错误信息友好映射 |
-| `Prefs.kt` | **全部持久化**：按 `appWidgetId` 存 token/scope/缓存/折叠/UI 设置，全局存 sid/主题/服务器地址（SP `todo_widget_prefs`） |
-| `WidgetStateStore.kt` | 进程级 `StateFlow<WidgetFrame>`：组合内 `collectAsState` 订阅驱动重组；SP 是唯一持久层，`publish()` 每次从 SP 全量重读 |
-| `WidgetUi.kt` | 小组件全部 Glance UI：`TodoAppWidget.provideGlance`、Header、GroupCard、ChildRow、卡片/颜色/尺寸 |
-| `WidgetActions.kt` | Glance `ActionCallback`（刷新/勾选/折叠点击）：onAction 只写瞬时 loading，耗时操作交 Worker |
-| `WidgetActionWorker.kt` | 动作执行 Worker：complete/refresh 网络流程、遮罩状态机（loading→done/error→idle） |
-| `RefreshWorker.kt` | 三种刷新入口：周期 15 分钟 WorkManager、立即一次性任务、`refreshAllNow()` 进程内直连 |
-| `ConfigActivity.kt` | 小组件配置面板（底部弹窗）：服务器连通测试、显示范围、不透明度、字号、子任务标题、显示模式 |
+| `ApiClient.kt` | OkHttp 网络层：`fetchWidget`（待办小组件数据）、`fetchWeightWidget/fetchFundWidget/fetchAssetWidget`（三模块小组件，sid/token 双口径）、`markDone`（勾选）；10s 超时、手动跟随 3xx 重定向（防 PUT 被降级 GET） |
+| `WidgetRepo.kt` | 待办小组件数据仓储：拉取、写缓存、失败记录；`friendlyErrorMsg()` 错误信息友好映射（四模块共用） |
+| `Prefs.kt` | **全部持久化**：按 `appWidgetId` 存 token/scope/缓存/折叠/UI 设置，全局存 sid/主题/服务器地址（SP `todo_widget_prefs`）。三模块私有数据走 `wgt_/fnd_/ast_` 前缀方法（`setModuleCache/getModuleFailedMsg/setSelectedMember/...`），通用配置（token/不透明度/字号/主题）四模块共用无前缀键 |
+| `WidgetStateStore.kt` | 待办进程级 `StateFlow<WidgetFrame>`：组合内 `collectAsState` 订阅驱动重组；SP 是唯一持久层，`publish()` 每次从 SP 全量重读 |
+| `WidgetUi.kt` | 待办小组件全部 Glance UI：`TodoAppWidget.provideGlance`、Header、GroupCard、ChildRow、卡片/颜色/尺寸 |
+| `WidgetActions.kt` | 待办 Glance `ActionCallback`（刷新/勾选/折叠点击）：onAction 只写瞬时 loading，耗时操作交 Worker |
+| `WidgetActionWorker.kt` | 待办动作执行 Worker：complete/refresh 网络流程、遮罩状态机（loading→done/error→idle） |
+| `WidgetCommon.kt` | 三模块公共层：`WidgetModule` 枚举（prefix/emoji/标题）、`mwColors/mwRaw` 双主题配色（新增 green/warn 语义色）、`ModuleScaffold/ModuleHeader/ModuleCard/ModuleChip/ModuleOverlay/ModuleNotReady/ModuleEmpty` 骨架、`mwFs/mwNum/mwIsLarge` |
+| `WidgetArt.kt` | 曲线绘图：Android Canvas 把折线/面积/均值虚线/末点绘成 Bitmap 再注入 Glance `Image`（Glance 1.1.0 无 Canvas 组件）；`Sparkline` Composable 按密度建 Bitmap |
+| `WidgetModels.kt` | 三模块 `@Serializable` 响应模型（`Weight/Fund/AssetWidgetResponse` 等），宽松解析 |
+| `ModuleWidgetStateStore.kt` | 三模块进程级状态：按 `(module, appWidgetId)` 维护 `StateFlow<ModuleFrame>`，机制同 `WidgetStateStore` |
+| `ModuleWidgetRepo.kt` | 三模块仓储：`refresh()` 退避重试（2s/4s、401/403/404 fatal）、`cached()` 解码缓存 |
+| `ModuleWidgetActions.kt` | 三模块 `ModuleRefreshAction`、体重 `WeightMemberSwitchAction`（纯本地切换）、`BaseModuleWidgetReceiver` 与三个具体 Receiver、`noWidgetAtAll()` 调度取消判据 |
+| `ModuleWidgetActionWorker.kt` | 三模块手动刷新 Worker（遮罩终态）；顶层 `moduleWidget()` 工厂与 `existingModuleWidgetIds()` 枚举 |
+| `WeightWidgetUi.kt` / `FundWidgetUi.kt` / `AssetWidgetUi.kt` | 三个 `GlanceAppWidget`（体重/基金/资产）：各自 Root/Small(4×2)/Large(4×4) 布局、状态分支与语义色（基金红涨绿跌、资产增长绿、体重增重红） |
+| `RefreshWorker.kt` | 三种刷新入口：周期 30 分钟 WorkManager、立即一次性任务、`refreshAllNow()` 进程内直连；**一个 Worker 刷四类小组件**，四类全空才取消调度 |
+| `ConfigActivity.kt` | 小组件配置面板（底部弹窗）：intent extra `widgetModule` 区分模块（缺省待办）；三模块隐藏 scope/换行/显示模式项，仅留 token/不透明度/字号/主题/测试连接，save/test 按模块路由 |
 | `Actions.kt` | `TodoAppWidgetReceiver`：生命周期（onUpdate 注册周期刷新、onDeleted 清理 SP） |
 | `Models.kt` | `@Serializable` 数据模型（`WidgetResponse/WidgetGroup/WidgetItem/...`） |
 | `GlanceUtils.kt` | `GlanceId.resolveAppWidgetId()` 等 Glance 扩展工具 |
@@ -93,6 +101,16 @@ App 涉及三类凭证，**普通用户只需登录，不用手动管 token**：
 
 - `scope ∈ cur(默认,今日+逾期) | today | overdue | all`；`limit` 默认 20，clamp [1,50]。
 - 响应体：`{ success, owner_name, today, stats, groups[] }`；`groups[].children[]` 为任务行（无子任务的主任务以 `id == 分组 id` 的回退行下发）。改字段时同步改 `Models.kt`（`ignoreUnknownKeys = true`，后端加字段不会崩旧版）。
+
+三模块小组件（体重/基金/资产，v1 只读，写入全部走深链跳 App/免密网页）：
+
+| 端 | 接口 | 用途 |
+|----|------|------|
+| 登录态 | `GET /api/weight-widget` / `/api/fund-widget` / `/api/asset-widget` | sid Cookie；登录态端点走 `requireDataContext`，支持 `X-Data-As` 共享数据源 |
+| 免密 | `GET /api/public/{weight,fund,asset}-widget/:token` | 对应模块 `push_config.report_token`；token 模块不匹配/失效 → 404 |
+
+- 响应模型见 `WidgetModels.kt`，字段契约见后端各 `buildXxxWidgetPayload`。体重库内统一 kg、端上按 `unit` 换算斤（×2 保留 1 位）；基金红涨绿跌/资产增长绿等语义色在端上；曲线只下发数值数组，Bitmap 绘制在 `WidgetArt.kt`。
+- 深链字段 `open_path`（主体点击）/`add_path`（＋快捷动作，为 null 时端上退化为 open_path），端上只拼 `baseUrl + path`。
 
 ---
 

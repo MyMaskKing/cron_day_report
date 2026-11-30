@@ -584,6 +584,119 @@ async function publicFundReport({ env, params }) {
   return json({ success: true, items, totals: portfolio.totals, profitSeries });
 }
 
+// ==================== 安卓小组件 ====================
+
+/**
+ * 基金小组件 payload 构造（登录态/公开两口径共用）。
+ * 合计与持仓口径同 buildPortfolio（封存不入 totals）；曲线取近 30 自然日账户级日快照；
+ * 红涨绿跌语义留给端上，后端只给带符号数值。
+ * @param {string|null} reportToken 非空=公开口径，open_path 走免密报告页 /fr/；空=登录态走 /fund
+ */
+async function buildFundWidgetPayload(storage, userId, reportToken = null) {
+  const openPath = reportToken ? `/fr/${reportToken}` : '/fund';
+  const emptyTotals = { cost: 0, value: 0, profit: 0, rate: 0 };
+  const funds = (await storage.fund.listByUser(userId)).filter(f => !f.archived);
+  if (funds.length === 0) {
+    return {
+      success: true,
+      open_path: openPath,
+      add_path: null,
+      totals: emptyTotals,
+      profit_delta: null,
+      profit_series: [],
+      holding_count: 0,
+      holdings: [],
+      signal: null
+    };
+  }
+
+  const navMap = await fetchNavBatch(funds.map(f => f.code));
+  const fallback = await enrichNavWithCache(storage, funds, navMap);
+  const portfolio = buildPortfolio(funds, navMap, fallback);
+
+  // 近 30 自然日收益快照（cutoff 字符串比较口径同 publicFundReport，避开周末空档误塞 6 周前数据）
+  const tzOffset = parseOffset(await storage.settings.get('tz_offset'));
+  const today = localParts(Date.now(), tzOffset).dateStr;
+  const cutoff = new Date(new Date(today + 'T00:00:00Z').getTime() - 30 * 86400000)
+    .toISOString().slice(0, 10);
+  const recent = (await storage.fund.listProfitDaily(userId))
+    .filter(r => r.record_date >= cutoff && r.record_date <= today);
+  const profitSeries = recent.map(r => ({ date: r.record_date, profit: r.profit }));
+
+  // 较昨日差额（与 index.js#getFundProfitDelta 同口径，内联避免 api 层反向依赖入口文件）
+  const latestTwo = await storage.fund.getLatestTwoProfit(userId);
+  let profitDelta = null;
+  if (latestTwo && latestTwo.length >= 2) {
+    profitDelta = round2(latestTwo[0].profit - latestTwo[1].profit);
+  }
+
+  const totalValue = portfolio.totals.value || 0;
+  const byValueDesc = portfolio.items.slice().sort((a, b) => b.value - a.value);
+  const holdings = byValueDesc.slice(0, 5).map(it => ({
+    id: it.id,
+    code: it.code,
+    name: it.name,
+    value: it.value,
+    profit: it.profit,
+    rate: it.rate,
+    gszzl: it.gszzl,
+    current_nav: it.current_nav,
+    nav_stale: !!it.nav_stale,
+    weight_pct: totalValue > 0 ? round2((it.value / totalValue) * 100) : 0
+  }));
+
+  // 首条可读信号：组合提示优先，其次任一持仓的非 info 级信号；都没有则 null
+  const analysis = analyzePortfolio(portfolio);
+  let signal = null;
+  if (analysis.summary && analysis.summary.length) {
+    signal = analysis.summary[0];
+  } else {
+    const hit = analysis.items.find(it => (it.signals || []).some(s => s.level !== 'info'));
+    const sig = hit && hit.signals.find(s => s.level !== 'info');
+    if (sig) signal = sig.text;
+  }
+
+  // ＋加仓：现值最大持仓的免密加仓链接；share_token 缺失则 null，端上退化到 open_path
+  const top = byValueDesc[0];
+  const addPath = top && top.share_token ? `/f/${top.share_token}` : null;
+
+  return {
+    success: true,
+    open_path: openPath,
+    add_path: addPath,
+    totals: {
+      cost: portfolio.totals.cost,
+      value: portfolio.totals.value,
+      profit: portfolio.totals.profit,
+      rate: portfolio.totals.rate
+    },
+    profit_delta: profitDelta,
+    profit_series: profitSeries,
+    holding_count: portfolio.items.length,
+    holdings,
+    signal
+  };
+}
+
+/** GET /api/fund-widget  登录态小组件数据（遵循 X-Data-As 数据源） */
+async function widgetFund({ request, env }) {
+  const auth = await requireAuth(request, env);
+  if (auth instanceof Response) return auth;
+  const storage = getStorage(env);
+  const dc = await requireDataContext(storage, auth, 'fund', request);
+  if (dc instanceof Response) return dc;
+  return json(await buildFundWidgetPayload(storage, dc.uid));
+}
+
+/** GET /api/public/fund-widget/:token  免密小组件数据（仅认 fund 模块 report_token） */
+async function publicWidgetFund({ env, params }) {
+  const storage = getStorage(env);
+  const row = await storage.push.findByReportToken(params.token);
+  if (!row || row.module !== 'fund') return error('链接无效或已失效', 404);
+  await storage.users.updateLastPublic(row.user_id);
+  return json(await buildFundWidgetPayload(storage, row.user_id, params.token));
+}
+
 /** GET /api/fund/strategy  读取当前用户的投资策略（Markdown） */
 async function getStrategy({ request, env }) {
   const auth = await requireAuth(request, env);
@@ -620,5 +733,6 @@ export {
   getShareLink, fundScenario, publicFundInfo, publicFundReport, publicFundBuy, buyFund,
   fundNavHistory,
   fundProfitHistory, fundArchiveEvents,
-  getStrategy, setStrategy
+  getStrategy, setStrategy,
+  widgetFund, publicWidgetFund
 };

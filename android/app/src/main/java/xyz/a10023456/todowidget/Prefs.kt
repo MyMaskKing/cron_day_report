@@ -199,6 +199,88 @@ object Prefs {
             .remove("opacity_$widgetId").remove("font_$widgetId").apply()
     }
 
+    // ── 体重/基金/资产小组件：按模块前缀隔离的缓存/失败/遮罩/成员选择 ──
+    // 通用配置（token/baseurl/opacity/font/wtheme）四模块共用无后缀前缀的现有键。
+    private fun mk(module: WidgetModule, widgetId: Int, name: String) = "${module.prefix}${name}_$widgetId"
+
+    fun setModuleCache(context: Context, module: WidgetModule, widgetId: Int, json: String) {
+        sp(context).edit()
+            .putString(mk(module, widgetId, "cache"), json)
+            .putLong(mk(module, widgetId, "updated"), System.currentTimeMillis())
+            .putBoolean(mk(module, widgetId, "failed"), false)
+            .remove(mk(module, widgetId, "failed_msg"))
+            .apply()
+    }
+
+    fun getModuleCache(context: Context, module: WidgetModule, widgetId: Int): String? =
+        sp(context).getString(mk(module, widgetId, "cache"), null)
+
+    fun getModuleLastUpdated(context: Context, module: WidgetModule, widgetId: Int): Long =
+        sp(context).getLong(mk(module, widgetId, "updated"), 0L)
+
+    /** 与待办 isCacheStale 同口径：无缓存 / 超 maxAge / 已跨本地自然日，三者其一。 */
+    fun isModuleCacheStale(context: Context, module: WidgetModule, widgetId: Int, maxAgeMs: Long): Boolean {
+        if (getModuleCache(context, module, widgetId) == null) return true
+        val updated = getModuleLastUpdated(context, module, widgetId)
+        if (updated <= 0L) return true
+        if (System.currentTimeMillis() - updated > maxAgeMs) return true
+        val zone = java.time.ZoneId.systemDefault()
+        val updatedDate = java.time.Instant.ofEpochMilli(updated).atZone(zone).toLocalDate()
+        return updatedDate != java.time.LocalDate.now(zone)
+    }
+
+    fun setModuleFailed(context: Context, module: WidgetModule, widgetId: Int, failed: Boolean, msg: String? = null) {
+        val e = sp(context).edit().putBoolean(mk(module, widgetId, "failed"), failed)
+        if (failed) e.putString(mk(module, widgetId, "failed_msg"), msg ?: "")
+        else e.remove(mk(module, widgetId, "failed_msg"))
+        e.apply()
+    }
+
+    fun isModuleFailed(context: Context, module: WidgetModule, widgetId: Int): Boolean =
+        sp(context).getBoolean(mk(module, widgetId, "failed"), false)
+
+    fun getModuleFailedMsg(context: Context, module: WidgetModule, widgetId: Int): String =
+        sp(context).getString(mk(module, widgetId, "failed_msg"), "") ?: ""
+
+    /** 瞬时操作状态 idle|loading|done|error，带 6s 过期，进程被杀也能自动回落（同待办口径）。 */
+    fun setModuleUiState(context: Context, module: WidgetModule, widgetId: Int, state: String, msg: String) {
+        val e = sp(context).edit()
+        if (state == "idle") {
+            e.remove(mk(module, widgetId, "ui_state")).remove(mk(module, widgetId, "ui_msg"))
+                .remove(mk(module, widgetId, "ui_until"))
+        } else {
+            e.putString(mk(module, widgetId, "ui_state"), state)
+                .putString(mk(module, widgetId, "ui_msg"), msg)
+                .putLong(mk(module, widgetId, "ui_until"), System.currentTimeMillis() + 6000L)
+        }
+        e.apply()
+    }
+
+    /** 返回 (state, msg)，过期或不存在返回 ("idle", "")。 */
+    fun getModuleUiState(context: Context, module: WidgetModule, widgetId: Int): Pair<String, String> {
+        val until = sp(context).getLong(mk(module, widgetId, "ui_until"), 0L)
+        if (until < System.currentTimeMillis()) return "idle" to ""
+        val s = sp(context).getString(mk(module, widgetId, "ui_state"), "idle") ?: "idle"
+        if (s == "idle") return "idle" to ""
+        return s to (sp(context).getString(mk(module, widgetId, "ui_msg"), "") ?: "")
+    }
+
+    /** 体重小组件当前选中成员 id；-1=未选择（渲染时由 Ui 回退首个成员）。 */
+    fun getSelectedMember(context: Context, module: WidgetModule, widgetId: Int): Long =
+        sp(context).getLong(mk(module, widgetId, "member"), -1L)
+
+    fun setSelectedMember(context: Context, module: WidgetModule, widgetId: Int, memberId: Long) =
+        sp(context).edit().putLong(mk(module, widgetId, "member"), memberId).apply()
+
+    /** 删除某模块小组件时清理其前缀键（通用 token_/opacity_ 等键由 clear() 统一处理）。 */
+    fun clearModule(context: Context, module: WidgetModule, widgetId: Int) {
+        val e = sp(context).edit()
+        sp(context).all.keys
+            .filter { it.startsWith(module.prefix) && it.endsWith("_$widgetId") }
+            .forEach { e.remove(it) }
+        e.apply()
+    }
+
     /** 通知权限是否已自动请求过（避免每次打开 App 都弹授权框）。 */
     fun isNotificationPermissionRequested(context: Context): Boolean =
         sp(context).getBoolean("notification_permission_requested", false)

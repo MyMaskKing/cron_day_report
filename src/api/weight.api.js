@@ -365,6 +365,89 @@ async function publicWeightReport({ env, params }) {
   });
 }
 
+// ==================== 安卓小组件 ====================
+
+/**
+ * 体重小组件 payload 构造（登录态/公开两口径共用）。
+ * 仅含启用成员（停用成员不推送也不上小组件），至多 5 人；曲线每成员近 30 条升序，
+ * 体重一律库内 kg 原值下发，单位换算（斤=kg×2）由端上按 unit 处理。
+ * @param {string|null} reportToken 非空=公开口径，open_path 走免密报告页 /wr/；空=登录态走 /weight
+ */
+async function buildWeightWidgetPayload(storage, userId, reportToken = null) {
+  const members = (await storage.weight.listMembers(userId))
+    .filter(m => !m.disabled)
+    .slice(0, 5);
+  const records = await storage.weight.listRecords(userId);
+  const owner = await storage.users.findById(userId);
+  const today = todayCN();
+
+  const byMember = new Map();
+  for (const r of records) {
+    if (!byMember.has(r.member_id)) byMember.set(r.member_id, []);
+    byMember.get(r.member_id).push(r);
+  }
+
+  const memberRows = members.map(m => ({
+    id: m.id,
+    name: m.name,
+    is_self: !!m.is_self,
+    filled_today: (byMember.get(m.id) || []).some(r => r.record_date === today)
+  }));
+
+  const series = members.map(m => {
+    // 同成员按日期升序，取近 30 条（delta 口径对齐 report.service#recentWithDelta：末条减前一条）
+    const arr = (byMember.get(m.id) || [])
+      .slice()
+      .sort((a, b) => (a.record_date < b.record_date ? -1 : 1))
+      .slice(-30);
+    const last = arr.length ? arr[arr.length - 1] : null;
+    const prev = arr.length >= 2 ? arr[arr.length - 2] : null;
+    const avg = arr.length ? arr.reduce((s, r) => s + r.weight, 0) / arr.length : null;
+    return {
+      member_id: m.id,
+      points: arr.map(r => ({ date: r.record_date.slice(5), weight: r.weight })),
+      latest_weight: last ? last.weight : null,
+      latest_date: last ? last.record_date : null,
+      delta: prev && last ? last.weight - prev.weight : null,
+      avg
+    };
+  });
+
+  // ＋快速录入：本人成员优先，否则首个成员；share_token 缺失则 null，端上退化到 open_path
+  const selfIdx = members.findIndex(m => m.is_self);
+  const addTarget = members[selfIdx >= 0 ? selfIdx : 0];
+  const addPath = addTarget && addTarget.share_token ? `/w/${addTarget.share_token}` : null;
+
+  return {
+    success: true,
+    today,
+    unit: (owner && owner.weight_unit) || 'jin',
+    open_path: reportToken ? `/wr/${reportToken}` : '/weight',
+    add_path: addPath,
+    members: memberRows,
+    series
+  };
+}
+
+/** GET /api/weight-widget  登录态小组件数据（遵循 X-Data-As 数据源） */
+async function widgetWeight({ request, env }) {
+  const auth = await requireAuth(request, env);
+  if (auth instanceof Response) return auth;
+  const storage = getStorage(env);
+  const dc = await requireDataContext(storage, auth, 'weight', request);
+  if (dc instanceof Response) return dc;
+  return json(await buildWeightWidgetPayload(storage, dc.uid));
+}
+
+/** GET /api/public/weight-widget/:token  免密小组件数据（仅认 weight 模块 report_token） */
+async function publicWidgetWeight({ env, params }) {
+  const storage = getStorage(env);
+  const row = await storage.push.findByReportToken(params.token);
+  if (!row || row.module !== 'weight') return error('链接无效或已失效', 404);
+  await storage.users.updateLastPublic(row.user_id);
+  return json(await buildWeightWidgetPayload(storage, row.user_id, params.token));
+}
+
 // ==================== 超管对比 ====================
 
 /** GET /api/admin/weight/compare?userIds=1,2,3  多用户体重对比曲线 */
@@ -603,5 +686,6 @@ export {
   publicMemberInfo, publicSubmitWeight, publicWeightReport, adminCompare, adminAllMembers, adminShareMember,
   friendInvite, listFriends, acceptFriend, removeFriend,
   createOrResetTeam, getMyTeam, joinTeam, kickFromTeam, dissolveMyTeam,
-  getUnit, setUnit
+  getUnit, setUnit,
+  widgetWeight, publicWidgetWeight
 };

@@ -31,9 +31,12 @@ class RefreshWorker(
             .getGlanceIds(TodoAppWidget::class.java)
             .map { it.resolveAppWidgetId(applicationContext) }
             .filter { it >= 0 }
-        // 桌面已无小组件：取消周期任务，避免删光后仍每 30 分钟空跑
+        // 桌面四类小组件全空：取消周期任务，避免删光后仍每 30 分钟空跑
         // （覆盖旧版本注册的残留周期；正常删除路径在 onDeleted 已取消）
-        if (ids.isEmpty()) {
+        if (ids.isEmpty() && WidgetModule.entries.all {
+                existingModuleWidgetIds(applicationContext, it).isEmpty()
+            }
+        ) {
             cancelPeriodic(applicationContext)
             WidgetRefreshScheduler.cancel(applicationContext)
             return Result.success()
@@ -52,8 +55,19 @@ class RefreshWorker(
                 if (!isFatal) anyTransientFailure = true
             }
         }
+        // 体重/基金/资产：各刷各的模块前缀缓存，瞬态失败同样触发 WorkManager 重试
+        WidgetModule.entries.forEach { module ->
+            if (refreshModuleOnce(applicationContext, module, loggedIn)) {
+                anyTransientFailure = true
+            }
+        }
         ReminderNotifier.check(applicationContext, refreshedIds)
-        withContext(Dispatchers.Main) { TodoAppWidget().updateAll(applicationContext) }
+        withContext(Dispatchers.Main) {
+            TodoAppWidget().updateAll(applicationContext)
+            WidgetModule.entries.forEach { module ->
+                runCatching { moduleWidget(module).updateAll(applicationContext) }
+            }
+        }
         if (anyTransientFailure && runAttemptCount < 3) {
             return Result.retry()
         }
@@ -63,6 +77,32 @@ class RefreshWorker(
     companion object {
         private const val WORK_NAME = "todo_widget_refresh"
         private const val WORK_NAME_NOW = "todo_widget_refresh_now"
+
+        /**
+         * 刷新某模块桌面上的全部小组件（模块前缀缓存互不影响）。
+         * @return 是否出现可重试的瞬态失败（401/403/404 配置类错误不计）
+         */
+        private suspend fun refreshModuleOnce(
+            context: Context,
+            module: WidgetModule,
+            loggedIn: Boolean
+        ): Boolean {
+            val ids = existingModuleWidgetIds(context, module)
+            if (ids.isEmpty()) return false
+            var transient = false
+            ids.forEach { id ->
+                val configured = loggedIn || Prefs.isConfigured(context, id)
+                if (!configured) return@forEach
+                val ok = ModuleWidgetRepo.refresh(context, module, id)
+                if (!ok) {
+                    val msg = Prefs.getModuleFailedMsg(context, module, id)
+                    if (!Regex("""HTTP\s*(401|403|404)\b""").containsMatchIn(msg)) {
+                        transient = true
+                    }
+                }
+            }
+            return transient
+        }
 
         /** 周期刷新（30 分钟，系统调度，App 关闭也能跑）。 */
         fun enqueue(context: Context) {
@@ -119,10 +159,16 @@ class RefreshWorker(
                 ids.forEach { id ->
                     if (WidgetRepo.refresh(context, id)) refreshedIds.add(id)
                 }
+                // 三模块同步刷新（登录成功/网页变更后调用，模块缓存同样需要即时上屏）
+                val loggedIn = Prefs.isLoggedIn(context)
+                WidgetModule.entries.forEach { refreshModuleOnce(context, it, loggedIn) }
                 ReminderNotifier.check(context, refreshedIds)
                 // updateAll 必须在主线程（Glance 组合需要主线程推进）
                 withContext(Dispatchers.Main) {
                     runCatching { TodoAppWidget().updateAll(context) }
+                    WidgetModule.entries.forEach { module ->
+                        runCatching { moduleWidget(module).updateAll(context) }
+                    }
                 }
             }
         }

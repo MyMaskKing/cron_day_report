@@ -79,6 +79,39 @@ object ApiClient {
     }
 
     /**
+     * 体重/基金/资产小组件：登录态走 /api/<mod>-widget（Cookie），免密走
+     * /api/public/<mod>-widget/<token>。返回原始 JSON 字符串，由各模块 Repo 自行 decode。
+     */
+    fun fetchWeightWidget(baseUrl: String, sid: String, token: String): String =
+        fetchWidgetRaw(baseUrl, sid, token, "/api/weight-widget", "/api/public/weight-widget/")
+
+    fun fetchFundWidget(baseUrl: String, sid: String, token: String): String =
+        fetchWidgetRaw(baseUrl, sid, token, "/api/fund-widget", "/api/public/fund-widget/")
+
+    fun fetchAssetWidget(baseUrl: String, sid: String, token: String): String =
+        fetchWidgetRaw(baseUrl, sid, token, "/api/asset-widget", "/api/public/asset-widget/")
+
+    private fun fetchWidgetRaw(
+        baseUrl: String,
+        sid: String,
+        token: String,
+        authPath: String,
+        publicPath: String
+    ): String {
+        val base = baseUrlOf(baseUrl)
+        val url = if (sid.isNotBlank()) "$base$authPath" else "$base$publicPath$token"
+        val req = Request.Builder().url(url).get().auth(sid, token).build()
+        execute(req).use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val err = runCatching { json.decodeFromString<ErrorResponse>(body) }.getOrNull()
+                throw RuntimeException(err?.message ?: "HTTP ${resp.code}")
+            }
+            return body
+        }
+    }
+
+    /**
      * 查询当前会话账号信息（username, role），供原生「我的」页展示身份与权限入口。
      * 失败返回 null。
      */

@@ -58,6 +58,8 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 小组件配置页：透明 Activity + 底部圆角弹窗（Theme.TodoWidget.Transparent）。
@@ -71,12 +73,25 @@ class ConfigActivity : ComponentActivity() {
 
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
+    /** 目标模块；null=待办小组件（缺省，保持原有全部行为）。 */
+    private var module: WidgetModule? = null
+
+    /** onNewIntent 切换模块时驱动配置弹窗重组（singleTop 复用实例）。 */
+    private var moduleState by mutableStateOf<WidgetModule?>(null)
+
+    /** 从 intent 解析模块 extra（ModuleHeader 的 ⚙️ 写入 [WidgetKeys.Module]）。 */
+    private fun parseModule(intent: Intent?): WidgetModule? =
+        intent?.getStringExtra(WidgetKeys.Module.name)
+            ?.let { runCatching { WidgetModule.valueOf(it) }.getOrNull() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appWidgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        module = parseModule(intent)
+        moduleState = module
 
         // 系统默认：用户取消配置则不放置小组件
         setResult(RESULT_CANCELED)
@@ -119,6 +134,7 @@ class ConfigActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         ConfigSheet(
+                            module = moduleState,
                             initialToken = token,
                             initialScope = scope,
                             initialOpacity = opacity,
@@ -158,6 +174,11 @@ class ConfigActivity : ComponentActivity() {
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         if (id != AppWidgetManager.INVALID_APPWIDGET_ID) appWidgetId = id
+        val newModule = parseModule(intent)
+        if (newModule != module) {
+            module = newModule
+            moduleState = newModule
+        }
     }
 
     // 透明度滑块高频拖动：publish 即时驱动重组；但背景色（background modifier）变化在存活
@@ -166,7 +187,8 @@ class ConfigActivity : ComponentActivity() {
     private val opacityHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val opacityUpdate = Runnable {
         kotlinx.coroutines.MainScope().launch {
-            runCatching { TodoAppWidget().updateAll(this@ConfigActivity) }
+            val target = module?.let { moduleWidget(it) } ?: TodoAppWidget()
+            runCatching { target.updateAll(this@ConfigActivity) }
         }
     }
 
@@ -174,7 +196,7 @@ class ConfigActivity : ComponentActivity() {
     private fun previewOpacity(value: Int) {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
         Prefs.setOpacity(this, appWidgetId, value)
-        WidgetStateStore.publish(this, appWidgetId)
+        publishPreview()
         opacityHandler.removeCallbacks(opacityUpdate)
         opacityHandler.postDelayed(opacityUpdate, 200L)
     }
@@ -182,7 +204,7 @@ class ConfigActivity : ComponentActivity() {
     private fun previewFontScale(value: Int) {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
         Prefs.setFontScale(this, appWidgetId, value)
-        WidgetStateStore.publish(this, appWidgetId)
+        publishPreview()
     }
 
     /** 实时预览：子任务标题换行模式写 SP 后发布，驱动桌面小组件即时重组。 */
@@ -208,14 +230,30 @@ class ConfigActivity : ComponentActivity() {
     private fun previewWidgetTheme(value: String) {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
         Prefs.setWidgetTheme(this, appWidgetId, value)
-        WidgetStateStore.publish(this, appWidgetId)
+        publishPreview()
         // 主题切换是整卡配色变化，存活 session 增量重组可能不刷新 drawable 背景，补全量重绘兜底
         kotlinx.coroutines.MainScope().launch {
-            runCatching { TodoAppWidget().updateAll(this@ConfigActivity) }
+            val target = module?.let { moduleWidget(it) } ?: TodoAppWidget()
+            runCatching { target.updateAll(this@ConfigActivity) }
+        }
+    }
+
+    /** 通用配置（不透明度/字号/主题）的预览发布：待办走 WidgetStateStore，三模块走 ModuleWidgetStateStore。 */
+    private fun publishPreview() {
+        val mod = module
+        if (mod != null) {
+            ModuleWidgetStateStore.publish(this, mod, appWidgetId)
+        } else {
+            WidgetStateStore.publish(this, appWidgetId)
         }
     }
 
     private fun testConnection(token: String) {
+        val mod = module
+        if (mod != null) {
+            testModuleConnection(mod, token)
+            return
+        }
         val sid = Prefs.getSid(this)
         if (sid.isBlank() && token.isBlank()) {
             Toast.makeText(this, "请先在 App 内登录，或填写 report_token", Toast.LENGTH_SHORT).show()
@@ -264,7 +302,46 @@ class ConfigActivity : ComponentActivity() {
         }
     }
 
+    /** 三模块配置页的测试连接：调对应轻量端点，仅校验可达与 success 标志，不解析业务体。 */
+    private fun testModuleConnection(module: WidgetModule, token: String) {
+        val sid = Prefs.getSid(this)
+        if (sid.isBlank() && token.isBlank()) {
+            Toast.makeText(this, "请先在 App 内登录，或填写 report_token", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val baseUrl = AppConfig.getBaseUrl(this)
+        val segment = module.name.lowercase()
+        val endpoint = if (sid.isNotBlank())
+            "$baseUrl/api/$segment-widget"
+        else
+            "$baseUrl/api/public/$segment-widget/$token"
+        Toast.makeText(this, "测试中…\n$endpoint", Toast.LENGTH_LONG).show()
+        kotlinx.coroutines.MainScope().launch(Dispatchers.IO) {
+            val result = runCatching {
+                val body = when (module) {
+                    WidgetModule.WEIGHT -> ApiClient.fetchWeightWidget(baseUrl, sid, token)
+                    WidgetModule.FUND -> ApiClient.fetchFundWidget(baseUrl, sid, token)
+                    WidgetModule.ASSET -> ApiClient.fetchAssetWidget(baseUrl, sid, token)
+                }
+                ModuleWidgetRepo.json.parseToJsonElement(body)
+                    .jsonObject["success"]?.jsonPrimitive?.content == "true"
+            }
+            withContext(Dispatchers.Main) {
+                val msg = result.fold(
+                    onSuccess = { ok -> if (ok) "✅ 连接成功" else "❌ 后端返回 success=false" },
+                    onFailure = { e -> "❌ 连接失败：${e.message ?: "未知错误"}\n$endpoint" }
+                )
+                Toast.makeText(this@ConfigActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun save(token: String, scope: String, opacity: Int, fontScale: Int, wrapChild: Boolean, simpleMode: Boolean, widgetTheme: String) {
+        val mod = module
+        if (mod != null) {
+            saveModule(mod, token, opacity, fontScale, widgetTheme)
+            return
+        }
         if (Prefs.getSid(this).isBlank() && token.isBlank()) {
             Toast.makeText(this, "请先在 App 内登录，或填写 report_token", Toast.LENGTH_SHORT).show()
             return
@@ -294,10 +371,44 @@ class ConfigActivity : ComponentActivity() {
             }
         }
     }
+
+    /** 三模块保存：只落通用配置（token/不透明度/字号/主题），待办专属的 scope/换行/模式项不涉及。 */
+    private fun saveModule(
+        module: WidgetModule,
+        token: String,
+        opacity: Int,
+        fontScale: Int,
+        widgetTheme: String
+    ) {
+        if (Prefs.getSid(this).isBlank() && token.isBlank()) {
+            Toast.makeText(this, "请先在 App 内登录，或填写 report_token", Toast.LENGTH_SHORT).show()
+            return
+        }
+        kotlinx.coroutines.MainScope().launch(Dispatchers.IO) {
+            Prefs.setToken(this@ConfigActivity, appWidgetId, token)
+            Prefs.setOpacity(this@ConfigActivity, appWidgetId, opacity)
+            Prefs.setFontScale(this@ConfigActivity, appWidgetId, fontScale)
+            Prefs.setWidgetTheme(this@ConfigActivity, appWidgetId, widgetTheme)
+            ModuleWidgetStateStore.publish(this@ConfigActivity, module, appWidgetId)
+            RefreshWorker.enqueue(this@ConfigActivity)
+            WidgetRefreshScheduler.scheduleNext(this@ConfigActivity)
+            // 交互式保存：少量重试，弱网下也不长时间挂住弹窗
+            ModuleWidgetRepo.refresh(this@ConfigActivity, module, appWidgetId, maxAttempts = 2)
+            // updateAll 必须在主线程（Glance 组合需要主线程推进）
+            withContext(Dispatchers.Main) {
+                moduleWidget(module).updateAll(this@ConfigActivity)
+                Toast.makeText(this@ConfigActivity, "✅ 设置已保存", Toast.LENGTH_SHORT).show()
+                val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                setResult(RESULT_OK, result)
+                finish()
+            }
+        }
+    }
 }
 
 @Composable
 private fun ConfigSheet(
+    module: WidgetModule?,
     initialToken: String,
     initialScope: String,
     initialOpacity: Int,
@@ -344,7 +455,10 @@ private fun ConfigSheet(
         val submit = {
             onSave(submitToken, scope, opacity.toInt(), fontScale, wrapChild, simpleMode, widgetTheme)
         }
-        if (loggedIn || token.isNotBlank()) {
+        // 三模块不涉及本地提醒，无需通知权限；待办保存前顺带申请 POST_NOTIFICATIONS
+        if (module != null) {
+            submit()
+        } else if (loggedIn || token.isNotBlank()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
@@ -385,7 +499,11 @@ private fun ConfigSheet(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("小组件设置", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    module?.let { "${it.title}小组件设置" } ?: "小组件设置",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     baseUrl.removePrefix("https://").removePrefix("http://"),
@@ -452,57 +570,60 @@ private fun ConfigSheet(
             }
         )
 
-        Spacer(Modifier.height(12.dp))
-        Text("子任务标题", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        ConfigSegmentedRow(
-            options = listOf(false to "单行省略", true to "完整换行"),
-            selected = wrapChild,
-            onSelect = {
-                wrapChild = it
-                onWrapChild(it)
-            }
-        )
+        // 以下三项为待办专属（scope/换行/显示模式），三模块配置页隐藏
+        if (module == null) {
+            Spacer(Modifier.height(12.dp))
+            Text("子任务标题", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            ConfigSegmentedRow(
+                options = listOf(false to "单行省略", true to "完整换行"),
+                selected = wrapChild,
+                onSelect = {
+                    wrapChild = it
+                    onWrapChild(it)
+                }
+            )
 
-        Spacer(Modifier.height(12.dp))
-        Text("显示模式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        ConfigSegmentedRow(
-            options = listOf(false to "分组卡片", true to "简洁列表"),
-            selected = simpleMode,
-            onSelect = {
-                simpleMode = it
-                onSimpleMode(it)
-            }
-        )
+            Spacer(Modifier.height(12.dp))
+            Text("显示模式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            ConfigSegmentedRow(
+                options = listOf(false to "分组卡片", true to "简洁列表"),
+                selected = simpleMode,
+                onSelect = {
+                    simpleMode = it
+                    onSimpleMode(it)
+                }
+            )
 
-        Spacer(Modifier.height(16.dp))
-        Text("显示范围", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            scopes.forEach { (k, label) ->
-                val sel = scope == k
-                Surface(
-                    color = if (sel) scheme.secondaryContainer else scheme.surfaceVariant,
-                    shape = AppShapes.Small,
-                    border = androidx.compose.foundation.BorderStroke(
-                        if (sel) 1.5.dp else 1.dp,
-                        if (sel) scheme.primary else scheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth().clickable { scope = k }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            Spacer(Modifier.height(16.dp))
+            Text("显示范围", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                scopes.forEach { (k, label) ->
+                    val sel = scope == k
+                    Surface(
+                        color = if (sel) scheme.secondaryContainer else scheme.surfaceVariant,
+                        shape = AppShapes.Small,
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (sel) 1.5.dp else 1.dp,
+                            if (sel) scheme.primary else scheme.outlineVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth().clickable { scope = k }
                     ) {
-                        RadioButton(selected = sel, onClick = { scope = k })
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (sel) scheme.onSecondaryContainer else scheme.onSurface
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = sel, onClick = { scope = k })
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (sel) scheme.onSecondaryContainer else scheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -510,8 +631,9 @@ private fun ConfigSheet(
 
         if (!loggedIn) {
             Spacer(Modifier.height(12.dp))
+            val moduleName = module?.title ?: "待办"
             Text(
-                "⚠️ 当前未在 App 内登录，小组件无法使用登录会话。请填写 report_token（从网页「个人设置→免密 Token」复制待办模块的 token）；或先返回 App 登录后再配置，即可免填 token。",
+                "⚠️ 当前未在 App 内登录，小组件无法使用登录会话。请填写 report_token（从网页「个人设置→免密 Token」复制$moduleName 模块的 token）；或先返回 App 登录后再配置，即可免填 token。",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFB26A00)
             )
             Spacer(Modifier.height(8.dp))

@@ -35,7 +35,8 @@ import {
   getShareLink, fundScenario, publicFundInfo, publicFundReport, publicFundBuy, buyFund,
   fundNavHistory,
   fundProfitHistory, fundArchiveEvents,
-  getStrategy, setStrategy
+  getStrategy, setStrategy,
+  widgetFund, publicWidgetFund
 } from './api/fund.api.js';
 import { fetchNavBatch, buildPortfolio, enrichNavWithCache } from './services/fund.service.js';
 import {
@@ -44,14 +45,16 @@ import {
   publicMemberInfo, publicSubmitWeight, publicWeightReport, adminCompare, adminAllMembers, adminShareMember,
   friendInvite, listFriends, acceptFriend, removeFriend,
   createOrResetTeam, getMyTeam, joinTeam, kickFromTeam, dissolveMyTeam,
-  getUnit, setUnit
+  getUnit, setUnit,
+  widgetWeight, publicWidgetWeight
 } from './api/weight.api.js';
 import {
   listWallets, createWallet, updateWallet, removeWallet, getWalletShareLink,
   saveRecord, updateRecord as updateAssetRecord, removeRecord as removeAssetRecord, assetReport, getGoal, setGoal,
   listAnalyses as listAssetAnalyses, getAnalysis as getAssetAnalysis,
   saveAnalysis as saveAssetAnalysis, removeAnalysis as removeAssetAnalysis,
-  publicWalletInfo, publicSaveRecord, publicAssetReport
+  publicWalletInfo, publicSaveRecord, publicAssetReport,
+  widgetAsset, publicWidgetAsset
 } from './api/asset.api.js';
 import { buildAssetReportData } from './services/asset.service.js';
 import { getPushConfig, setPushConfig, getMyShareTokens, resetMyModuleShare, adminResetModuleShare } from './api/push.api.js';
@@ -233,10 +236,13 @@ router.post('/api/fund/:id/buy', buyFund);
 router.post('/api/fund', createFund);
 router.put('/api/fund/:id', updateFund);
 router.delete('/api/fund/:id', removeFund);
+// 安卓小组件数据（登录态 sid；免密口径见下方 public 区）
+router.get('/api/fund-widget', widgetFund);
 
 // --- 免密加仓公开 API（无需登录，靠 token）---
 router.get('/api/public/fund/:token', publicFundInfo);
 router.get('/api/public/fund-report/:token', publicFundReport);
+router.get('/api/public/fund-widget/:token', publicWidgetFund);
 router.post('/api/public/fund/:token/buy', publicFundBuy);
 
 // --- 体重曲线 API ---
@@ -248,6 +254,8 @@ router.put('/api/weight/members/:id', updateMember);
 router.get('/api/weight/members/:id/share-link', getMemberShareLink);
 router.delete('/api/weight/members/:id', removeMember);
 router.get('/api/weight/chart', weightChart);
+// 安卓小组件数据（登录态 sid；免密口径见下方 public 区）
+router.get('/api/weight-widget', widgetWeight);
 router.get('/api/weight/unit', getUnit);
 router.put('/api/weight/unit', setUnit);
 router.post('/api/weight/records', addRecord);
@@ -268,6 +276,7 @@ router.delete('/api/weight/team', dissolveMyTeam);
 router.get('/api/public/weight/:token', publicMemberInfo);
 router.post('/api/public/weight/:token', publicSubmitWeight);
 router.get('/api/public/weight-report/:token', publicWeightReport);
+router.get('/api/public/weight-widget/:token', publicWidgetWeight);
 
 // --- 资产报表 API ---
 router.get('/api/asset/wallets', listWallets);
@@ -279,6 +288,8 @@ router.post('/api/asset/records', saveRecord);
 router.put('/api/asset/records/:id', updateAssetRecord);
 router.delete('/api/asset/records/:id', removeAssetRecord);
 router.get('/api/asset/report', assetReport);
+// 安卓小组件数据（登录态 sid；免密口径见下方 public 区）
+router.get('/api/asset-widget', widgetAsset);
 router.get('/api/asset/goal', getGoal);
 router.put('/api/asset/goal', setGoal);
 router.get('/api/asset/analyses', listAssetAnalyses);
@@ -288,6 +299,7 @@ router.delete('/api/asset/analyses/:month', removeAssetAnalysis);
 router.get('/api/public/asset/:token', publicWalletInfo);
 router.post('/api/public/asset/:token', publicSaveRecord);
 router.get('/api/public/asset-report/:token', publicAssetReport);
+router.get('/api/public/asset-widget/:token', publicWidgetAsset);
 
 // --- 待办 API ---
 router.get('/api/todo/list', listTodos);

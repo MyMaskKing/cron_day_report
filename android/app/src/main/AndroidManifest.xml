@@ -69,6 +69,42 @@
                 android:resource="@xml/todo_widget" />
         </receiver>
 
+        <receiver
+            android:name=".WeightAppWidgetReceiver"
+            android:exported="true"
+            android:label="@string/weight_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weight_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".FundAppWidgetReceiver"
+            android:exported="true"
+            android:label="@string/fund_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/fund_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".AssetAppWidgetReceiver"
+            android:exported="true"
+            android:label="@string/asset_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/asset_widget" />
+        </receiver>
+
 
         <receiver
             android:name=".TaskAlarmReceiver"
