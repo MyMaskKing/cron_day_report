@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +18,7 @@ import kotlinx.coroutines.launch
 class TodoWidgetApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this)
         val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
         ContextCompat.registerReceiver(
             this,
@@ -63,7 +63,7 @@ class TodoWidgetApp : Application() {
                     }
                 } catch (e: Throwable) {
                     // 裸 CoroutineScope 无默认异常处理器，异常逃逸会拖垮后台进程；解锁刷新失败仅记日志
-                    Log.w("TodoWidget", "user-present refresh failed: ${e.message}")
+                    AppLog.w("TodoWidget", "user-present refresh failed: ${e.message}")
                 }
             }
         }

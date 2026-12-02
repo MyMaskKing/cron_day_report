@@ -279,7 +279,11 @@ object TaskAlarmScheduler {
         val now = System.currentTimeMillis()
         TaskAlarmStore.list(context).forEach { a ->
             val t = triggerAtMillis(a.dueDate, a.minute)
-            if (t == null || t <= now) cancelStored(context, a)
+            if (t == null || t <= now) {
+                // 过期未响（含关机错过、贪睡瞬态过期）：先留痕「已错过」再清理
+                TaskAlarmHistory.recordMissed(context, a, t ?: 0L)
+                cancelStored(context, a)
+            }
         }
     }
 
@@ -322,9 +326,12 @@ object TaskAlarmScheduler {
             if (task.done || task.dueDate.isBlank()) return@forEach
             val triggerAt = triggerAtMillis(task.dueDate, alarmMinute)
             val taskKey = StoredTaskAlarm.taskAlarmKey(normalizedBase, task.id)
-            // 已过期（或无法解析时间）：不构建本地闹钟；本地若有旧记录一并删除
+            // 已过期（或无法解析时间）：不构建本地闹钟；本地若有旧记录留痕后删除
             if (triggerAt == null || triggerAt <= now) {
-                TaskAlarmStore.find(context, taskKey)?.let { cancelStored(context, it) }
+                TaskAlarmStore.find(context, taskKey)?.let {
+                    TaskAlarmHistory.recordMissed(context, it, triggerAt ?: 0L)
+                    cancelStored(context, it)
+                }
                 return@forEach
             }
             if (!canScheduleExactAlarms(context)) return@forEach
@@ -379,7 +386,8 @@ object TaskAlarmScheduler {
             if (triggerAt != null && triggerAt > System.currentTimeMillis()) {
                 schedule(context, alarm, triggerAt)
             } else {
-                // 过期记录不再保留：取消可能存在的系统闹钟并删除本地记录
+                // 过期记录不再保留：留痕「已错过」（关机/更新错过的核心场景），取消系统闹钟并删本地记录
+                TaskAlarmHistory.recordMissed(context, alarm, triggerAt ?: 0L)
                 cancelStored(context, alarm)
             }
         }
@@ -390,7 +398,13 @@ object TaskAlarmScheduler {
         // 在 AlarmManager 广播的豁免窗口内（本函数由 Receiver.onReceive 同步调用）
         // 直接拉起全屏闹钟页：解决锁屏/后台时 Service 稍后启动 Activity 被系统拦截的问题
         AlarmActivity.start(context, alarm)
-        // 触发即删本地记录（重复滚动由后端 alarm_minute 复制，不依赖本地迁移）
+        // 触发即删本地记录（重复滚动由后端 alarm_minute 复制，不依赖本地迁移）；
+        // 删前留痕「已响铃」，贪睡瞬态同样走此路径
+        TaskAlarmHistory.recordFired(
+            context,
+            alarm,
+            triggerAtMillis(alarm.dueDate, alarm.minute) ?: 0L
+        )
         TaskAlarmStore.remove(context, key)
         val firedAt = System.currentTimeMillis()
         context.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)

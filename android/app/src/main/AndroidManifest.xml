@@ -144,5 +144,16 @@
             android:excludeFromRecents="true"
             android:theme="@style/Theme.TodoWidget.Alarm" />
 
+        <!-- 诊断日志导出：仅授权 cache/log_export 目录（见 res/xml/file_paths.xml） -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
     </application>
 </manifest>

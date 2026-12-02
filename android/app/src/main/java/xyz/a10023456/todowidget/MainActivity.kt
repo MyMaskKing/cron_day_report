@@ -930,7 +930,7 @@ private fun AppShell(
                                 return try {
                                     TaskAlarmScheduler.setFromJson(appContext, baseUrl, raw)
                                 } catch (e: Throwable) {
-                                    android.util.Log.e("TodoTaskAlarm", "setTodoAlarm failed: $raw", e)
+                                    AppLog.e("TodoTaskAlarm", "setTodoAlarm failed: $raw", e)
                                     "本地闹钟设置失败：${e.javaClass.simpleName}：${e.message ?: "未知异常"}"
                                 }
                             }
@@ -945,7 +945,7 @@ private fun AppShell(
                                         todoId
                                     )
                                 } catch (e: Throwable) {
-                                    android.util.Log.e("TodoTaskAlarm", "getTodoAlarm failed", e)
+                                    AppLog.e("TodoTaskAlarm", "getTodoAlarm failed", e)
                                     -1
                                 }
                             }
@@ -960,7 +960,7 @@ private fun AppShell(
                                         todoId
                                     )
                                 } catch (e: Throwable) {
-                                    android.util.Log.e("TodoTaskAlarm", "cancelTodoAlarm failed", e)
+                                    AppLog.e("TodoTaskAlarm", "cancelTodoAlarm failed", e)
                                 }
                             }
 
@@ -974,7 +974,7 @@ private fun AppShell(
                                         raw
                                     )
                                 } catch (e: Throwable) {
-                                    android.util.Log.e("TodoTaskAlarm", "reconcileTodoAlarms failed", e)
+                                    AppLog.e("TodoTaskAlarm", "reconcileTodoAlarms failed", e)
                                 }
                             }
 

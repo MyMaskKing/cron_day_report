@@ -1,7 +1,6 @@
 package xyz.a10023456.todowidget
 
 import android.content.Context
-import android.util.Log
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.work.CoroutineWorker
@@ -53,7 +52,7 @@ class WidgetActionWorker(
     override suspend fun doWork(): Result {
         val widgetId = inputData.getInt(KEY_WIDGET_ID, -1)
         val silent = inputData.getBoolean(KEY_SILENT, false)
-        Log.d(
+        AppLog.d(
             TAG,
             "doWork start: action=${inputData.getString(KEY_ACTION)}, widget=$widgetId, " +
                 "attempt=$runAttemptCount, silent=$silent"
@@ -66,7 +65,7 @@ class WidgetActionWorker(
                 .getGlanceIds(TodoAppWidget::class.java)
                 .firstOrNull { it.resolveAppWidgetId(applicationContext) == widgetId }
         }.getOrNull() ?: run {
-            Log.w(TAG, "doWork: glanceId not found for widget=$widgetId（小组件已被移除或查询失败？）")
+            AppLog.w(TAG, "doWork: glanceId not found for widget=$widgetId（小组件已被移除或查询失败？）")
             return Result.success()
         }
 
@@ -92,7 +91,7 @@ class WidgetActionWorker(
                 else -> {
                     // 手动刷新：用户正在使用手机、网络通常活跃，2 次（间隔 2s）兼顾弱网与等待时长
                     val ok = WidgetRepo.refresh(applicationContext, widgetId, maxAttempts = 2)
-                    Log.d(TAG, "refresh result: ok=$ok, widget=$widgetId")
+                    AppLog.d(TAG, "refresh result: ok=$ok, widget=$widgetId")
                     if (!silent) WidgetStateStore.setUiState(
                         applicationContext, widgetId,
                         if (ok) "done" else "error",
@@ -102,10 +101,10 @@ class WidgetActionWorker(
                 }
             }
         } catch (e: CancellationException) {
-            Log.d(TAG, "doWork cancelled（被新动作 REPLACE），widget=$widgetId")
+            AppLog.d(TAG, "doWork cancelled（被新动作 REPLACE），widget=$widgetId")
             throw e // 被新动作 REPLACE 取消：不要写终态覆盖新动作的 loading
         } catch (e: Exception) {
-            Log.e(TAG, "doWork action failed, widget=$widgetId", e)
+            AppLog.e(TAG, "doWork action failed, widget=$widgetId", e)
             if (!silent) WidgetStateStore.setUiState(
                 applicationContext, widgetId, "error",
                 e.message?.let { friendlyErrorMsg(it) } ?: "操作失败"
@@ -116,17 +115,17 @@ class WidgetActionWorker(
             // 静默初始化刷新：不弹遮罩；数据已由 WidgetRepo.refresh -> publish 驱动重组，
             // 此处仅兜底一次重绘（session 死亡时走 startSession 重建读到新缓存）。
             updateWidget(glanceId, "silent-frame")
-            return Result.success().also { Log.d(TAG, "doWork end success (silent), widget=$widgetId") }
+            return Result.success().also { AppLog.d(TAG, "doWork end success (silent), widget=$widgetId") }
         }
-        Log.d(TAG, "done/error frame: uiState=${Prefs.getUiState(applicationContext, widgetId)}, widget=$widgetId")
+        AppLog.d(TAG, "done/error frame: uiState=${Prefs.getUiState(applicationContext, widgetId)}, widget=$widgetId")
         updateWidget(glanceId, "done-frame")
-        Log.d(TAG, "done frame update() returned, widget=$widgetId")
+        AppLog.d(TAG, "done frame update() returned, widget=$widgetId")
         delay(RESULT_HOLD_MS)
         WidgetStateStore.setUiState(applicationContext, widgetId, "idle", "")
-        Log.d(TAG, "idle written: uiState=${Prefs.getUiState(applicationContext, widgetId)}, widget=$widgetId")
+        AppLog.d(TAG, "idle written: uiState=${Prefs.getUiState(applicationContext, widgetId)}, widget=$widgetId")
         updateWidget(glanceId, "idle-frame")
-        Log.d(TAG, "idle frame update() returned, widget=$widgetId")
-        return Result.success().also { Log.d(TAG, "doWork end success, widget=$widgetId") }
+        AppLog.d(TAG, "idle frame update() returned, widget=$widgetId")
+        return Result.success().also { AppLog.d(TAG, "doWork end success, widget=$widgetId") }
     }
 
     /** 定向重绘；runCatching 兜底：重绘失败不能中断后续状态复位。 */
@@ -138,10 +137,10 @@ class WidgetActionWorker(
             val infos = WorkManager.getInstance(applicationContext)
                 .getWorkInfosForUniqueWork("appWidget-$widgetId").get()
             val states = infos.joinToString { it.state.name + "(attempt=" + it.runAttemptCount + ")" }
-            Log.d(TAG, "[$tag] before update(): SessionWorker infos=[$states]")
-        }.onFailure { Log.e(TAG, "[$tag] probe failed", it) }
+            AppLog.d(TAG, "[$tag] before update(): SessionWorker infos=[$states]")
+        }.onFailure { AppLog.e(TAG, "[$tag] probe failed", it) }
         runCatching { TodoAppWidget().update(applicationContext, glanceId) }
-            .onFailure { Log.e(TAG, "[$tag] update() threw", it) }
+            .onFailure { AppLog.e(TAG, "[$tag] update() threw", it) }
     }
 
     companion object {
@@ -216,10 +215,10 @@ class MaskResetWorker(
                 .any { it.state == WorkInfo.State.RUNNING }
         }.getOrDefault(false)
         if (state == "loading" && actionRunning) {
-            Log.d(TAG, "mask reset: action still running, skip. widget=$widgetId")
+            AppLog.d(TAG, "mask reset: action still running, skip. widget=$widgetId")
             return Result.success()
         }
-        Log.d(
+        AppLog.d(
             TAG,
             "mask reset: force idle. state=$state, actionRunning=$actionRunning, widget=$widgetId"
         )

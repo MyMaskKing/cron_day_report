@@ -3,6 +3,7 @@ package xyz.a10023456.todowidget
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -45,18 +46,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 「我的」原生菜单：账号身份卡 + 分组列表 + ModalBottomSheet 原生交互。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,7 +89,9 @@ fun MeScreen(
     val appContext = LocalContext.current.applicationContext
     var showAlarmManager by remember { mutableStateOf(false) }
     var taskAlarms by remember { mutableStateOf(TaskAlarmScheduler.listAlarms(appContext)) }
+    var alarmHistory by remember { mutableStateOf(TaskAlarmHistory.list(appContext)) }
     var pendingDeleteAlarm by remember { mutableStateOf<StoredTaskAlarm?>(null) }
+    val menuScope = rememberCoroutineScope()
     val scheme = MaterialTheme.colorScheme
 
     LaunchedEffect(openServerSheetTrigger) {
@@ -227,6 +235,7 @@ fun MeScreen(
                 divider = true
             ) {
                 taskAlarms = TaskAlarmScheduler.listAlarms(appContext)
+                alarmHistory = TaskAlarmHistory.list(appContext)
                 showAlarmManager = true
             }
             MeItem(
@@ -241,10 +250,34 @@ fun MeScreen(
                 iconRes = R.drawable.ic_me_server,
                 title = "服务器地址",
                 subtitle = displayHost,
-                divider = isAdmin
+                divider = true
             ) {
                 pendingUrl = baseUrl
                 showUrlSheet = true
+            }
+            MeItem(
+                iconRes = R.drawable.ic_me_share,
+                title = "导出日志",
+                subtitle = "打包诊断日志，便于反馈问题",
+                divider = isAdmin
+            ) {
+                if (!AppLog.hasLogFile(appContext)) {
+                    Toast.makeText(appContext, "暂无日志", Toast.LENGTH_SHORT).show()
+                    return@MeItem
+                }
+                menuScope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        runCatching { AppLog.buildExportFile(appContext) }.getOrNull()
+                    }
+                    if (file == null) {
+                        Toast.makeText(appContext, "日志导出失败", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    runCatching { AppLog.shareFile(appContext, file) }
+                        .onFailure {
+                            Toast.makeText(appContext, "日志导出失败：${it.message}", Toast.LENGTH_SHORT).show()
+                        }
+                }
             }
             if (isAdmin) {
                 MeItem(R.drawable.ic_chip_today, "测试通知", "拉取真实待办数据并发送提醒") { showTestSheet = true }
@@ -543,6 +576,48 @@ fun MeScreen(
                 MeAlarmPermissionCard(appContext)
                 MeAlarmBackgroundCard(appContext)
 
+                // 最近闹钟历史：实际响铃/过期未响各留痕，自动轮转 5 条，无历史时整块不渲染
+                if (alarmHistory.isNotEmpty()) {
+                    Text(
+                        "最近闹钟",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface
+                    )
+                    alarmHistory.forEach { ev ->
+                        Surface(
+                            color = scheme.surfaceVariant,
+                            shape = AppShapes.Card,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        ev.title,
+                                        fontWeight = FontWeight.Medium,
+                                        color = scheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        meHistorySubtitle(ev),
+                                        fontSize = 12.sp,
+                                        color = scheme.onSurfaceVariant
+                                    )
+                                }
+                                HistoryBadge(ev.kind)
+                            }
+                        }
+                    }
+                }
+
                 OutlinedButton(
                     onClick = {
                         showAlarmManager = false
@@ -782,6 +857,47 @@ private fun meAlarmSubtitle(alarm: StoredTaskAlarm): String {
         return "贪睡中 · ${alarm.dueDate} $hourText:$minuteText 再响\n$server"
     }
     return "${alarm.dueDate} $hourText:$minuteText · #${alarm.todoId}\n$server"
+}
+
+/** 历史闹钟副标题：计划时间必显，已响铃追加响铃时刻，无法解析的计划时间显示「时间未知」。 */
+private fun meHistorySubtitle(ev: TaskAlarmEvent): String {
+    val planned = if (ev.scheduledAtMs > 0L) fmtHistoryMs(ev.scheduledAtMs) else "时间未知"
+    val extra = if (ev.kind == TaskAlarmEvent.KIND_FIRED) {
+        " · 响于 ${fmtHistoryMs(ev.eventAtMs)}"
+    } else {
+        ""
+    }
+    val server = ev.baseUrl.removePrefix("https://").removePrefix("http://")
+    return "计划 $planned$extra\n$server"
+}
+
+private fun fmtHistoryMs(ms: Long): String =
+    java.time.Instant.ofEpochMilli(ms)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalDateTime()
+        .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+
+/** 历史状态徽标：已响铃=绿（暗底用亮绿、浅底用深绿保证可读），已错过=主题错误色。 */
+@Composable
+private fun HistoryBadge(kind: String) {
+    val scheme = MaterialTheme.colorScheme
+    val fired = kind == TaskAlarmEvent.KIND_FIRED
+    // 三主题中 eye/light 同为浅底，仅 dark 为暗底，用 surface 亮度区分
+    val fg = when {
+        fired && scheme.surface.luminance() < 0.5f -> Color(0xFF4ADE80)
+        fired -> Color(0xFF15803D)
+        else -> scheme.error
+    }
+    val bg = if (fired) fg.copy(alpha = 0.14f) else scheme.error.copy(alpha = 0.12f)
+    Surface(color = bg, shape = AppShapes.Pill) {
+        Text(
+            text = if (fired) "已响铃" else "已错过",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
 }
 
 /** 白/暗色表面的分组卡片 + 1px 描边，对齐网页 .card。 */

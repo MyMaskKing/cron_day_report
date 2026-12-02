@@ -100,7 +100,7 @@ private fun editUrlOf(ctx: Context, baseUrl: String, token: String, itemId: Long
 class TodoAppWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = id.resolveAppWidgetId(context)
-        android.util.Log.d("TodoWidget", "provideGlance: widget=$appWidgetId（新 session 组合开始）")
+        AppLog.d("TodoWidget", "provideGlance: widget=$appWidgetId（新 session 组合开始）")
         // 先从 SP 重读一帧：Prefs.getUiState 的 6s 惰性过期借此立即生效——session 超时重建时
         // 进程级 StateFlow 可能还留着 loading/done 旧帧，不重读就会沿用过期遮罩。
         WidgetStateStore.publish(context, appWidgetId)
@@ -114,7 +114,7 @@ class TodoAppWidget : GlanceAppWidget() {
             // 全部不上屏）。嵌套的 SP 读取（token/baseUrl 等）随整体重组一并拿到最新值；
             // session 死亡后的重建由各处的 update() 兜底（新组合从 SP 读初值）。
             val frame by WidgetStateStore.observe(context, appWidgetId).collectAsState()
-            android.util.Log.d(
+            AppLog.d(
                 "TodoWidget",
                 "compose: widget=$appWidgetId ui=(${frame.uiState},${frame.uiMsg}) " +
                     "data=${frame.data != null} ready=${frame.ready}"
@@ -148,7 +148,7 @@ private fun maybeAutoRefresh(context: Context, appWidgetId: Int) {
     if (!ready) return
     val stale = Prefs.isCacheStale(context, appWidgetId, AUTO_REFRESH_STALE_MS)
     if (stale) {
-        android.util.Log.d("TodoWidget", "auto refresh enqueued: widget=$appWidgetId")
+        AppLog.d("TodoWidget", "auto refresh enqueued: widget=$appWidgetId")
         WidgetActionWorker.enqueue(
             context, appWidgetId, WidgetActionWorker.ACTION_REFRESH, silent = true
         )

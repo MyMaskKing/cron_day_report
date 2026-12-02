@@ -119,7 +119,7 @@ private fun AssetRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) 
     )
     val baseUrl = Prefs.getBaseUrl(context, widgetId)
     val size = LocalSize.current
-    android.util.Log.d(
+    AppLog.d(
         "TodoWidget",
         "AssetRoot widget=$widgetId size=${size.width.value.toInt()}x${size.height.value.toInt()} large=${mwIsLarge(size)}"
     )

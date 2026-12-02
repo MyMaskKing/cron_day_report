@@ -21,7 +21,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -198,7 +197,7 @@ class AlarmRingingService : Service() {
         if (channel?.sound != null && showFallbackNotification(alarm)) {
             return
         }
-        Log.e(TAG, "全部候选闹钟铃声均播放失败")
+        AppLog.e(TAG, "全部候选闹钟铃声均播放失败")
         Toast.makeText(this, "闹钟铃声启动失败，请检查系统闹钟铃声设置", Toast.LENGTH_LONG).show()
     }
 
@@ -218,7 +217,7 @@ class AlarmRingingService : Service() {
                 start()
             }
         }.onFailure {
-            Log.w(TAG, "闹钟铃声播放失败: $uri", it)
+            AppLog.w(TAG, "闹钟铃声播放失败: $uri", it)
         }.getOrNull() ?: return false
         player = mediaPlayer
         requestAudioFocus()

@@ -1,7 +1,6 @@
 package xyz.a10023456.todowidget
 
 import android.content.Context
-import android.util.Log
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
@@ -43,7 +42,7 @@ class ModuleWidgetActionWorker(
         // 主线程重绘（Glance 组合/翻译需要主线程推进），失败不影响终态落库
         withContext(Dispatchers.Main) {
             runCatching { moduleWidget(module).updateAll(applicationContext) }
-                .onFailure { Log.e(TAG, "updateAll failed: ${it.message}") }
+                .onFailure { AppLog.e(TAG, "updateAll failed: ${it.message}") }
         }
         return Result.success()
     }

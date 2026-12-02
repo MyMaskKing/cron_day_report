@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +50,7 @@ object WidgetRefreshScheduler {
                 alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             }
         }.onFailure {
-            Log.w(TAG, "WidgetRefreshScheduler.scheduleNext failed: ${it.message}")
+            AppLog.w(TAG, "WidgetRefreshScheduler.scheduleNext failed: ${it.message}")
         }
     }
 
@@ -123,7 +122,7 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
                 }
             } catch (e: Throwable) {
                 // 裸 CoroutineScope 无默认异常处理器，异常逃逸会拖垮后台进程；兜底记日志，finish 仍在 finally 执行
-                Log.w("TodoWidget", "WidgetRefreshReceiver refresh failed: ${e.message}")
+                AppLog.w("TodoWidget", "WidgetRefreshReceiver refresh failed: ${e.message}")
             } finally {
                 pendingResult.finish()
             }
