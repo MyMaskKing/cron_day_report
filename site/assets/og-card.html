@@ -33,12 +33,12 @@
   }
   .mark {
     width: 76px; height: 76px; border-radius: 22px;
-    background: linear-gradient(135deg, #a855f7, #9333ea);
+    overflow: hidden;
     display: grid; place-items: center;
     box-shadow: 0 18px 44px -12px rgba(168,85,247,.7);
     margin-bottom: 30px;
   }
-  .mark svg { width: 42px; height: 42px; }
+  .mark svg { width: 100%; height: 100%; display: block; }
   h1 {
     font-size: 78px; font-weight: 800; letter-spacing: -.03em; line-height: 1.12;
   }
@@ -68,7 +68,7 @@
 </head>
 <body>
   <div class="mark">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
+    <svg viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F63E8"/><stop offset=".55" stop-color="#7C5CFF"/><stop offset="1" stop-color="#A855F7"/></linearGradient></defs><rect width="108" height="108" rx="24" fill="url(#g)"/><path d="M77.8,46.3 A25,25 0 1,1 63.4,30.8" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><g transform="translate(54 54) scale(0.48) translate(-54 -54)"><path d="M79.2,28.8 L28.8,50.8 L53.3,57.2 L59.8,79.2 Z" fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/></g><circle cx="75.2" cy="34.2" r="5.6" fill="#FF7A59"/></svg>
   </div>
   <h1>生活的<span class="g">缝缝补补</span>，<br>一个面板全搞定</h1>
   <p class="sub">网站监控 · 基金持仓 · 体重记录 · 资产月报 · 待办清单，到点自动推送到企业微信 / Webhook / 邮件</p>
