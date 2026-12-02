@@ -470,17 +470,17 @@ a { color: var(--brand-text); text-decoration: none; }
 .app-side__brand:hover:not(:active) { text-decoration: none; }
 .app-side__logo {
   width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
-  background: var(--brand-grad); color: #fff;
   display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
   box-shadow: 0 4px 12px rgba(124, 58, 237, .30);
 }
-.app-side__logo svg { width: 19px; height: 19px; display: block; }
+.app-side__logo svg { width: 100%; height: 100%; display: block; }
 .app-side__name { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
 .app-side__name b { font-size: 14px; font-weight: 800; color: var(--text-strong); letter-spacing: .01em; white-space: nowrap; }
 .app-side__name small { font-size: 11px; font-weight: 600; color: var(--brand-text); white-space: nowrap; }
 .app-side__clock { padding: 0 20px 10px; font-size: 11.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
 .app-side__nav { flex: 1; overflow-y: auto; padding: 2px 12px 12px; overscroll-behavior: contain; }
-.app-side__grp { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--faint); padding: 12px 10px 4px; white-space: nowrap; }
+.app-side__grp { font-size: 12px; font-weight: 700; color: var(--faint); padding: 12px 10px 4px; white-space: nowrap; }
 .app-side__grp:first-child { padding-top: 2px; }
 a.app-side__item, button.app-side__item {
   display: flex; align-items: center; gap: 10px; width: 100%;
@@ -5244,7 +5244,7 @@ document.addEventListener('click',function(e){
 
   return `<aside class="app-side">
     <a class="app-side__brand" href="/dashboard">
-      <span class="app-side__logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg></span>
+      <span class="app-side__logo" aria-hidden="true">${FAVICON_SVG}</span>
       <span class="app-side__name"><b>生活 · 协作</b><small>定时推送</small></span>
     </a>
     <div class="app-side__clock" id="brandClock" aria-live="off"></div>

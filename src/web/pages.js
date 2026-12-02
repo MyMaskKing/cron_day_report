@@ -3,7 +3,7 @@
  * 各功能模块页面（monitor/fund/weight）将在后续阶段补充
  */
 
-import { renderPage, renderTopbar } from './layout.js';
+import { renderPage, renderTopbar, FAVICON_SVG } from './layout.js';
 import {
   LOGIN_JS, DASHBOARD_JS, ADMIN_JS, SETUP_JS, MONITOR_JS, FUND_JS, PUBLIC_BUY_JS,
   WEIGHT_JS, PUBLIC_WEIGHT_JS, SETTINGS_JS, ASSET_JS, PUBLIC_ASSET_JS, CHANNELS_JS,
@@ -40,6 +40,9 @@ const ICO_WALLET = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" 
 const ICO_TRENDING = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>';
 const ICO_CLIPBOARD = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>';
 const ICO_WARN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+// 网站品牌图标（与 favicon 同源，自带渐变圆角底）：登录页两处替代火箭 emoji，按场景给两个尺寸
+const ICO_BRAND_SM = FAVICON_SVG.replace('<svg ', '<svg width="16" height="16" style="flex:none;" ');
+const ICO_BRAND_LG = FAVICON_SVG.replace('<svg ', '<svg width="22" height="22" style="vertical-align:-5px;margin-right:6px;" ');
 
 /**
  * 待办全屏视图首屏 loading（四个全屏页复用）：
@@ -134,14 +137,14 @@ function loginPage() {
   </div>`;
 
   const brand = `<div class="lg-brand">
-    <span class="lg-logo">🚀 生活 · 协作 · 定时推送</span>
+    <span class="lg-logo">${ICO_BRAND_SM} 生活 · 协作 · 定时推送</span>
     <div class="lg-title">你的数据<br>到点<em>自动送达</em></div>
     <div class="lg-title">和家人朋友<br><em>协作管理生活</em></div>
     <p class="lg-sub">网站监控、基金、体重、资产，一处管理；和家人朋友一起协作，到点自动推送到微信、Webhook 与邮件。</p>
   </div>`;
 
   const panel = `<div class="lg-panel">
-    <h2>🚀 控制台</h2>
+    <h2>${ICO_BRAND_LG}欢迎</h2>
     <div class="lg-hint">登录或注册，开始搭建你的自动推送</div>
     <div id="msg" class="msg"></div>
     <div class="lg-tabs">
