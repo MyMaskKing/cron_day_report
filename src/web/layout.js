@@ -914,8 +914,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .dash-kpi { padding: 12px 13px; }
   .dash-kpi__num { font-size: 22px; }
   .dash-kpi__num--money { font-size: 18px; }
-  /* 底栏 5 Tab + 「我的」已覆盖全部入口，手机端不展示入口卡 */
-  .dash-entry-card { display: none; }
+  /* 底栏 5 Tab + 「我的」已覆盖全部入口，手机端不展示入口卡及其分区标题（避免光杆标题） */
+  .dash-entry-card, .dash-entry-head { display: none; }
   .dash-chart { height: 200px; }
 }
 

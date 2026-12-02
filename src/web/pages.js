@@ -321,7 +321,7 @@ function dashboardPage(user) {
           <div class="dash-chart dash-chart--sm"><canvas id="dashWeightChart"></canvas></div>
           <div id="dashWeightDelta" class="dash-side-line"></div>
         </div>
-        <div class="dash-sec-h">工具</div>
+        <div class="dash-sec-h dash-entry-head">工具</div>
         <div class="card dash-entry-card">
           <h2>功能入口</h2>
           <div class="dash-entry">
