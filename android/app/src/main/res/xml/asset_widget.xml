@@ -12,4 +12,4 @@
     android:widgetCategory="home_screen"
     android:widgetFeatures="reconfigurable"
     android:description="@string/asset_widget_description"
-    android:previewImage="@drawable/ic_tab_asset" />
+    android:previewImage="@drawable/ic_widget_asset" />

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 基金小组件预览图（widget picker）：品牌渐变底 + 白色上升曲线。
+     尺寸 250x110dp 与 widget minWidth/minHeight 一致，构图语言同 ic_widget；
+     图形复用 ic_tab_fund 的 24 视口 path，×2.5 居中（24×2.5=60，偏移 95/25）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="250dp"
+    android:height="110dp"
+    android:viewportWidth="250"
+    android:viewportHeight="110">
+    <!-- 背景：品牌渐变蓝→紫三段 -->
+    <path android:pathData="M0,0h250v110h-250z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0" android:startY="0"
+                android:endX="250" android:endY="110">
+                <item android:offset="0" android:color="#FF4F63E8" />
+                <item android:offset="0.55" android:color="#FF7C5CFF" />
+                <item android:offset="1" android:color="#FFA855F7" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 上升曲线（ic_tab_fund 同源 path，白色粗描边） -->
+    <group
+        android:pivotX="0"
+        android:pivotY="0"
+        android:scaleX="2.5"
+        android:scaleY="2.5"
+        android:translateX="95"
+        android:translateY="25">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M23,6L13.5,15.5L8.5,10.5L1,18M17,6L23,6L23,12" />
+    </group>
+</vector>
