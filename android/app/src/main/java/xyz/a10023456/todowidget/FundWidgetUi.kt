@@ -108,8 +108,8 @@ private fun FundRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int) {
                 opacity = frame.opacity,
                 fontScale = frame.fontScale,
                 dark = dark,
-                // add_path 缺失时 ＋ 退化为模块主页（PLAN 3.2 深链契约）
-                addUrl = fullFundUrl(baseUrl, data?.add_path) ?: fullFundUrl(baseUrl, data?.open_path),
+                // ＋=添加持仓深链 /fund?add=1；免密口径后端不下发（null）时 ModuleHeader 不渲染 ＋
+                addUrl = fullFundUrl(baseUrl, data?.add_path),
                 chip = data?.takeIf { !it.isEmptyPortfolio() }?.let { d ->
                     {
                         ModuleChip(

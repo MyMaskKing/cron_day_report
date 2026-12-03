@@ -391,7 +391,9 @@ async function buildWeightWidgetPayload(storage, userId, reportToken = null) {
     id: m.id,
     name: m.name,
     is_self: !!m.is_self,
-    filled_today: (byMember.get(m.id) || []).some(r => r.record_date === today)
+    filled_today: (byMember.get(m.id) || []).some(r => r.record_date === today),
+    // 成员各自的免密打卡链接，供小组件大卡成员行「去录入」精准跳转；无 token 为 null
+    add_path: m.share_token ? `/w/${m.share_token}` : null
   }));
 
   const series = members.map(m => {
@@ -413,10 +415,10 @@ async function buildWeightWidgetPayload(storage, userId, reportToken = null) {
     };
   });
 
-  // ＋快速录入：本人成员优先，否则首个成员；share_token 缺失则 null，端上退化到 open_path
-  const selfIdx = members.findIndex(m => m.is_self);
-  const addTarget = members[selfIdx >= 0 ? selfIdx : 0];
-  const addPath = addTarget && addTarget.share_token ? `/w/${addTarget.share_token}` : null;
+  // ＋快速录入：固定本人成员（不兜底首位成员）；本人缺失或无 share_token 则 null，端上隐藏 ＋。
+  // /w 本就是免密页，登录态与 reportToken 公开口径均可下发
+  const selfMember = members.find(m => m.is_self);
+  const addPath = selfMember && selfMember.share_token ? `/w/${selfMember.share_token}` : null;
 
   return {
     success: true,

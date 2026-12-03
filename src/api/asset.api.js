@@ -368,9 +368,9 @@ async function buildAssetWidgetPayload(storage, userId, reportToken = null) {
 
   const typeTotals = report.byTypeTotal.map(t => ({ type: t.type, balance: t.balance }));
 
-  // ＋记账：首个未封存且已有免密 token 的钱包；无 token 则 null，端上退化到 open_path
-  const addTarget = wallets.find(w => !w.archived && w.share_token);
-  const addPath = addTarget ? `/a/${addTarget.share_token}` : null;
+  // ＋新建钱包：跳资产页并自动弹新建钱包表单（?add=1 由 ASSET_JS 消费）；新建只能登录态操作，
+  // reportToken 公开口径不下发，端上隐藏 ＋（不再提供给默认钱包记账的 /a/ 链接）
+  const addPath = reportToken ? null : '/asset?add=1';
 
   return {
     success: true,

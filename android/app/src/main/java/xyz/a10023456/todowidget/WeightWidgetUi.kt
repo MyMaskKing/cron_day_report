@@ -130,8 +130,8 @@ private fun WeightRoot(frame: ModuleWidgetStateStore.ModuleFrame, widgetId: Int)
                 opacity = frame.opacity,
                 fontScale = frame.fontScale,
                 dark = dark,
-                // add_path 缺失时 ＋ 退化为模块主页（PLAN 3.2 深链契约）
-                addUrl = fullUrl(baseUrl, data?.add_path) ?: fullUrl(baseUrl, data?.open_path),
+                // ＋=本人成员免密打卡 /w/:token；本人缺失/无 token 时后端下发 null，ModuleHeader 不渲染 ＋
+                addUrl = fullUrl(baseUrl, data?.add_path),
                 chip = if (unfilled > 0) {
                     {
                         ModuleChip(
@@ -366,7 +366,8 @@ private fun MemberRow(
     val w = mwColors(dark)
     val raw = mwRaw(dark)
     val s = data.seriesOf(member.id)
-    val addUrl = fullUrl(baseUrl, data.add_path)
+    // 成员行「去录入」跳该成员自己的打卡页（后端按成员下发 add_path），不再共用顶层本人链接
+    val addUrl = fullUrl(baseUrl, member.add_path)
     Row(
         modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(
             actionRunCallback<WeightMemberSwitchAction>(

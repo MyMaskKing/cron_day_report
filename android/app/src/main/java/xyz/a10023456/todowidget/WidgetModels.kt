@@ -27,7 +27,9 @@ data class WeightMember(
     val id: Long,
     val name: String,
     val is_self: Boolean = false,
-    val filled_today: Boolean = false
+    val filled_today: Boolean = false,
+    /** 该成员自己的免密打卡链接 /w/:token，无 token 为 null（旧后端不下发时走默认 null） */
+    val add_path: String? = null
 )
 
 @Serializable

@@ -600,7 +600,8 @@ async function buildFundWidgetPayload(storage, userId, reportToken = null) {
     return {
       success: true,
       open_path: openPath,
-      add_path: null,
+      // ＋=添加持仓：新建仅登录态可用，免密报告口径不下发（端上隐藏 ＋）
+      add_path: reportToken ? null : '/fund?add=1',
       totals: emptyTotals,
       profit_delta: null,
       profit_series: [],
@@ -656,9 +657,9 @@ async function buildFundWidgetPayload(storage, userId, reportToken = null) {
     if (sig) signal = sig.text;
   }
 
-  // ＋加仓：现值最大持仓的免密加仓链接；share_token 缺失则 null，端上退化到 open_path
-  const top = byValueDesc[0];
-  const addPath = top && top.share_token ? `/f/${top.share_token}` : null;
+  // ＋添加持仓：跳基金页并自动弹新建表单（?add=1 由 FUND_JS 消费）；新建只能登录态操作，
+  // reportToken 公开口径不下发，端上隐藏 ＋（不再提供给默认持仓加仓的 /f/ 链接）
+  const addPath = reportToken ? null : '/fund?add=1';
 
   return {
     success: true,

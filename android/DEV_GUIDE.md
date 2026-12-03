@@ -110,7 +110,7 @@ App 涉及三类凭证，**普通用户只需登录，不用手动管 token**：
 | 免密 | `GET /api/public/{weight,fund,asset}-widget/:token` | 对应模块 `push_config.report_token`；token 模块不匹配/失效 → 404 |
 
 - 响应模型见 `WidgetModels.kt`，字段契约见后端各 `buildXxxWidgetPayload`。体重库内统一 kg、端上按 `unit` 换算斤（×2 保留 1 位）；基金红涨绿跌/资产增长绿等语义色在端上；曲线只下发数值数组，Bitmap 绘制在 `WidgetArt.kt`。
-- 深链字段 `open_path`（主体点击）/`add_path`（＋快捷动作，为 null 时端上退化为 open_path），端上只拼 `baseUrl + path`。
+- 深链字段 `open_path`（主体点击）/`add_path`（＋快捷动作），端上只拼 `baseUrl + path`；`add_path` 为 null 时 `ModuleHeader` 直接不渲染 ＋（不再退化到 open_path）。`add_path` 语义（2026-12-03 起）：基金=登录态 `/fund?add=1`（自动弹添加持仓表单）、资产=登录态 `/asset?add=1`（自动弹新建钱包），两者免密报告口径均为 null；体重=本人成员的 `/w/:token` 免密打卡页（无本人成员/无 token 为 null），体重 `members[].add_path` 另带各成员自己的打卡链接，供大卡成员行「去录入」精准跳转。
 
 ---
 

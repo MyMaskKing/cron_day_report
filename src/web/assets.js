@@ -6072,6 +6072,13 @@ Array.prototype.forEach.call(document.querySelectorAll('.fund-tool-tabs button')
   try { await loadReport(); await loadReportConfig(); }
   catch(e){ if (String(e.message).indexOf('登录')>=0) navTo('/login'); else alertModal(e.message, {ok:false}); }
   finally { _initTotal = 0; hideLoading(); }
+  // 小组件「添加持仓」深链：?add=1 自动弹新建表单（参数消费后清除，刷新页面不重复弹）
+  try {
+    if (new URLSearchParams(location.search).get('add') === '1') {
+      history.replaceState(null, '', location.pathname);
+      fundForm({});
+    }
+  } catch(_e) {}
   // 绑定筛选（select 在 loadReport 时 DOM 已就绪）；切换时持久化区间偏好
   var _prEl = document.getElementById('profitRange');
   initMobileRangeChips(_prEl);
@@ -8827,7 +8834,7 @@ window.wShare = async function(id, reset){
 };
 window.aCopy = function(){ var el=document.getElementById('aShareUrl'); el.select(); try{document.execCommand('copy');alertModal('已复制');}catch(e){alertModal('请手动复制', {ok:false});} };
 
-document.getElementById('walletAdd').addEventListener('click', function(){
+function openWalletForm(){
   var opts = Object.keys(TYPE_LABEL).map(function(k){ return '<option value="'+k+'">'+TYPE_LABEL[k]+'</option>'; }).join('');
   openModal('新建钱包',
     '<label>类型</label><select id="nType">' + opts + '</select>' +
@@ -8837,7 +8844,8 @@ document.getElementById('walletAdd').addEventListener('click', function(){
     try { await api('/api/asset/wallets', { method:'POST', body:{ type: document.getElementById('nType').value, name: document.getElementById('nName').value } }); closeModal(); await loadAll(); }
     catch(e){ alertModal(e.message, {ok:false}); }
   });
-});
+}
+document.getElementById('walletAdd').addEventListener('click', openWalletForm);
 function openGoalModal() {
   var edit = document.getElementById('goalEdit');
   var goalYear = edit ? edit.dataset.year : '';
@@ -9101,7 +9109,14 @@ Array.prototype.forEach.call(document.querySelectorAll('.as-tabs button'), funct
 });
 
 (async function(){
-  try { await loadAll(); initAssetFilter(); await loadPush(); }
+  try {
+    await loadAll(); initAssetFilter(); await loadPush();
+    // 小组件「新建钱包」深链：?add=1 自动弹新建钱包表单（参数消费后清除，刷新页面不重复弹）
+    if (new URLSearchParams(location.search).get('add') === '1') {
+      history.replaceState(null, '', location.pathname);
+      openWalletForm();
+    }
+  }
   catch(e){ if (String(e.message).indexOf('登录')>=0) navTo('/login'); else alertModal(e.message, {ok:false}); }
 })();
 `;
