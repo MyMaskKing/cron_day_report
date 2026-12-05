@@ -2923,11 +2923,63 @@ bindModal();
           }).join('') + '</div></div>';
     }).join('') + '</div>';
   }
+  // 顶部今日焦点叙事：各模块接口返回后汇总更新大白话总结
+  var dashSummary = { todoLeft: null, overdue: 0, weightTxt: '', assetTxt: '' };
+  function updateDashStory(){
+    var titleEl = document.getElementById('dashStoryTitle');
+    var subEl = document.getElementById('dashStorySub');
+    if (titleEl && dashSummary.todoLeft !== null) {
+      if (dashSummary.todoLeft === 0) {
+        titleEl.innerHTML = '今天的事情<em>全部搞定</em>啦，可以安心休息';
+      } else {
+        titleEl.innerHTML = '今天还差 <em>' + dashSummary.todoLeft + '</em> 件小事收尾，节奏很稳';
+      }
+    }
+    if (subEl) {
+      var parts = [];
+      if (dashSummary.overdue > 0) parts.push('有 ' + dashSummary.overdue + ' 件已超期建议优先处理');
+      if (dashSummary.weightTxt) parts.push(dashSummary.weightTxt);
+      if (dashSummary.assetTxt) parts.push(dashSummary.assetTxt);
+      subEl.textContent = parts.length ? parts.join(' · ') : '点下方任务圆圈即可直接打卡';
+    }
+  }
+  function renderTodoProgress(s){
+    var left = s.today || 0;
+    var od = s.overdue || 0;
+    var done = s.done || 0;
+    var total = left + done;
+    var pct = total > 0 ? Math.round(done / total * 100) : (left === 0 ? 100 : 0);
+    var ring = document.getElementById('dashTodoRing');
+    var ringTxt = document.getElementById('dashTodoRingTxt');
+    var ringSub = document.getElementById('dashTodoRingSub');
+    var todayBar = document.getElementById('kpiTodayBar');
+    var odBar = document.getElementById('kpiOverdueBar');
+    var todaySub = document.getElementById('kpiTodaySub');
+    var odSub = document.getElementById('kpiOverdueSub');
+    var progBox = document.getElementById('dashTodoProg');
+    var progTxt = document.getElementById('dashTodoProgTxt');
+    if (ring) ring.style.strokeDashoffset = (163.36 * (1 - pct / 100)).toFixed(1);
+    if (ringTxt) ringTxt.textContent = pct + '%';
+    if (ringSub) ringSub.textContent = total > 0 ? ('已完成 ' + done + ' / ' + total + ' 件') : '今天暂无待办';
+    if (todayBar) todayBar.style.width = pct + '%';
+    if (odBar) odBar.style.width = (od > 0 ? Math.min(100, Math.max(15, od * 20)) : 0) + '%';
+    if (todaySub) todaySub.textContent = left === 0 ? '今日任务已清零' : ('已完成 ' + done + ' 件，点下方可打卡');
+    if (odSub) odSub.textContent = od > 0 ? ('有 ' + od + ' 件要优先处理') : '0 件超期，保持得很好';
+    if (progBox && progTxt) {
+      progBox.style.display = 'flex';
+      progTxt.innerHTML = left === 0 ? '太棒了，今天的事情已全部清零' : ('今天还有 <strong>' + left + '</strong> 件事没做完');
+    }
+    dashSummary.todoLeft = left;
+    dashSummary.overdue = od;
+    updateDashStory();
+  }
+
   function loadDashTodos(){
     return api('/api/todo/list').then(function(d){
       var s = d.stats || {};
       document.getElementById('kpiToday').textContent = s.today || 0;
       document.getElementById('kpiOverdue').textContent = s.overdue || 0;
+      renderTodoProgress(s);
       dashTodoRows = d.todos || [];
       var groups = [];
       todoBuildTree(dashTodoRows).forEach(function(root){
@@ -3044,19 +3096,25 @@ bindModal();
     if (!el) return;
     var rows = (series || []).slice(-30);
     if (dashFundChart) { dashFundChart.destroy(); dashFundChart = null; }
-    if (!rows.length) { el.style.display = 'none'; if (empty) empty.style.display = 'block'; return; }
+    var hintEl = document.getElementById('dashFundHint');
+    if (!rows.length) { el.style.display = 'none'; if (empty) empty.style.display = 'flex'; if (hintEl) hintEl.textContent = '近30天'; return; }
     el.style.display = ''; if (empty) empty.style.display = 'none';
     var labels = rows.map(function(r){ return r.date.slice(5).replace('-', '/'); });
     var vals = rows.map(function(r){ return r.profit; });
     var avg = Math.round(vals.reduce(function(s, v){ return s + v; }, 0) / vals.length * 100) / 100;
+    if (hintEl) hintEl.textContent = '近30天 · 平均 ' + fmtSign(avg) + '元/天';
     var crossZero = Math.min.apply(null, vals) < 0 && Math.max.apply(null, vals) > 0;
+    var ctx = el.getContext('2d');
+    var grad = ctx.createLinearGradient(0, 0, 0, 220);
+    grad.addColorStop(0, 'rgba(124,58,237,0.22)');
+    grad.addColorStop(1, 'rgba(124,58,237,0.01)');
     dashFundChart = new Chart(el, {
       type: 'line',
       data: { labels: labels, datasets: [
-        { label: '当日总收益', data: vals, borderColor: '#667eea', backgroundColor: 'rgba(102,126,234,.10)',
-          tension: .3, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 14, fill: false },
+        { label: '当日总收益', data: vals, borderColor: '#7C3AED', backgroundColor: grad,
+          tension: .32, borderWidth: 2.4, pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 14, fill: true },
         { label: '平均', data: vals.map(function(){ return avg; }), borderColor: '#f97316',
-          borderDash: [5, 4], borderWidth: 1.6, pointRadius: 0, fill: false }
+          borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, fill: false }
       ]},
       options: {
         responsive: true, maintainAspectRatio: false,
@@ -3094,10 +3152,12 @@ bindModal();
       if (v > 0) { labels.push(DASH_ASSET_LABEL[type]); data.push(v); colors.push(DASH_ASSET_COLOR[type]); }
     });
     if (dashDonutChart) { dashDonutChart.destroy(); dashDonutChart = null; }
+    var segBar = document.getElementById('dashAssetSegBar');
     if (!data.length) {
-      el.style.display = 'none'; if (empty) empty.style.display = 'block';
+      el.style.display = 'none'; if (empty) empty.style.display = 'flex';
       if (legend) legend.innerHTML = '';
       if (center) center.style.display = 'none';
+      if (segBar) segBar.style.display = 'none';
       return;
     }
     el.style.display = ''; if (empty) empty.style.display = 'none';
@@ -3140,6 +3200,13 @@ bindModal();
         return '<div class="dash-legend-row"><i style="background:' + colors[i] + '"></i><span>' + lb + '</span><b>' + pct + '%</b></div>';
       }).join('');
     }
+    if (segBar) {
+      segBar.style.display = 'flex';
+      segBar.innerHTML = labels.map(function(lb, i){
+        var pct = assets ? (data[i] / assets * 100).toFixed(1) : '0';
+        return '<div style="width:' + pct + '%;background:' + colors[i] + '" title="' + lb + ' ' + pct + '%"></div>';
+      }).join('');
+    }
   }
   // 本人成员近 30 天体重趋势：品牌紫线 + 橙色均值虚线；底部填近 30 天首末差值
   function renderDashWeightChart(records, member, unit){
@@ -3155,7 +3222,7 @@ bindModal();
     }
     if (dashWeightChart) { dashWeightChart.destroy(); dashWeightChart = null; }
     if (!rows.length) {
-      el.style.display = 'none'; if (empty) empty.style.display = 'block';
+      el.style.display = 'none'; if (empty) empty.style.display = 'flex';
       if (deltaEl) deltaEl.innerHTML = '';
       return;
     }
@@ -3164,12 +3231,16 @@ bindModal();
     var labels = rows.map(function(r){ return r.record_date.slice(5).replace('-', '/'); });
     var vals = rows.map(function(r){ return dashWeightVal(r.weight, unit); });
     var avg = Math.round(vals.reduce(function(s, v){ return s + v; }, 0) / vals.length * 10) / 10;
+    var wctx = el.getContext('2d');
+    var wgrad = wctx.createLinearGradient(0, 0, 0, 180);
+    wgrad.addColorStop(0, 'rgba(16,185,129,0.22)');
+    wgrad.addColorStop(1, 'rgba(16,185,129,0.01)');
     dashWeightChart = new Chart(el, {
       type: 'line',
       data: { labels: labels, datasets: [
-        { label: '体重', data: vals, borderColor: '#7C3AED', backgroundColor: 'rgba(124,58,237,.10)',
-          tension: .3, borderWidth: 2.2, pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 14,
-          fill: false, spanGaps: true },
+        { label: '体重', data: vals, borderColor: '#10B981', backgroundColor: wgrad,
+          tension: .32, borderWidth: 2.4, pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 14,
+          fill: true, spanGaps: true },
         { label: '平均', data: vals.map(function(){ return avg; }), borderColor: '#f97316',
           borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, fill: false }
       ]},
@@ -3189,13 +3260,31 @@ bindModal();
     });
     if (deltaEl) {
       var diff = Math.round((vals[vals.length - 1] - vals[0]) * 10) / 10;
-      var txt = (diff > 0 ? '+' + diff : String(diff)) + ' ' + U;
+      var txt = diff < 0 ? ('轻了 ' + Math.abs(diff) + ' ' + U) : (diff > 0 ? ('重了 ' + diff + ' ' + U) : '基本持平');
       deltaEl.innerHTML = '<span>近30天变化</span><b>' + txt + '</b>';
     }
   }
 
+  function renderDashWeightSpark(vals){
+    var box = document.getElementById('dashWeightSpark');
+    if (!box || !vals.length) return;
+    var pts = vals.slice(-7);
+    if (pts.length === 1) pts = [pts[0], pts[0]];
+    var min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
+    var span = (max - min) || 1;
+    var d = pts.map(function(v, i){
+      var x = (i / (pts.length - 1)) * 160;
+      var y = 20 - ((v - min) / span) * 16;
+      return (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    var lastY = (20 - ((pts[pts.length - 1] - min) / span) * 16).toFixed(1);
+    box.innerHTML = '<svg width="100%" height="24" viewBox="0 0 160 24" preserveAspectRatio="none" aria-hidden="true">'
+      + '<path d="' + d + '" fill="none" stroke="#10B981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+      + '<circle cx="158" cy="' + lastY + '" r="2.8" fill="#10B981"/></svg>';
+  }
+
   // 体重: 取第一位成员(通常是本人)的最新一条记录, 库内 kg 按用户单位换算;
-  // 同一次请求的数据同时驱动 KPI 次级文案(较上次)与近30天趋势图, 不发第二次请求
+  // 同一次请求的数据同时驱动 KPI 次级文案(大白话较上次)、Sparkline 与近30天趋势图, 不发第二次请求
   api('/api/weight/chart').then(function(d){
     var el = document.getElementById('kpiWeight');
     var subEl = document.getElementById('kpiWeightSub');
@@ -3215,21 +3304,27 @@ bindModal();
       renderDashWeightChart(records, m, unit);
       return;
     }
+    var U = unit === 'kg' ? 'kg' : '斤';
     var w = dashWeightVal(last.weight, unit);
-    el.textContent = w + (unit === 'kg' ? ' kg' : ' 斤');
-    // 次级文案: 较该成员上一条记录的差值(同单位, 带正负号)
+    el.textContent = w + ' ' + U;
+    renderDashWeightSpark(mine.map(function(r){ return dashWeightVal(r.weight, unit); }));
+    // 次级文案: 大白话较上次差值
     if (subEl && mine.length >= 2) {
       var prev = mine[mine.length - 2];
-      var dw = Math.round((dashWeightVal(last.weight, unit) - dashWeightVal(prev.weight, unit)) * 10) / 10;
-      subEl.textContent = (dw > 0 ? '+' + dw : String(dw)) + ' ' + (unit === 'kg' ? 'kg' : '斤') + ' · 较上次';
+      var dw = Math.round((w - dashWeightVal(prev.weight, unit)) * 10) / 10;
+      var wDesc = dw < 0 ? ('比上次轻了 ' + Math.abs(dw) + ' ' + U) : (dw > 0 ? ('比上次重了 ' + dw + ' ' + U) : '和上次持平');
+      subEl.textContent = wDesc;
+      dashSummary.weightTxt = wDesc;
+      updateDashStory();
     }
     renderDashWeightChart(records, m, unit);
   }).catch(function(){});
 
-  // 资产: 最新月度快照净资产; 同一份 report 驱动次级文案(本月变化)与资产构成环图
+  // 资产: 最新月度快照净资产; 同一份 report 驱动次级文案(大白话变化)、资产/负债比例条与资产构成环图
   api('/api/asset/report').then(function(d){
     var el = document.getElementById('kpiAsset');
     var subEl = document.getElementById('kpiAssetSub');
+    var ratioBar = document.getElementById('dashAssetRatioBar');
     var r0 = d.report || {};
     var nw = r0.latest ? r0.latest.netWorth : 0;
     if (!(d.records && d.records.length) && !nw) {
@@ -3238,8 +3333,22 @@ bindModal();
       return;
     }
     el.textContent = '¥' + fmtMoney(nw);
+    var assets = r0.latest ? (r0.latest.assets || 0) : 0;
+    var debt = r0.latest ? (r0.latest.debt || 0) : 0;
+    var totalAD = assets + debt;
+    if (ratioBar && totalAD > 0) {
+      var aPct = (assets / totalAD * 100).toFixed(1);
+      var dPct = (debt / totalAD * 100).toFixed(1);
+      ratioBar.innerHTML = '<div style="width:' + aPct + '%;background:var(--brand-strong);"></div>'
+        + (debt > 0 ? '<div style="width:' + dPct + '%;background:var(--danger);"></div>' : '');
+    }
     if (subEl && r0.netWorthChange != null) {
-      subEl.textContent = '本月 ' + (r0.netWorthChange > 0 ? '+' : '') + fmtMoney(r0.netWorthChange);
+      var ch = r0.netWorthChange;
+      var chDesc = ch > 0 ? ('本月多了 ¥' + fmtMoney(ch)) : (ch < 0 ? ('本月少了 ¥' + fmtMoney(Math.abs(ch))) : '本月基本持平');
+      var debtTxt = totalAD > 0 && debt > 0 ? (' · 负债占 ' + (debt / totalAD * 100).toFixed(1) + '%') : '';
+      subEl.textContent = chDesc + debtTxt;
+      dashSummary.assetTxt = chDesc;
+      updateDashStory();
     }
     renderDashDonut(r0);
   }).catch(function(){});
@@ -5381,8 +5490,20 @@ async function loadReport() {
   pe.textContent = sign(t.profit); pe.style.color = colorOf(t.profit);
   var re = document.getElementById('sumRate');
   re.textContent = sign(t.rate) + '%'; re.style.color = colorOf(t.rate);
+  var heroEl = document.getElementById('fundHero');
+  if (heroEl) {
+    heroEl.classList.toggle('is-up', t.profit > 0);
+    heroEl.classList.toggle('is-down', t.profit < 0);
+  }
+  var storyEl = document.getElementById('fundHeroStory');
+  if (storyEl) {
+    if (!items.length) storyEl.textContent = '添加第一只持仓基金，开始自动追踪收益变化';
+    else if (t.profit > 0) storyEl.textContent = '整体处于盈利状态，累计已赚 ' + fmtMoney(t.profit, {frac:2}) + ' 元';
+    else if (t.profit < 0) storyEl.textContent = '目前暂有浮亏 ' + fmtMoney(Math.abs(t.profit), {frac:2}) + ' 元，耐心持有观察节奏';
+    else storyEl.textContent = '当前整体持平，暂无盈亏波动';
+  }
 
-  // 持仓卡片列表（按创建时间倒序）：替代旧 8 列宽表，份额/成本/本金收进第三行，信息零丢失
+  // 持仓行情卡片列表（按创建时间倒序）：补充占比进度条，完整保留下拉菜单与三行信息
   var tb = document.getElementById('fundTbody');
   items = items.slice().sort(function(a,b){
     return (b.created_at||'').localeCompare(a.created_at||'');
@@ -5390,14 +5511,14 @@ async function loadReport() {
   var topSub = document.getElementById('fundTopSub');
   if (topSub) {
     var arcN = items.filter(function(x){ return x.archived; }).length;
-    // 数据时间取当前北京时间整点（report 接口不返回时间字段；与 applyProfitFilter 的 +8 口径一致）
     var nowCN = new Date(Date.now() + 8 * 3600 * 1000);
     var stamp = nowCN.toISOString().slice(0, 10) + ' ' + nowCN.toISOString().slice(11, 13) + ':00';
     topSub.textContent = items.length + ' 只持仓' + (arcN ? ' · ' + arcN + ' 只已封存' : '') + ' · 数据 ' + stamp;
   }
+  var activeValSum = items.reduce(function(s, x){ return s + (x.archived ? 0 : Math.max(0, x.value || 0)); }, 0);
   tb.innerHTML = items.map(function(it){
     var arcTag = it.archived ? ' <span class="tag">已封存</span>' : '';
-    // 封存行弱化用 class（只改文字色，不能用 opacity：会创建堆叠上下文压住操作下拉，且连菜单一起变淡）
+    var sharePct = (!it.archived && activeValSum > 0 && it.value > 0) ? Math.round(it.value / activeValSum * 1000) / 10 : 0;
     return '<div class="fund-hold' + (it.archived ? ' is-archived' : '') + '">' +
       '<div class="fund-hold__row1">' +
         '<div class="fund-hold__name">' + esc(it.name) + arcTag + '<div class="fund-hold__code">' + it.code + '</div></div>' +
@@ -5420,6 +5541,7 @@ async function loadReport() {
         '<div class="fund-hold__sub">现值 · 现价 ' + it.current_nav + ' <span style="color:' + colorOf(it.gszzl) + '">(' + sign(it.gszzl) + '%)</span></div></div>' +
       '</div>' +
       '<div class="fund-hold__row3">' + fmtMoney(it.shares) + ' 份 · 成本净值 ' + it.cost_nav + ' · 本金 ' + fmtMoney(it.cost, {frac:2}) + '</div>' +
+      (sharePct > 0 ? '<div class="fund-hold__bar-wrap"><span class="fund-hold__bar-lbl">占总持仓 <b>' + sharePct + '%</b></span><div class="fund-hold__bar"><div style="width:' + sharePct + '%"></div></div></div>' : '') +
     '</div>';
   }).join('') || '<p class="muted" style="margin:0;">暂无持仓</p>';
   window._items = items;
@@ -5476,7 +5598,7 @@ function applyProfitFilter() {
   var legend = document.getElementById('profitLegend');
   if (!labels.length) {
     if (wrap) wrap.style.display = 'none';
-    if (empty) empty.style.display = 'block';
+    if (empty) empty.style.display = 'flex';
     if (legend) legend.style.display = 'none';
     renderProfitInsight([]);
   } else {
@@ -5529,11 +5651,15 @@ function applyProfitFilter() {
       }
     };
     var crossZero = Math.min.apply(null, vals) < 0 && Math.max.apply(null, vals) > 0;
+    var fctx = el.getContext('2d');
+    var fgrad = fctx.createLinearGradient(0, 0, 0, 220);
+    fgrad.addColorStop(0, 'rgba(124,58,237,0.22)');
+    fgrad.addColorStop(1, 'rgba(124,58,237,0.01)');
     profitChart = new Chart(el, {
       type:'line',
       data:{labels:labels, datasets:[
-        { label:'总收益', data:vals, borderColor:'#667eea', backgroundColor:'rgba(102,126,234,.10)',
-          tension:.3, borderWidth:2, pointRadius:0, pointHoverRadius:4, pointHitRadius:14, fill:false },
+        { label:'总收益', data:vals, borderColor:'#7C3AED', backgroundColor:fgrad,
+          tension:.32, borderWidth:2.4, pointRadius:0, pointHoverRadius:4, pointHitRadius:14, fill:true },
         { label:'平均', data:vals.map(function(){ return avg; }), borderColor:'#f97316',
           borderDash:[5,4], borderWidth:1.8, pointRadius:0, fill:false },
         // 封存/解封事件：隐形散点（视觉由 arcMarkerPlugin 画竖线），仅用于 mode:index 时在 tooltip 给出口径说明
@@ -5566,18 +5692,23 @@ function applyProfitFilter() {
       plugins:[avgPlugin, arcMarkerPlugin]
     });
   }
-  // 填表（日期倒序）
-  var rows = [];
+  // 填卡片行（日期倒序）
+  var dayRows = [];
   for (var i=window._profitSeries.length-1;i>=0;i--) {
     var s = window._profitSeries[i];
     if (isDateWin && s.date < cutoff) continue;
     if (rng!=='all' && !isDateWin && s.date.slice(0,cutoff.length)!==cutoff) continue;
-    var dc = s.delta != null ? (s.delta>=0?'var(--up)':'var(--down)') : 'var(--faint)';
-    var dt = s.delta != null ? sign(s.delta) : '—';
-    rows.push('<tr><td data-label="日期">'+s.date+'</td><td data-label="总收益" style="color:'+colorOf(s.profit)+'">'+sign(s.profit)+' 元</td><td data-label="较前一天增长" style="color:'+dc+'">'+dt+' 元</td></tr>');
+    var pCls = s.profit > 0 ? 'up' : (s.profit < 0 ? 'down' : '');
+    var dCls = s.delta == null ? '' : (s.delta > 0 ? 'up' : (s.delta < 0 ? 'down' : ''));
+    var dTxt = s.delta != null ? (sign(s.delta) + ' 元') : '—';
+    dayRows.push('<div class="f-day-row"><div class="f-day-left"><span class="f-day-dot ' + pCls + '"></span><span>' + s.date.slice(5) + '</span></div>'
+      + '<div class="f-day-right"><strong style="color:' + colorOf(s.profit) + '">' + sign(s.profit) + ' 元</strong>'
+      + '<span class="f-day-chip ' + dCls + '">' + dTxt + '</span></div></div>');
   }
+  var dayList = document.getElementById('profitDayList');
+  if (dayList) dayList.innerHTML = dayRows.join('') || '<div class="muted" style="text-align:center;padding:18px 0;font-size:13px;">暂无每日明细</div>';
   var tb = document.getElementById('profitTbody');
-  tb.innerHTML = rows.join('') || '<tr><td colspan="3" data-label="提示" class="muted">暂无数据</td></tr>';
+  if (tb) tb.innerHTML = '';
   renderProfitInsight(winRows);
 }
 
@@ -5661,36 +5792,18 @@ function renderProfitInsight(winRows) {
         metric('亏最多的一天', sign(vals[si]) + ' 元 · ' + md(winRows[si].date)) +
         metric('赚钱天数', posDays + ' / ' + vals.length + ' 天') +
       '</div></div>';
-  // 页面内摘要卡：hero 差值 + 结论 chip + 双条对比（今日 vs 平时平均），完整指标进弹窗
-  var barScale = Math.max(Math.abs(today.profit), Math.abs(avg), 1);
-  var curW = Math.round(Math.abs(today.profit) / barScale * 100);
-  var avgW = Math.round(Math.abs(avg) / barScale * 100);
-  var curValCls = today.profit > 0 ? 'var(--danger)' : today.profit < 0 ? 'var(--ok-text)' : 'var(--muted)';
-  // 基金红涨绿跌：hero>0 走红（is-money-pos/chip--pos），hero<0 走绿
-  var heroCls = flat ? 'is-flat' : hero > 0 ? 'is-money-pos' : 'is-money-neg';
-  var chipHtml = flat
-    ? '<span class="jn-sm__chip jn-sm__chip--flat">≈ 与平时持平</span>'
-    : hero > 0
-      ? '<span class="jn-sm__chip jn-sm__chip--pos">↑ 今日高于均值</span>'
-      : '<span class="jn-sm__chip jn-sm__chip--neg">↓ 今日低于均值</span>';
+  var badgeCls = flat ? '' : (hero > 0 ? 'up' : 'down');
+  var badgeTxt = flat ? '趋势平稳' : (hero > 0 ? '跑赢均值' : '低于均值');
   var inlineP = (flat
       ? '今天收益和平时平均差不多（差值 < 3 元）；'
-      : '今天比平时平均' + (hero > 0 ? '多赚 ' + hero : '少赚 ' + (-hero)) + ' 元；') +
+      : '今天比平时平均' + (hero > 0 ? '多赚 ' + hero : '少赚 ' + (-hero)) + ' 元，') +
     '这段时间 ' + vals.length + ' 天里有 ' + posDays + ' 天在赚钱。';
   box.innerHTML =
-    '<div class="jn-sm"><div class="jn-sm__head"><span class="jn-sm__title">' + ICONS.lightbulb + '智能分析</span>' +
-      '<button type="button" class="jn-sm__more" id="profitInsightMore">查看更多 ›</button></div>' +
-      '<div class="jn-sm__hero"><span class="jn-sm__num ' + heroCls + '">' + sign(hero) + '<small>元</small></span>' + chipHtml + '</div>' +
-      '<div class="jn-sm__bars jn-sm__bars--single">' +
-        '<div class="jn-sm-bar__top"><span class="l">今日收益</span>' +
-          '<span class="v" style="color:' + curValCls + '">' + sign(r2(today.profit)) + '</span></div>' +
-        '<div class="jn-sm-bar__top"><span class="l">平时平均每天</span>' +
-          '<span class="v">' + sign(r2(avg)) + '</span></div>' +
-        '<div class="jn-sm-bar__track jn-sm-bar__track--ref">' +
-          '<i class="jn-sm-bar__fill jn-sm-bar__fill--cur" style="width:' + curW + '%"></i>' +
-          '<span class="jn-sm-bar__tick" style="left:' + avgW + '%"></span></div>' +
-      '</div>' +
-      '<p class="jn-sm__p">' + esc(inlineP) + '</p></div>';
+    '<div class="f-insight-pill">' +
+      '<span class="f-insight-badge ' + badgeCls + '">' + badgeTxt + '</span>' +
+      '<span class="f-insight-msg">' + esc(inlineP) + '</span>' +
+      '<button type="button" class="jn-sm__more" id="profitInsightMore" style="margin-left:auto;">详细分析 ›</button>' +
+    '</div>';
   var moreBtn = document.getElementById('profitInsightMore');
   if (moreBtn) moreBtn.addEventListener('click', function(){
     openInsightModal('基金收益智能分析', fullHtml, ICONS.lightbulb);
@@ -6079,10 +6192,27 @@ Array.prototype.forEach.call(document.querySelectorAll('.fund-tool-tabs button')
       fundForm({});
     }
   } catch(_e) {}
-  // 绑定筛选（select 在 loadReport 时 DOM 已就绪）；切换时持久化区间偏好
+  // 绑定筛选胶囊（select 在 loadReport 时 DOM 已就绪）；切换时持久化区间偏好
   var _prEl = document.getElementById('profitRange');
-  initMobileRangeChips(_prEl);
-  _prEl.addEventListener('change', function(){ saveSelectPref(_prEl, 'fundProfitRange'); applyProfitFilter(); });
+  var _fPills = document.getElementById('fRangePills');
+  function syncFRangePills(){
+    if (!_fPills || !_prEl) return;
+    _fPills.querySelectorAll('button[data-val]').forEach(function(b){
+      b.classList.toggle('active', b.dataset.val === _prEl.value);
+    });
+  }
+  if (_fPills && _prEl) {
+    syncFRangePills();
+    _fPills.addEventListener('click', function(e){
+      var b = e.target.closest('button[data-val]');
+      if (!b) return;
+      _prEl.value = b.dataset.val;
+      syncFRangePills();
+      saveSelectPref(_prEl, 'fundProfitRange');
+      applyProfitFilter();
+    });
+  }
+  _prEl.addEventListener('change', function(){ syncFRangePills(); saveSelectPref(_prEl, 'fundProfitRange'); applyProfitFilter(); });
   // 手动刷新净值: 拉最新估算 + 覆盖今日 fund_profit_daily 快照(修 -本金 类污染)
   // 只刷数据不推送; 如需重发日报, 另点"立即发送日报"按钮
   bindClickBusy(document.getElementById('fRefresh'), async function(){
@@ -6503,13 +6633,15 @@ function mdName(m){
 // 当前是否在 X-Data-As 共享数据源（好友功能只属于本人身份，共享时隐藏入口）
 function weightSharingSource(){ return !!dataShareGet('weight'); }
 
-// Hero 体重看板：大字最新体重 + 三枚差值 Pill + SVG Sparkline（跟随 wInsightMid 成员）
+// Hero 体重看板：大字最新体重 + 大白话差值 Pill + 渐变 SVG Sparkline + 区间定位条
+var _lastHeroWeight = null;
 function renderWeightHero(mid, allRecs) {
   var numEl = document.getElementById('heroNum');
   var unitEl = document.getElementById('heroUnit');
   var metaEl = document.getElementById('heroMeta');
   var deltasEl = document.getElementById('heroDeltas');
   var sparkEl = document.getElementById('heroSpark');
+  var posEl = document.getElementById('wRangePosBox');
   if (!numEl || !unitEl || !metaEl || !deltasEl || !sparkEl) return;
   unitEl.textContent = unitLabel();
   var m = mid != null ? members.filter(function(x){ return x.id === mid; })[0] : null;
@@ -6518,6 +6650,8 @@ function renderWeightHero(mid, allRecs) {
     numEl.textContent = '--';
     deltasEl.innerHTML = '';
     sparkEl.innerHTML = '';
+    if (posEl) posEl.style.display = 'none';
+    _lastHeroWeight = null;
     return;
   }
   var recs = allRecs.filter(function(r){ return r.member_id === m.id; })
@@ -6527,12 +6661,15 @@ function renderWeightHero(mid, allRecs) {
     numEl.textContent = '--';
     deltasEl.innerHTML = '';
     sparkEl.innerHTML = '';
+    if (posEl) posEl.style.display = 'none';
+    _lastHeroWeight = null;
     return;
   }
   var latest = recs[recs.length - 1];
   var latestV = toDisplay(latest.weight);
+  _lastHeroWeight = latestV;
   var round1 = function(n){ return Math.round(n * 10) / 10; };
-  metaEl.textContent = mdName(m) + ' · 最新（' + latest.record_date.slice(5).replace('-', '/') + '）';
+  metaEl.textContent = mdName(m) + ' · 最近称重 ' + latest.record_date.slice(5).replace('-', '/');
   numEl.textContent = String(latestV);
 
   // 找不晚于指定日期的最近一条记录
@@ -6548,18 +6685,36 @@ function renderWeightHero(mid, allRecs) {
   var refMonth = nearestBefore(shiftDays(latest.record_date, 30));
 
   function pill(label, ref) {
-    if (!ref) return '<span class="weight-delta-pill">' + label + ' <b>数据不足</b></span>';
+    if (!ref) return '<span class="weight-delta-pill">' + label + ' <b>暂无对比</b></span>';
     var d = round1(latestV - toDisplay(ref.weight));
     var cls = d < 0 ? 'down' : d > 0 ? 'up' : '';
-    var arrow = d < 0 ? '↓ ' : d > 0 ? '↑ ' : '';
-    return '<span class="weight-delta-pill ' + cls + '">' + label + ' <b>' + arrow + Math.abs(d) + '</b></span>';
+    var txt = d < 0 ? ('轻了 ' + Math.abs(d)) : d > 0 ? ('重了 ' + d) : '持平';
+    return '<span class="weight-delta-pill ' + cls + '">' + label + ' <b>' + txt + '</b></span>';
   }
-  deltasEl.innerHTML = pill('较上次', prev) + pill('较上周', refWeek) + pill('较上月', refMonth);
+  deltasEl.innerHTML = pill('比上次', prev) + pill('比上周', refWeek) + pill('比上月', refMonth);
 
-  // Sparkline：取最近 20 条，归一化到 260×72 视框
+  // Sparkline：取最近 20 条，归一化到 260×64 视框 + 渐变填充
   var pts = recs.slice(-20).map(function(r){ return toDisplay(r.weight); });
+  if (posEl) {
+    if (pts.length >= 2) {
+      var pMin = Math.min.apply(null, pts), pMax = Math.max.apply(null, pts);
+      var pct = pMax > pMin ? Math.max(4, Math.min(96, Math.round((latestV - pMin) / (pMax - pMin) * 100))) : 50;
+      var U = unitLabel();
+      var gapMin = round1(latestV - pMin);
+      var posDesc = gapMin <= 0
+        ? ('就是近期最轻（比最重轻了 ' + round1(pMax - latestV) + ' ' + U + '）')
+        : ('离近期最轻还差 ' + gapMin + ' ' + U);
+      posEl.style.display = 'block';
+      posEl.innerHTML =
+        '<div class="weight-range-pos__head"><span>近 ' + pts.length + ' 次区间</span><strong style="color:' + (gapMin <= 0 ? 'var(--ok-text)' : 'var(--text-strong)') + ';">' + posDesc + '</strong></div>' +
+        '<div class="weight-range-pos__track"><div class="weight-range-pos__dot" style="left:' + pct + '%"></div></div>' +
+        '<div class="weight-range-pos__labels"><span>最轻 <b style="color:var(--ok-text);">' + pMin + '</b></span><span>← 越往左越轻</span><span>最重 <b>' + pMax + '</b></span></div>';
+    } else {
+      posEl.style.display = 'none';
+    }
+  }
   if (pts.length < 2) { sparkEl.innerHTML = ''; return; }
-  var W = 260, H = 72, pad = 6;
+  var W = 260, H = 64, pad = 6;
   var min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
   var span = (max - min) || 1;
   var stepX = (W - pad * 2) / (pts.length - 1);
@@ -6569,11 +6724,14 @@ function renderWeightHero(mid, allRecs) {
     return [round1(x), round1(y)];
   });
   var linePts = coords.map(function(c){ return c[0] + ',' + c[1]; }).join(' ');
+  var areaPts = linePts + ' ' + coords[coords.length - 1][0] + ',' + H + ' ' + coords[0][0] + ',' + H;
   var lastPt = coords[coords.length - 1];
   sparkEl.innerHTML =
     '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-      '<polyline fill="none" style="stroke:var(--brand-strong)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="' + linePts + '"/>' +
-      '<circle cx="' + lastPt[0] + '" cy="' + lastPt[1] + '" r="4" style="fill:var(--brand-strong)"/>' +
+      '<defs><linearGradient id="wHeroGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10B981" stop-opacity="0.22"/><stop offset="100%" stop-color="#10B981" stop-opacity="0"/></linearGradient></defs>' +
+      '<polygon fill="url(#wHeroGrad)" points="' + areaPts + '"/>' +
+      '<polyline fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="' + linePts + '"/>' +
+      '<circle cx="' + lastPt[0] + '" cy="' + lastPt[1] + '" r="4" fill="#10B981" stroke="var(--surface)" stroke-width="1.5"/>' +
     '</svg>';
 }
 
@@ -6702,8 +6860,10 @@ function drawChart(mlist, records, selectedMid) {
     var focused = focusMid != null && m.id === focusMid;
     datasets.push({ label: mLabel, data: series, _mid: m.id, _avg: false, _color: color,
       borderColor: focusMid == null || focused ? color : 'rgba(150,156,170,.35)',
-      backgroundColor: color, spanGaps: true, tension: .3,
-      borderWidth: focused ? 2.4 : 2, pointRadius: 0, pointHitRadius: 14 });
+      backgroundColor: focused ? 'rgba(124,58,237,0.12)' : color,
+      fill: focused ? true : false,
+      spanGaps: true, tension: .32,
+      borderWidth: focused ? 2.6 : 2, pointRadius: 0, pointHitRadius: 14 });
     // 均值虚线只属于聚焦成员（全部对比模式不画任何均值）
     if (focused) {
       var have = series.filter(function(v){ return v != null; });
@@ -6858,18 +7018,17 @@ function renderWeightInsight(mlist, filtered, mid, selfId) {
       '<span class="jn-sm-delta__d">' + md(ref.record_date) + '</span></div>' +
       '<div class="jn-sm-delta__v"><span class="ar">' + ar + '</span>' + sign1(d) + U() + '</div></div>';
   }
-  var wChip = flat ? '≈ 与区间平均持平'
-    : hero < 0 ? '↓ 轻于区间平均' : '↑ 重于区间平均';
+  var badgeCls = flat ? 'flat' : (hero > 0 ? 'up' : '');
   box.innerHTML =
-    '<div class="jn-sm"><div class="jn-sm__head"><div class="jn-title-row"><span class="jn-sm__title">' + ICONS.lightbulb + '智能分析 · ' + esc(mdName(m)) + defTag + '</span>' + raceBtn + '</div>' +
-      '<button type="button" class="jn-sm__more" id="wInsightMore">查看更多 ›</button></div>' +
-      '<div class="jn-sm__hero"><span class="jn-sm__num">' + sign1(hero) + '<small>' + unitLabel() + '</small></span>' +
-        '<span class="jn-sm__chip jn-sm__chip--flat">' + wChip + '</span></div>' +
-      '<div class="jn-sm__deltas">' +
-        smCell('较昨日', prev) + smCell('较上周', refWeek) + smCell('较上月', refMonth) +
+    '<div class="w-insight-pill">' +
+      '<div class="w-insight-pill__top">' +
+        '<span class="w-insight-badge ' + badgeCls + '">趋势解读</span>' +
+        '<span class="w-insight-msg">' + esc(msg) + '</span>' +
+        raceBtn +
+        '<button type="button" class="jn-sm__more" id="wInsightMore" style="margin-left:auto;">详细分析 ›</button>' +
       '</div>' +
-      '<p class="jn-sm__p">' + esc(msg) + '</p>' +
-      chips + '</div>';
+      chips +
+    '</div>';
   var wMore = document.getElementById('wInsightMore');
   if (wMore) wMore.addEventListener('click', function(){
     openInsightModal('智能分析 · ' + mdName(m), fullHtml, ICONS.lightbulb);
@@ -6901,10 +7060,10 @@ function bindWeightChips(box, mlist, filtered) {
 function renderRecordTable(mlist, records, focusMid) {
   var nameOf = {}; mlist.forEach(function(m){ nameOf[m.id] = mdName(m); });
   var friendOf = {}; mlist.forEach(function(m){ friendOf[m.id] = !!m.friend; });
+  var listEl = document.getElementById('recList');
+  var countEl = document.getElementById('recCountHint');
   var tb = document.getElementById('recTbody');
-  // 跟随 chip 选择：聚焦某成员时只看该成员；null（点「自己」/默认）=全部成员
   if (focusMid != null) records = records.filter(function(r){ return r.member_id === focusMid; });
-  // 计算每条记录较同成员上一条(时间更早)的增减：按成员分组升序算差值, 存 id->delta
   var deltaOf = {};
   var byMember = {};
   records.forEach(function(r){ (byMember[r.member_id] = byMember[r.member_id] || []).push(r); });
@@ -6913,20 +7072,38 @@ function renderRecordTable(mlist, records, focusMid) {
     for (var i = 1; i < arr.length; i++) deltaOf[arr[i].id] = arr[i].weight - arr[i-1].weight;
   });
   var sorted = records.slice().sort(function(a,b){ return (b.record_date||'').localeCompare(a.record_date||''); });
-  tb.innerHTML = sorted.map(function(r){
-    // 好友成员只读：不提供改/删（后端同样硬拦）
-    var ops = friendOf[r.member_id]
-      ? '<span class="muted">—</span>'
-      : '<button class="btn sm gray" onclick="recEdit(' + r.id + ',' + r.weight + ",'" + r.record_date + "'" + ')">改</button> ' +
-        '<button class="btn sm danger" onclick="recDel(' + r.id + ')">删</button>';
-    // 侧栏窄表：日期取 YY/MM/DD 短格式（手机卡片模式下 data-label 仍标明「日期」），体重列只显数值不带单位
-    var shortDate = (r.record_date || '').slice(2).replace(/-/g, '/');
-    return '<tr><td data-label="日期">' + esc(shortDate) + '</td>' +
-      '<td data-label="成员">' + esc(nameOf[r.member_id]||'') + '</td>' +
-      '<td data-label="体重">' + toDisplay(r.weight) + '</td>' +
-      '<td data-label="较上次">' + deltaCell(deltaOf[r.id]) + '</td>' +
-      '<td data-label="操作">' + ops + '</td></tr>';
-  }).join('') || '<tr><td colspan="5" class="muted">暂无记录</td></tr>';
+  if (countEl) countEl.textContent = '共 ' + sorted.length + ' 条';
+  if (listEl) {
+    if (!sorted.length) {
+      listEl.innerHTML = '<div class="muted" style="text-align:center;padding:24px 0;font-size:13px;">这段时间还没有体重记录</div>';
+    } else {
+      var U = unit === 'kg' ? 'kg' : '斤';
+      listEl.innerHTML = sorted.map(function(r){
+        var dwKg = deltaOf[r.id];
+        var dw = dwKg != null ? Math.round((unit === 'jin' ? dwKg * 2 : dwKg) * 10) / 10 : null;
+        var cls = dw == null ? '' : (dw < 0 ? 'down' : (dw > 0 ? 'up' : ''));
+        var chipTxt = dw == null ? '首次' : (dw < 0 ? ('轻 ' + Math.abs(dw)) : (dw > 0 ? ('重 ' + dw) : '持平'));
+        var ops = friendOf[r.member_id]
+          ? '<span class="w-hist-ops" aria-hidden="true"></span>'
+          : '<span class="w-hist-ops"><button type="button" class="w-hist-op" onclick="recEdit(' + r.id + ',' + r.weight + ",'" + r.record_date + "'" + ')">改</button>' +
+            '<button type="button" class="w-hist-op del" onclick="recDel(' + r.id + ')">删</button></span>';
+        var shortDate = (r.record_date || '').slice(5);
+        return '<div class="w-hist-row">' +
+          '<div class="w-hist-left">' +
+            '<span class="w-hist-dot ' + cls + '"></span>' +
+            '<span class="w-hist-date">' + esc(shortDate) + '</span>' +
+            '<span class="w-hist-name">' + esc(nameOf[r.member_id] || '') + '</span>' +
+          '</div>' +
+          '<div class="w-hist-right">' +
+            '<span class="w-hist-val">' + toDisplay(r.weight) + ' ' + U + '</span>' +
+            '<span class="w-hist-chip ' + cls + '">' + chipTxt + '</span>' +
+            ops +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+  }
+  if (tb) tb.innerHTML = '';
 }
 // 增减单元格：增重红色↑、减重绿色↓（箭头表方向，不重复 +/- 与单位，窄列容得下），无上一条显示 —
 function deltaCell(deltaKg) {
@@ -7738,18 +7915,53 @@ if (shareBtn) shareBtn.addEventListener('click', runShare);
 var shareSearchEl = document.getElementById('shareMemberSearch');
 if (shareSearchEl) shareSearchEl.addEventListener('input', function(){ renderShareOptions(this.value); });
 
-// 时间筛选
+// 时间筛选 + 胶囊联动 + 快捷微调
 function initFilter() {
   var sel = document.getElementById('rangePreset');
+  var pills = document.getElementById('wRangePills');
+  var customBtn = document.getElementById('wCustomDateBtn');
+  var customBox = document.getElementById('wCustomDates');
   restoreSelectPref(sel, 'weightRangePreset');
-  initMobileRangeChips(sel);
+  function syncRangePills(){
+    if (!pills) return;
+    pills.querySelectorAll('button[data-val]').forEach(function(b){
+      b.classList.toggle('active', b.dataset.val === sel.value);
+    });
+  }
+  if (pills) {
+    syncRangePills();
+    pills.addEventListener('click', function(e){
+      var b = e.target.closest('button[data-val]');
+      if (!b) return;
+      sel.value = b.dataset.val;
+      syncRangePills();
+      saveSelectPref(sel, 'weightRangePreset');
+      applyPreset();
+    });
+  }
+  if (customBtn && customBox) {
+    customBtn.addEventListener('click', function(){
+      var show = customBox.style.display === 'none';
+      customBox.style.display = show ? 'flex' : 'none';
+      customBtn.classList.toggle('active', show);
+    });
+  }
+  document.querySelectorAll('.w-step-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var inp = document.getElementById('recWeight');
+      if (!inp) return;
+      var base = parseFloat(inp.value);
+      if (isNaN(base)) base = _lastHeroWeight != null ? _lastHeroWeight : (unit === 'kg' ? 65 : 130);
+      inp.value = (Math.round((base + parseFloat(btn.dataset.wstep)) * 10) / 10).toFixed(1);
+    });
+  });
   function applyPreset(){
     var r = rangeByPreset(sel.value);
     document.getElementById('fStart').value = r[0];
     document.getElementById('fEnd').value = r[1];
     applyFilter();
   }
-  sel.addEventListener('change', function(){ saveSelectPref(sel, 'weightRangePreset'); applyPreset(); });
+  sel.addEventListener('change', function(){ syncRangePills(); saveSelectPref(sel, 'weightRangePreset'); applyPreset(); });
   document.getElementById('fStart').addEventListener('change', applyFilter);
   document.getElementById('fEnd').addEventListener('change', applyFilter);
   applyPreset(); // 默认本月（偏好恢复后即按记忆值）

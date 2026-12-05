@@ -842,11 +842,27 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .dash-todo .dash-actitle { font-size: 14px; }
 }
 
-/* ============ 仪表盘双栏（2026-11）：KPI 网格 + 左主右辅，颜色/圆角全走变量 ============ */
+/* ============ 仪表盘双栏（2026-12 C端图形化）：焦点叙事 + 微图形KPI + 左主右辅 ============ */
+.dash-hero.dash-story {
+  display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center;
+  background: linear-gradient(135deg, var(--brand-tint) 0%, var(--surface) 62%);
+  border: 1px solid var(--brand-border);
+}
+.dash-story__top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.dash-story__top h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--brand-text); background: var(--brand-tint); padding: 2px 10px; border-radius: 999px; }
+.dash-story__title { font-size: 20px; font-weight: 800; color: var(--text-strong); letter-spacing: -.02em; line-height: 1.35; margin-bottom: 4px; }
+.dash-story__title em { font-style: normal; color: var(--brand-text); }
+.dash-story__sub { margin: 0; font-size: 13px; color: var(--muted); }
+.dash-ring-box {
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.dash-ring-meta { font-size: 12px; color: var(--muted); line-height: 1.45; white-space: nowrap; }
+.dash-ring-meta strong { display: block; font-size: 13.5px; color: var(--text-strong); }
 .dash-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
 .dash-kpi {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
-  padding: 14px 16px; min-width: 0;
+  padding: 14px 16px; min-width: 0; display: flex; flex-direction: column; gap: 4px;
 }
 .dash-kpi__label { font-size: 12px; color: var(--muted); font-weight: 600; }
 .dash-kpi__num {
@@ -856,7 +872,27 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 .dash-kpi--danger .dash-kpi__num { color: var(--danger); }
 .dash-kpi__num--money { font-size: 21px; padding-top: 3px; }
-.dash-kpi__sub { font-size: 11.5px; color: var(--faint); margin-top: 3px; min-height: 15px; font-variant-numeric: tabular-nums; }
+.dash-kpi__vis { height: 24px; display: flex; align-items: center; margin-top: 2px; }
+.dash-mini-bar {
+  width: 100%; height: 6px; border-radius: 999px;
+  background: var(--bg); overflow: hidden; display: flex; gap: 2px;
+}
+.dash-mini-bar > div { height: 100%; border-radius: 999px; transition: width .35s ease; }
+.dash-kpi__sub { font-size: 11.5px; color: var(--faint); margin-top: 2px; min-height: 15px; font-variant-numeric: tabular-nums; }
+.dash-todo-prog {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px; border-radius: var(--r-sm); background: var(--bg);
+  font-size: 12.5px; color: var(--text); margin-bottom: 10px;
+}
+.dash-todo-prog__hint { font-size: 11.5px; color: var(--muted); }
+.dash-seg-bar {
+  height: 9px; border-radius: 999px; overflow: hidden; display: flex; gap: 2px;
+  margin-top: 10px; background: var(--bg);
+}
+.dash-seg-bar > div { height: 100%; border-radius: 999px; transition: width .3s ease; }
+.dash-empty--svg { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 12px; }
+.dash-empty--svg strong { font-size: 13.5px; color: var(--text-strong); }
+.dash-empty--svg span { font-size: 12px; color: var(--muted); }
 .dash-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
 .dash-main, .dash-side { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 /* 功能分区标题（待办/体重/资产/工具）：弱于卡片 h2 的小号灰字，贴近其下卡片成组 */
@@ -910,6 +946,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .dash-layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
+  .dash-hero.dash-story { grid-template-columns: 1fr; }
   .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .dash-kpi { padding: 12px 13px; }
   .dash-kpi__num { font-size: 22px; }
@@ -963,24 +1000,110 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .weight-delta-pill b { font-variant-numeric: tabular-nums; color: var(--text); }
 .weight-delta-pill.down b { color: var(--ok-text); }
 .weight-delta-pill.up b { color: var(--danger); }
-.weight-hero__spark { flex: 0 0 260px; height: 76px; }
+.weight-hero__spark { width: 100%; height: 64px; }
 .weight-hero__spark svg { width: 100%; height: 100%; overflow: visible; }
-
-/* 紧凑快速录入条：浅灰 inset 填充（无描边），与白卡形成明度分层 */
-.weight-quick-bar { padding: 14px 18px; margin-bottom: 16px; background: var(--surface-2); }
-.weight-quick-bar__form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-.weight-qf { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.weight-qf label { font-size: 12px; color: var(--muted); font-weight: 600; }
-.weight-qf input, .weight-qf select {
-  border: 1px solid var(--border); border-radius: var(--r-sm);
-  padding: 8px 10px; font-size: 13.5px; background: var(--surface); color: var(--text);
-  font-family: inherit; margin: 0;
+.weight-hero__side { flex: 0 0 280px; display: flex; flex-direction: column; gap: 10px; }
+.weight-range-pos {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--r-md); padding: 10px 12px;
 }
-/* 成员/日期/体重三个输入项均等三等分，保存按钮自适应宽度 */
-.weight-qf--member, .weight-qf--date, .weight-qf--val { flex: 1 1 0; }
-.weight-qf--btn { flex: 0 0 auto; }
-.weight-qf--btn .btn { height: 37px; padding: 0 20px; font-weight: 700; white-space: nowrap; }
-.weight-quick-bar__tip { font-size: 11.5px; color: var(--faint); margin-top: 6px; }
+.weight-range-pos__head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 11.5px; color: var(--muted); margin-bottom: 7px;
+}
+.weight-range-pos__labels {
+  display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px;
+}
+.weight-range-pos__track {
+  position: relative; height: 7px; border-radius: 999px;
+  background: linear-gradient(90deg, rgba(16,185,129,.22), var(--brand-tint));
+}
+.weight-range-pos__dot {
+  position: absolute; top: 50%; transform: translate(-50%, -50%);
+  width: 14px; height: 14px; border-radius: 50%; background: var(--surface);
+  border: 3.5px solid #10B981; box-shadow: 0 1px 4px rgba(0,0,0,.18); transition: left .3s ease;
+}
+.w-val-row { display: flex; align-items: center; gap: 6px; }
+.w-val-row input { flex: 1 1 0; min-width: 72px; text-align: center; font-weight: 700; }
+.w-step-btns { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.w-step-btn {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 11.5px; font-weight: 700; padding: 6px 8px; border-radius: 999px; cursor: pointer;
+  transition: border-color .15s, color .15s; font-family: inherit;
+}
+.w-step-btn:hover { border-color: var(--brand-strong); color: var(--brand-text); }
+.w-custom-btn { margin-left: auto; }
+.w-range-pills {
+  display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px;
+}
+.w-range-pills button {
+  border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600;
+  padding: 5px 11px; border-radius: 999px; cursor: pointer; font-family: inherit; transition: all .15s;
+}
+.w-range-pills button.active { background: var(--surface); color: var(--brand-text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.w-range-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.w-custom-dates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* 紧凑快速打卡条：Demo 同款轻快胶囊布局 */
+.weight-quick-bar { padding: 14px 18px; margin-bottom: 16px; background: var(--surface); }
+.weight-quick-bar__form { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.w-quick-meta { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.w-quick-title { font-size: 14.5px; font-weight: 800; color: var(--text-strong); margin-right: 2px; white-space: nowrap; }
+.w-inline-pill {
+  width: auto; min-width: 0; max-width: 180px; flex-shrink: 0;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: 999px; font-family: inherit; margin: 0;
+}
+.w-quick-unit { font-size: 12px; color: var(--muted); font-weight: 600; }
+.w-val-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.w-step-input {
+  width: 82px; text-align: center; font-size: 17px; font-weight: 800; color: var(--brand-text);
+  border: 1px solid var(--border); background: var(--surface-2); border-radius: 10px; padding: 5px 6px; margin: 0; font-family: inherit;
+}
+.w-step-btns { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.w-step-btn {
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 999px; cursor: pointer;
+  transition: border-color .15s, color .15s; font-family: inherit;
+}
+.w-step-btn:hover { border-color: var(--brand-strong); color: var(--brand-text); }
+.w-val-row #recAdd { height: 35px; padding: 0 16px; border-radius: 999px; font-weight: 700; margin: 0; }
+.weight-quick-bar__tip { font-size: 11.5px; color: var(--faint); margin-top: 8px; }
+/* 趋势解读轻快胶囊卡 */
+.w-insight-pill {
+  margin-top: 14px; padding: 12px 14px; border-radius: var(--r-md);
+  background: var(--surface-2); display: flex; flex-direction: column; gap: 10px;
+}
+.w-insight-pill__top { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.w-insight-badge {
+  font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+  background: rgba(16,185,129,.12); color: var(--ok-text); flex-shrink: 0; white-space: nowrap;
+}
+.w-insight-badge.up { background: rgba(239,68,68,.12); color: var(--danger); }
+.w-insight-badge.flat { background: var(--brand-tint); color: var(--brand-text); }
+.w-insight-msg { font-size: 13px; color: var(--text); flex: 1; min-width: 0; line-height: 1.5; }
+/* 最近记录卡片列表（替代僵硬表格） */
+.w-hist-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+.w-hist-row {
+  display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr auto 38px; align-items: center; gap: 8px;
+  padding: 9px 10px; border-radius: var(--r-md); background: var(--surface-2); font-size: 12.5px;
+}
+.w-hist-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.w-hist-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted); }
+.w-hist-dot.down { background: #10B981; }
+.w-hist-dot.up { background: var(--danger); }
+.w-hist-date { font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+.w-hist-name { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-hist-right { display: contents; }
+.w-hist-val { font-weight: 800; color: var(--text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: center; }
+.w-hist-chip { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--surface); color: var(--muted); min-width: 42px; text-align: center; white-space: nowrap; justify-self: center; }
+.w-hist-chip.down { background: rgba(16,185,129,.12); color: var(--ok-text); }
+.w-hist-chip.up { background: rgba(239,68,68,.12); color: var(--danger); }
+.w-hist-ops { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; width: 38px; flex-shrink: 0; }
+.w-hist-op { border: 0; background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer; padding: 2px 4px; }
+.w-hist-op:hover { color: var(--brand-text); }
+.w-hist-op.del:hover { color: var(--danger); }
 
 /* 单位切换：分段控件（斤/公斤），select 视觉隐藏仅作值载体；挂在顶部成员条 actions 内 */
 .weight-topbar__actions .w-unit-seg { margin-left: 4px; }
@@ -1059,17 +1182,26 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .weight-topbar__actions .w-unit-seg { margin-left: 0; }
   .weight-hero { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; margin-bottom: 10px; }
   .weight-hero__val { font-size: 34px; }
-  .weight-hero__spark { flex: none; width: 100%; height: 60px; }
+  .weight-hero__spark { flex: none; width: 100%; height: 56px; }
+  .weight-hero__side { flex: none; width: 100%; }
   .weight-quick-bar { padding: 12px; margin-bottom: 10px; }
-  .weight-quick-bar__form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  /* 2×2：成员|日期 / 体重|保存——体重框与保存按钮同行，聚焦弹键盘时按钮不被遮挡 */
-  .weight-qf--member, .weight-qf--date, .weight-qf--val, .weight-qf--btn { grid-column: span 1; width: 100%; }
-  .weight-qf input, .weight-qf select, .weight-qf--btn .btn { height: 40px; border-radius: 10px; }
-  .weight-qf--btn .btn { width: 100%; }
-  .weight-qf__ghost-label { display: none; }
+  .weight-quick-bar__form { flex-direction: column; align-items: stretch; gap: 10px; }
+  .w-quick-meta { flex-wrap: wrap; }
+  .w-insight-pill__top { flex-wrap: wrap; gap: 8px; }
+  .w-insight-badge { order: 1; }
+  .w-insight-pill__top .jn-race-btn { order: 2; margin-left: auto; }
+  .w-insight-pill__top #wInsightMore { order: 3; }
+  .w-insight-pill__top .jn-race-btn + #wInsightMore { margin-left: 0 !important; }
+  .w-insight-msg { order: 4; flex: 1 0 100%; width: 100%; }
+  .w-val-row { justify-content: space-between; }
+  .w-step-btns { display: inline-flex; }
+  .w-step-input { flex: 1; min-width: 68px; }
+  .w-val-row #recAdd { width: 100%; margin-top: 4px; }
   /* 筛选条手机端：胶囊条占整行，开始/结束日期并排两列 */
-  .weight-chart-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-  .weight-chart-tools .m-range-chips { grid-column: 1 / -1; }
+  .weight-chart-tools { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 8px; }
+  .w-range-pills { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .w-range-pills::-webkit-scrollbar { display: none; }
+  .w-range-pills button { flex-shrink: 0; }
   .weight-date-input { width: 100%; flex: none; }
   .weight-chart-wrap { min-height: 180px; }
   /* 收紧双栏间距与智能分析留白 */
@@ -1102,8 +1234,11 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .fund-hero {
   display: flex; align-items: center; gap: 24px;
   padding: 18px 22px; margin-bottom: 14px;
-  background: var(--surface); border: 0; border-radius: var(--r-lg);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
 }
+.fund-hero.is-up { background: linear-gradient(135deg, rgba(239,68,68,.06) 0%, var(--surface) 60%); }
+.fund-hero.is-down { background: linear-gradient(135deg, rgba(16,185,129,.07) 0%, var(--surface) 60%); }
+.fund-hero__story { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
 .fund-hero__main { flex: 1; min-width: 0; }
 .fund-hero__meta { font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .fund-hero__val { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; flex-wrap: wrap; }
@@ -1134,20 +1269,62 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .fund-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .fund-main, .fund-side { min-width: 0; display: flex; flex-direction: column; }
 .fund-main .card, .fund-side .card { margin-bottom: 16px; }
-.fund-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.fund-card-head h2 { flex: 1; font-size: 15px; font-weight: 800; color: var(--text-strong); margin: 0; }
-.fund-chart-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.fund-chart-tools select {
-  padding: 5px 8px; font-size: 12.5px; border: 0; border-radius: var(--r-sm);
-  background: var(--surface-2); color: var(--text); font-family: inherit; width: auto; flex-shrink: 0; margin: 0;
+.fund-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.fund-card-head h2 { font-size: 15.5px; font-weight: 800; color: var(--text-strong); margin: 0; }
+.fund-chart-tools { display: none; }
+.f-range-pills {
+  display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px;
 }
-.fund-subhead { margin: 18px 0 8px; font-size: 14px; font-weight: 700; color: var(--text-strong); }
+.f-range-pills button {
+  border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600;
+  padding: 4px 10px; border-radius: 999px; cursor: pointer; font-family: inherit; transition: all .15s;
+}
+.f-range-pills button.active { background: var(--surface); color: var(--brand-text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.f-range-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.fund-empty-svg { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 28px 12px; }
+.fund-empty-svg strong { font-size: 13.5px; color: var(--text-strong); }
+.fund-empty-svg span { font-size: 12px; color: var(--muted); }
+.f-insight-pill {
+  margin-top: 12px; padding: 11px 14px; border-radius: var(--r-md);
+  background: var(--surface-2); display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;
+}
+.f-insight-badge {
+  font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  flex-shrink: 0; white-space: nowrap; background: var(--brand-tint); color: var(--brand-text);
+}
+.f-insight-badge.up { background: rgba(239,68,68,.12); color: var(--up); }
+.f-insight-badge.down { background: rgba(16,185,129,.12); color: var(--down); }
+.f-insight-msg { font-size: 13px; color: var(--text); flex: 1; min-width: 0; line-height: 1.5; }
+.f-day-list { display: flex; flex-direction: column; gap: 7px; max-height: 260px; overflow-y: auto; }
+.f-day-row {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; gap: 8px;
+  padding: 9px 12px; border-radius: var(--r-md); background: var(--surface-2); font-size: 13px;
+}
+.f-day-left { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.f-day-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted); }
+.f-day-dot.up { background: var(--up); }
+.f-day-dot.down { background: var(--down); }
+.f-day-right { display: contents; font-variant-numeric: tabular-nums; }
+.f-day-right strong { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.f-day-chip { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface); color: var(--muted); min-width: 78px; text-align: center; white-space: nowrap; justify-self: end; font-variant-numeric: tabular-nums; }
+.f-day-chip.up { background: rgba(239,68,68,.12); color: var(--up); }
+.f-day-chip.down { background: rgba(16,185,129,.12); color: var(--down); }
+.fund-subhead { margin: 16px 0 8px; font-size: 14px; font-weight: 700; color: var(--text-strong); }
 
-/* 持仓行式列表（替代旧 8 列宽表，信息零丢失：份额/成本/本金收进卡片第三行）；
-   去描边小卡改同卡发丝线分隔（iOS 列表语言），封存弱化仍走 is-archived 文字色 */
-.fund-hold-list { display: flex; flex-direction: column; }
-.fund-hold { border: 0; border-radius: 0; padding: 14px 4px; background: transparent; }
-.fund-hold + .fund-hold { border-top: 1px solid var(--th-border); }
+/* 持仓行情卡片列表 */
+.fund-hold-list { display: flex; flex-direction: column; gap: 10px; }
+.fund-hold {
+  border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px 13px;
+  background: var(--surface-2);
+}
+.fund-hold__bar-wrap { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+.fund-hold__bar-lbl { font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fund-hold__bar-lbl b { color: var(--text); font-weight: 700; }
+.fund-hold__bar {
+  flex: 1; height: 5px; border-radius: 999px; background: var(--surface); overflow: hidden;
+}
+.fund-hold__bar > div { height: 100%; border-radius: 999px; background: var(--brand-strong); transition: width .3s ease; }
 /* 封存行弱化沿用旧 tr.row-archived 手法：只改文字色，不用 opacity（会创建堆叠上下文压住操作下拉）*/
 .fund-hold.is-archived .fund-hold__name,
 .fund-hold.is-archived .fund-hold__pv,
@@ -1199,6 +1376,13 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .fund-hero__donut { width: 100%; justify-content: center; }
   .fund-donut-side { max-width: 200px; }
   .fund-layout { gap: 10px; }
+  .f-range-pills { width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .f-range-pills::-webkit-scrollbar { display: none; }
+  .f-range-pills button { flex-shrink: 0; }
+  .f-insight-pill { flex-wrap: wrap; gap: 8px; }
+  .f-insight-badge { order: 1; }
+  .f-insight-pill .jn-sm__more { order: 2; margin-left: auto; }
+  .f-insight-msg { order: 3; flex: 1 0 100%; width: 100%; }
   /* 手机端顺序：持仓明细(1) → 每日总收益曲线(2) → 每日推送(3) → 分析测算(4) */
   .fund-main, .fund-side { display: contents; }
   .fund-side > .card:first-child { order: 1; }

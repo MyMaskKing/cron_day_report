@@ -264,30 +264,52 @@ function dashboardPage(user) {
     admin:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
   };
   const body = renderTopbar(user, 'dashboard') + `<div class="container">
-    <div class="card dash-hero">
-      <h2 id="welcome">仪表盘</h2>
-      <p class="muted" id="dashDate" style="margin:0;"></p>
+    <div class="card dash-hero dash-story">
+      <div class="dash-story__main">
+        <div class="dash-story__top">
+          <h2 id="welcome">仪表盘</h2>
+          <p class="muted" id="dashDate" style="margin:0;"></p>
+        </div>
+        <div class="dash-story__title" id="dashStoryTitle">正在整理今天的节奏…</div>
+        <p class="dash-story__sub" id="dashStorySub">待办、体重与资产数据加载中</p>
+      </div>
+      <div class="dash-ring-box" aria-hidden="true">
+        <svg width="64" height="64" viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r="26" fill="none" stroke="var(--brand-tint)" stroke-width="7"/>
+          <circle id="dashTodoRing" cx="32" cy="32" r="26" fill="none" stroke="var(--brand-strong)" stroke-width="7" stroke-linecap="round"
+            stroke-dasharray="163.36" stroke-dashoffset="163.36" transform="rotate(-90 32 32)" style="transition:stroke-dashoffset .35s ease;"/>
+          <text id="dashTodoRingTxt" x="32" y="36" text-anchor="middle" font-size="13" font-weight="800" fill="var(--text-strong)">—</text>
+        </svg>
+        <div class="dash-ring-meta">
+          <strong>今日待办推进</strong>
+          <span id="dashTodoRingSub">计算中…</span>
+        </div>
+      </div>
     </div>
 
     <div class="dash-kpis">
       <div class="dash-kpi">
-        <div class="dash-kpi__label">今日到期</div>
+        <div class="dash-kpi__label">今天要做的</div>
         <div class="dash-kpi__num" id="kpiToday">-</div>
+        <div class="dash-kpi__vis"><div class="dash-mini-bar"><div id="kpiTodayBar" style="width:0%;background:var(--brand-strong);"></div></div></div>
         <div class="dash-kpi__sub" id="kpiTodaySub"></div>
       </div>
       <div class="dash-kpi dash-kpi--danger">
-        <div class="dash-kpi__label">已逾期</div>
+        <div class="dash-kpi__label">已经超期的</div>
         <div class="dash-kpi__num" id="kpiOverdue">-</div>
+        <div class="dash-kpi__vis"><div class="dash-mini-bar"><div id="kpiOverdueBar" style="width:0%;background:var(--danger);"></div></div></div>
         <div class="dash-kpi__sub" id="kpiOverdueSub"></div>
       </div>
       <div class="dash-kpi">
-        <div class="dash-kpi__label">最新体重</div>
+        <div class="dash-kpi__label">最近体重</div>
         <div class="dash-kpi__num" id="kpiWeight">-</div>
+        <div class="dash-kpi__vis" id="dashWeightSpark"></div>
         <div class="dash-kpi__sub" id="kpiWeightSub"></div>
       </div>
       <div class="dash-kpi">
-        <div class="dash-kpi__label">最新净资产</div>
+        <div class="dash-kpi__label">我的净资产</div>
         <div class="dash-kpi__num dash-kpi__num--money" id="kpiAsset">-</div>
+        <div class="dash-kpi__vis"><div class="dash-mini-bar" id="dashAssetRatioBar"><div style="width:0%;background:var(--brand-strong);"></div><div style="width:0%;background:var(--danger);"></div></div></div>
         <div class="dash-kpi__sub" id="kpiAssetSub"></div>
       </div>
     </div>
@@ -296,34 +318,48 @@ function dashboardPage(user) {
       <div class="dash-main">
         <div class="dash-sec-h">待办</div>
         <div class="card">
-          <h2>今日待办 <a href="/todo" class="dash-more">查看全部 →</a></h2>
+          <h2>今日要做的事 <a href="/todo" class="dash-more">查看全部 →</a></h2>
+          <div class="dash-todo-prog" id="dashTodoProg" style="display:none;"><span id="dashTodoProgTxt"></span><span class="dash-todo-prog__hint">点圆圈即可打卡</span></div>
           <div id="dashTodo" class="dash-todo"><p class="muted" style="margin:0;">加载中…</p></div>
         </div>
         <div class="dash-sec-h">基金</div>
         <div class="card">
-          <h2>每日总收益曲线 <span class="dash-card-hint">近30天</span></h2>
-          <div id="dashFundEmpty" class="dash-empty" style="display:none;">暂无每日收益数据，次日 15:00 后自动生成第一条收益记录</div>
+          <h2>最近基金赚了多少 <span class="dash-card-hint" id="dashFundHint">近30天</span></h2>
+          <div id="dashFundEmpty" class="dash-empty dash-empty--svg" style="display:none;">
+            <svg width="68" height="68" viewBox="0 0 72 72" fill="none" aria-hidden="true"><rect x="10" y="14" width="52" height="44" rx="10" fill="var(--brand-tint)" stroke="var(--brand-strong)" stroke-width="2"/><path d="M20 44 L30 34 L40 38 L52 24" stroke="var(--brand-strong)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <strong>还没有每日收益记录</strong>
+            <span>添加持仓后，次日 15:00 会自动画出你的收益曲线</span>
+          </div>
           <div class="dash-chart"><canvas id="dashFundChart"></canvas></div>
         </div>
       </div>
       <div class="dash-side">
         <div class="dash-sec-h">资产</div>
         <div class="card">
-          <h2>最新月资产构成</h2>
-          <div id="dashDonutEmpty" class="dash-empty" style="display:none;">暂无资产记录</div>
+          <h2>我的钱放在哪</h2>
+          <div id="dashDonutEmpty" class="dash-empty dash-empty--svg" style="display:none;">
+            <svg width="64" height="64" viewBox="0 0 68 68" fill="none" aria-hidden="true"><circle cx="34" cy="34" r="22" stroke="var(--brand-strong)" stroke-width="6" stroke-dasharray="6 4" opacity=".65"/></svg>
+            <strong>还没有资产记录</strong>
+            <span>记一笔钱包余额，就能看到资金分布比例</span>
+          </div>
           <div class="dash-donut"><canvas id="dashDonut" data-fs-skip="1" role="img" aria-label="最新月资产构成"></canvas><div id="dashDonutCenter" class="dash-donut__center" style="display:none;"><div>总资产<br><strong id="dashDonutTotal"></strong></div></div></div>
+          <div id="dashAssetSegBar" class="dash-seg-bar" style="display:none;"></div>
           <div id="dashDonutLegend" class="dash-legend"></div>
         </div>
         <div class="dash-sec-h">体重</div>
         <div class="card">
-          <h2>体重趋势 <span class="dash-card-hint">近30天</span></h2>
-          <div id="dashWeightEmpty" class="dash-empty" style="display:none;">暂无体重记录</div>
+          <h2>体重变化 <span class="dash-card-hint">近30天</span></h2>
+          <div id="dashWeightEmpty" class="dash-empty dash-empty--svg" style="display:none;">
+            <svg width="64" height="64" viewBox="0 0 68 68" fill="none" aria-hidden="true"><path d="M12 46 Q28 24 56 32" stroke="var(--ok)" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 4"/></svg>
+            <strong>还没有体重记录</strong>
+            <span>称重记一笔，看看自己的变化曲线</span>
+          </div>
           <div class="dash-chart dash-chart--sm"><canvas id="dashWeightChart"></canvas></div>
           <div id="dashWeightDelta" class="dash-side-line"></div>
         </div>
         <div class="dash-sec-h dash-entry-head">工具</div>
         <div class="card dash-entry-card">
-          <h2>功能入口</h2>
+          <h2>常用工具</h2>
           <div class="dash-entry">
             <a href="/monitor">${NAV_ICONS.monitor}定时任务</a>
             <a href="/channels">${NAV_ICONS.channels}通知渠道</a>
@@ -732,35 +768,47 @@ function fundPage(user) {
       </div>
     </div>
 
-    <!-- 2. Hero 资产看板：总收益大数字 + 本金/现值 Pill + 持仓分布环图 -->
-    <div class="card fund-hero">
+    <!-- 2. Hero 收益情绪看板：总收益大数字 + 本金/现值 Pill + 大白话总结 + 持仓分布环图 -->
+    <div class="card fund-hero" id="fundHero">
       <div class="fund-hero__main">
-        <div class="fund-hero__meta">总收益（元）· 涨红跌绿</div>
+        <div class="fund-hero__meta">累计总收益（元）· 涨红跌绿</div>
         <div class="fund-hero__val">
           <span class="fund-hero__num" id="sumProfit">0</span>
           <span class="fund-hero__rate" id="sumRate">0%</span>
         </div>
         <div class="fund-hero__pills">
-          <div class="fund-pill"><div class="fund-pill__l">总本金</div><div class="fund-pill__v" id="sumCost">0</div></div>
-          <div class="fund-pill"><div class="fund-pill__l">现值（估）</div><div class="fund-pill__v" id="sumValue">0</div></div>
+          <div class="fund-pill"><div class="fund-pill__l">投入本金</div><div class="fund-pill__v" id="sumCost">0</div></div>
+          <div class="fund-pill"><div class="fund-pill__l">现在值多少钱（估）</div><div class="fund-pill__v" id="sumValue">0</div></div>
         </div>
+        <div class="fund-hero__story" id="fundHeroStory">正在统计持仓盈亏…</div>
       </div>
       <div class="fund-hero__donut">
         <div class="fund-donut-wrap"><canvas id="fundChart"></canvas></div>
         <div class="fund-donut-side">
-          <div class="fund-donut-cap">持仓现值分布</div>
+          <div class="fund-donut-cap">资金分布占比</div>
           <div class="fund-donut-legend" id="fundChartLegend"></div>
         </div>
       </div>
     </div>
 
-    <!-- 3. 双栏：左主（收益曲线/智能分析/明细）右辅（持仓/推送/工具） -->
+    <!-- 3. 双栏：左主（收益曲线/趋势解读/每日明细）右辅（持仓行情/推送/工具） -->
     <div class="fund-layout">
      <div class="fund-main">
     <div class="card">
-      <div class="fund-card-head"><h2>每日总收益曲线</h2></div>
+      <div class="fund-card-head">
+        <h2>每日收益走势</h2>
+        <div class="f-range-pills" id="fRangePills">
+          <button type="button" data-val="7d">近7天</button>
+          <button type="button" data-val="30d" class="active">近30天</button>
+          <button type="button" data-val="month">本月</button>
+          <button type="button" data-val="year">本年</button>
+          <button type="button" data-val="2y">近2年</button>
+          <button type="button" data-val="3y">近3年</button>
+          <button type="button" data-val="all">全部</button>
+        </div>
+      </div>
       <div class="fund-chart-tools">
-        <select id="profitRange">
+        <select id="profitRange" class="f-range-native" aria-label="收益区间">
           <option value="7d">近7天</option>
           <option value="30d">近30天</option>
           <option value="month">本月</option>
@@ -770,23 +818,26 @@ function fundPage(user) {
           <option value="all">全部</option>
         </select>
       </div>
-      <div id="profitEmpty" class="muted" style="display:none;text-align:center;padding:40px;">暂无每日收益数据，次日 15:00 后自动生成第一条收益记录</div>
-      <div class="jn-chart-legend" id="profitLegend" style="max-width:720px;margin:14px auto 0;display:none;">
+      <div id="profitEmpty" class="fund-empty-svg" style="display:none;">
+        <svg width="68" height="68" viewBox="0 0 72 72" fill="none" aria-hidden="true"><rect x="10" y="14" width="52" height="44" rx="10" fill="var(--brand-tint)" stroke="var(--brand-strong)" stroke-width="2"/><path d="M20 44 L30 34 L40 38 L52 24" stroke="var(--brand-strong)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <strong>还没有每日收益记录</strong>
+        <span>添加持仓后，次日 15:00 会自动生成你的收益曲线</span>
+      </div>
+      <div class="jn-chart-legend" id="profitLegend" style="max-width:720px;margin:10px auto 0;display:none;">
         <span class="lg"><i></i>当日总收益(元)</span>
         <span class="lg"><i class="avg"></i>这段时间平均 <b id="profitAvgLg">–</b></span>
       </div>
-      <div id="profitChartWrap" style="max-width:720px;margin:12px auto 0;"><canvas id="profitChart"></canvas></div>
+      <div id="profitChartWrap" style="max-width:720px;margin:10px auto 0;"><canvas id="profitChart"></canvas></div>
       <div id="profitInsight"></div>
-      <h3 class="fund-subhead">每日收益明细</h3>
-      <div class="scroll-box">
-        <table><thead><tr style="background:var(--surface-2);"><th>日期</th><th>总收益(元)</th><th>较前一天增长(元)</th></tr></thead><tbody id="profitTbody"></tbody></table>
-      </div>
+      <h3 class="fund-subhead">最近每日明细</h3>
+      <div id="profitDayList" class="f-day-list"></div>
+      <table hidden><tbody id="profitTbody"></tbody></table>
     </div>
      </div>
 
      <div class="fund-side">
     <div class="card">
-      <div class="fund-card-head"><h2>持仓明细</h2></div>
+      <div class="fund-card-head"><h2>持仓行情</h2><span class="muted" style="font-size:12px;">按现值占比</span></div>
       <div id="fundTbody" class="fund-hold-list"><p class="muted" style="margin:0;">加载中…</p></div>
       <p class="muted fund-hold-tip">现价为天天基金估算净值，交易时段为实时估值，收盘后为当日净值。</p>
     </div>
@@ -927,47 +978,63 @@ function weightPage(user) {
         <div class="weight-hero__val"><span id="heroNum">--</span><small id="heroUnit">斤</small></div>
         <div class="weight-hero__deltas" id="heroDeltas"></div>
       </div>
-      <div class="weight-hero__spark" id="heroSpark"></div>
+      <div class="weight-hero__side">
+        <div class="weight-hero__spark" id="heroSpark"></div>
+        <div class="weight-range-pos" id="wRangePosBox" style="display:none;"></div>
+      </div>
     </div>
 
     <div class="card weight-quick-bar">
       <div class="weight-quick-bar__form">
-        <div class="weight-qf weight-qf--member">
-          <label>成员</label>
-          <select id="recMember"></select>
+        <div class="w-quick-meta">
+          <strong class="w-quick-title">记一笔</strong>
+          <select id="recMember" class="w-inline-pill" aria-label="选择成员"></select>
+          <input id="recDate" type="date" class="w-inline-pill" aria-label="选择日期">
+          <span id="recWeightLabel" class="w-quick-unit">斤</span>
         </div>
-        <div class="weight-qf weight-qf--date">
-          <label>日期</label>
-          <input id="recDate" type="date">
-        </div>
-        <div class="weight-qf weight-qf--val">
-          <label id="recWeightLabel">体重(斤)</label>
-          <input id="recWeight" type="number" step="0.1" placeholder="如 130">
-        </div>
-        <div class="weight-qf weight-qf--btn">
-          <label class="weight-qf__ghost-label">&nbsp;</label>
+        <div class="w-val-row">
+          <div class="w-step-btns">
+            <button type="button" class="w-step-btn" data-wstep="-0.5">-0.5</button>
+            <button type="button" class="w-step-btn" data-wstep="-0.1">-0.1</button>
+          </div>
+          <input id="recWeight" class="w-step-input" type="number" step="0.1" placeholder="130.0">
+          <div class="w-step-btns">
+            <button type="button" class="w-step-btn" data-wstep="0.1">+0.1</button>
+            <button type="button" class="w-step-btn" data-wstep="0.5">+0.5</button>
+          </div>
           <button class="btn" id="recAdd">保存记录</button>
         </div>
       </div>
-      <div class="weight-quick-bar__tip">同成员同一天再次录入将覆盖当天记录</div>
+      <div class="weight-quick-bar__tip">无需手动填表，点 -0.1 / +0.1 微调即可保存 · 同一天再记会自动覆盖当天</div>
     </div>
 
     <div class="weight-layout">
       <div class="weight-main">
         <div class="card">
           <div class="weight-card-head">
-            <h2>体重曲线</h2>
+            <h2>体重变化曲线</h2>
+            <button type="button" class="btn sm gray w-custom-btn" id="wCustomDateBtn">自定义日期</button>
           </div>
           <div class="weight-chart-tools">
-            <select id="rangePreset">
+            <div class="w-range-pills" id="wRangePills">
+              <button type="button" data-val="d7">近7天</button>
+              <button type="button" data-val="d30" class="active">近30天</button>
+              <button type="button" data-val="d60">近60天</button>
+              <button type="button" data-val="month">本月</button>
+              <button type="button" data-val="year">本年</button>
+            </div>
+            <select id="rangePreset" class="w-range-native">
               <option value="d7">近7天</option>
               <option value="d30" selected>近30天</option>
               <option value="d60">近60天</option>
               <option value="month">本月</option>
               <option value="year">本年</option>
             </select>
-            <input id="fStart" type="date" class="weight-date-input">
-            <input id="fEnd" type="date" class="weight-date-input">
+            <div class="w-custom-dates" id="wCustomDates" style="display:none;">
+              <input id="fStart" type="date" class="weight-date-input">
+              <span class="muted">至</span>
+              <input id="fEnd" type="date" class="weight-date-input">
+            </div>
           </div>
           <div class="weight-chart-wrap">
             <canvas id="weightChart" style="max-height:340px;"></canvas>
@@ -979,14 +1046,11 @@ function weightPage(user) {
       <div class="weight-side">
         <div class="card weight-hist-card">
           <div class="weight-card-head">
-            <h2>历史记录</h2>
+            <h2>最近记录</h2>
+            <span id="recCountHint" class="muted" style="margin-left:auto;font-size:12px;"></span>
           </div>
-          <div class="scroll-box weight-scroll-box">
-            <table class="weight-table">
-              <thead><tr><th>日期</th><th>成员</th><th>体重</th><th>较上次</th><th>操作</th></tr></thead>
-              <tbody id="recTbody"></tbody>
-            </table>
-          </div>
+          <div id="recList" class="w-hist-list"></div>
+          <table hidden><tbody id="recTbody"></tbody></table>
         </div>
 
         <div class="card weight-race-card" id="wRaceBox" style="display:none;">
