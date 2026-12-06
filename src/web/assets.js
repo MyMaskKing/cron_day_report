@@ -8559,43 +8559,50 @@ function renderWallets(list) {
       (creditNames.length ? creditNames.join(' + ') : '信用支付负债') + ' = 本月家庭净资产。';
   }
 
-  tb.innerHTML = sorted.map(function(w){
-    var amt = curMap[w.id];
-    var prev = prevMap[w.id];
-    // 环比口径与合计行净存（本月净资产−上月净资产）对齐：单侧月份按 0 计——
-    // 新钱包首月=全额增加（不另加标签）、本月未录=全额减少并提示可能漏录；
-    // 信用支付是负债项，差额符号取负；两月均无记录才显示「—」，保证各行差额可加总等于合计行
-    var diff = null, diffTag = '';
-    if (amt != null || prev != null) {
-      var sgn = w.type === 'credit' ? -1 : 1;
-      diff = Math.round(((amt || 0) - (prev || 0)) * sgn * 100) / 100;
-      if (amt == null && prev != null) diffTag = ' <span class="muted" style="font-size:11px;">本月未录</span>';
+  if (tb) tb.innerHTML = '';
+  var cardList = document.getElementById('walletCardList');
+  if (cardList) {
+    if (!sorted.length) {
+      cardList.innerHTML = '<div class="as-wallet-empty">还没有钱包，先新建一个开始记账吧</div>';
+    } else {
+      cardList.innerHTML = sorted.map(function(w){
+        var amt = curMap[w.id];
+        var prev = prevMap[w.id];
+        var diff = null, diffTag = '';
+        if (amt != null || prev != null) {
+          var sgn = w.type === 'credit' ? -1 : 1;
+          diff = Math.round(((amt || 0) - (prev || 0)) * sgn * 100) / 100;
+          if (amt == null && prev != null) diffTag = ' · 本月未录';
+        }
+        var amtText = amt != null ? assetMoney(amt) : '—';
+        var diffText = diff == null ? '暂无对比' : signedMoney(diff) + diffTag;
+        var diffCls = diff == null ? 'is-flat' : (diff > 0 ? 'is-up' : (diff < 0 ? 'is-down' : 'is-flat'));
+        var ops = '<button class="btn sm" onclick="wRec(' + w.id + ",'" + w.type + "'" + ')">录入</button>' +
+          '<button class="btn sm asset-btn--secondary" onclick="wEdit(' + w.id + ')">编辑</button>' +
+          '<button class="btn sm gray" onclick="wLogs(' + w.id + ')">记录</button>';
+        return '<div class="as-wallet-row' + (w.archived ? ' is-archived' : '') + '">' +
+          '<div class="as-wallet-main"><span class="as-wallet-dot" style="background:' + TYPE_COLOR[w.type] + '"></span>' +
+            '<span class="as-wallet-name">' + esc(w.name) + (w.archived ? ' <span class="tag">已封存</span>' : '') + '</span></div>' +
+          '<div class="as-wallet-money">' + amtText + '</div>' +
+          '<div class="as-wallet-delta ' + diffCls + '"><span class="as-wallet-chip">' + diffText + '</span></div>' +
+          '<div class="as-wallet-ops">' + ops + '</div></div>';
+      }).join('');
+      if (fullReport) {
+        cardList.innerHTML += '<div class="as-wallet-row as-wallet-total">' +
+          '<div class="as-wallet-main"><span class="as-wallet-name">自动合计 · 净资产</span></div>' +
+          '<div class="as-wallet-money">' + assetMoney(fullReport.latest.netWorth) + '</div>' +
+          '<div class="as-wallet-delta ' + (fullReport.netWorthChange > 0 ? 'is-up' : fullReport.netWorthChange < 0 ? 'is-down' : 'is-flat') + '">' + signedMoney(fullReport.netWorthChange) + '</div>' +
+          '<div class="as-wallet-ops"><span class="tag ok">已汇总</span></div></div>';
+      }
     }
-    var amtCls = amt != null && amt < 0 ? ' is-down' : '';
-    var diffCls = diff == null ? ' is-flat' : (diff > 0 ? ' is-up' : (diff < 0 ? ' is-down' : ' is-flat'));
-    // 封存行弱化用 class（不能用 opacity：会创建堆叠上下文压住操作菜单，且连菜单一起变淡）
-    return '<tr' + (w.archived ? ' class="row-archived"' : '') + '><td data-label="类型"><span class="asset-w-type__label"><span class="asset-type-ic asset-type-ic--sm" style="background:' + TYPE_COLOR[w.type] + '">' + (TYPE_ICONS[w.type] || '') + '</span>' + TYPE_LABEL[w.type] + (w.type==='credit'?' <span class="tag debt">负债</span>':'') + '</span></td>' +
-      '<td data-label="钱包名称">' + esc(w.name) + (w.archived ? ' <span class="tag">已封存</span>' : '') + '</td>' +
-      '<td data-label="本月金额" class="asset-money' + amtCls + '">' + (amt != null ? assetMoney(amt) : '<span class="muted">—</span>') + '</td>' +
-      '<td data-label="较上月" class="asset-delta' + diffCls + '">' + (diff == null ? '—' : signedMoney(diff) + diffTag) + '</td>' +
-      '<td data-label="操作">' +
-        '<button class="btn sm" onclick="wRec(' + w.id + ",'" + w.type + "'" + ')">录入</button> ' +
-        '<button class="btn sm asset-btn--secondary" onclick="wEdit(' + w.id + ')">编辑钱包</button> ' +
-        '<button class="btn sm gray" onclick="wLogs(' + w.id + ')">记录</button>' +
-      '</td></tr>';
-  }).join('') || '<tr><td colspan="5" class="muted">暂无钱包</td></tr>';
-
-  if (sorted.length && fullReport) {
-    tb.innerHTML += '<tr class="asset-table__total">' +
-      '<td colspan="2" data-label="自动合计">自动合计：净资产</td>' +
-      '<td data-label="本月金额">' + assetMoney(fullReport.latest.netWorth) + '</td>' +
-      '<td data-label="较上月">' + signedMoney(fullReport.netWorthChange) + '</td>' +
-      '<td data-label="操作"><span class="tag ok">已汇总</span></td></tr>';
   }
+
 }
 function renderSummary(report, goal, year) {
-  document.getElementById('sAssets').textContent = assetMoney(report.latest.assets);
-  document.getElementById('sDebt').textContent = assetMoney(Math.abs(report.latest.debt || 0));
+  var latestAssets = Number(report.latest.assets) || 0;
+  var latestDebt = Math.abs(Number(report.latest.debt) || 0);
+  document.getElementById('sAssets').textContent = assetMoney(latestAssets);
+  document.getElementById('sDebt').textContent = assetMoney(latestDebt);
   document.getElementById('sNet').textContent = assetMoney(report.latest.netWorth);
   document.getElementById('sMonth').textContent = report.latestMonth || '—';
 
@@ -8634,8 +8641,8 @@ function renderSummary(report, goal, year) {
   function setVerdict(text, mode) {
     if (!elVerdict) return;
     elVerdict.textContent = text;
-    elVerdict.className = 'jn-sm__chip ' + (mode === 'good' ? 'jn-sm__chip--neg'
-      : mode === 'bad' ? 'jn-sm__chip--pos' : 'jn-sm__chip--flat');
+    elVerdict.className = 'as-insight-badge' + (mode === 'good' ? ' is-up'
+      : mode === 'bad' ? ' is-down' : '');
   }
   function setHero(v, mode) {
     if (!elVs6) return;
@@ -8651,12 +8658,12 @@ function renderSummary(report, goal, year) {
   } else if (latestChange < 0) {
     // 本月减少：hero 即本月变化（红），无对比条
     setHero(latestChange, 'bad');
-    setVerdict('↓ 本月减少', 'bad');
+    setVerdict('本月净资产减少', 'bad');
     if (elBars) elBars.style.display = 'none';
   } else if (avg6 == null) {
     // 有本月变化但历史不足 6 月：只呈现本月，暂不对比
     setHero(latestChange, latestChange > 0 ? 'good' : 'flat');
-    setVerdict('暂无近6月对比', 'flat');
+    setVerdict('已记录本月变化', 'flat');
     if (elBars) elBars.style.display = 'none';
   } else {
     // 同单位金额可比例：单轨紫条（本月值）+ 橙色均值刻度
@@ -8669,13 +8676,13 @@ function renderSummary(report, goal, year) {
     if (elCurVal) elCurVal.style.color = latestChange > 0 ? 'var(--ok-text)' : 'var(--muted)';
     if (diff6 > 0) {
       setHero(diff6, 'good');
-      setVerdict('↑ 高于近6月平均', 'good');
+      setVerdict('比平时多存了', 'good');
     } else if (diff6 < 0) {
       setHero(diff6, 'bad');
-      setVerdict('↓ 低于近6月平均', 'bad');
+      setVerdict('比平时少存了', 'bad');
     } else {
       setHero(diff6, 'flat');
-      setVerdict('≈ 与近6月平均持平', 'flat');
+      setVerdict('和平时差不多', 'flat');
     }
   }
 
@@ -8685,23 +8692,23 @@ function renderSummary(report, goal, year) {
     if (latestChange == null) {
       msg = '至少连续录入两个月的钱包余额，才能看出本月变化。';
     } else if (latestChange < 0) {
-      msg = '本月净资产比上月少了，建议看看是哪里花多了，还是有钱包漏录了。';
+      msg = '本月净资产比上月少了 ' + assetMoney(Math.abs(latestChange)) + '，建议看看是哪里花多了，还是有钱包漏录了。';
     } else if (avg6 == null) {
-      msg = '再录几个月，就能和近 6 个月的平均水平对比了。';
+      msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，再录几个月，就能和近 6 个月的平均水平对比了。';
     } else if (latestChange === 0) {
       msg = '本月净资产和上月一样多。';
     } else if (diff6 >= 0) {
-      msg = '这个月增加的比近 6 个月的平均水平多，攒得不错！';
+      msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）多存了 ' + assetMoney(diff6) + '。';
     } else {
-      msg = '这个月增加的比近 6 个月的平均水平少。';
+      msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）少了 ' + assetMoney(Math.abs(diff6)) + '，可以看看这个月是不是有大额支出。';
     }
     note.textContent = msg;
-    note.className = 'jn-sm__p';
+    note.className = 'as-insight-msg';
   }
 
   var goalEdit = document.getElementById('goalEdit');
   if (goalEdit) {
-    goalEdit.textContent = year + ' 年度目标净资产';
+    goalEdit.textContent = year + ' 年度存钱目标';
     goalEdit.dataset.target = goal ? goal.target : '';
     goalEdit.dataset.year = year || '';
   }
@@ -8712,21 +8719,51 @@ function renderSummary(report, goal, year) {
   renderTypeTotal(report.byTypeTotal || []);
   renderComposition(report, report.byTypeTotal || []);
 }
-// 各类型最新月合计（投资类附本金/收益；信用类标注为负债）
+// 各类型最新月合计：比例条与类型卡均支持点击/触摸选中，选中后常驻显示金额和占比
 function renderTypeTotal(list) {
   var box = document.getElementById('typeTotalBox');
   if (!box) return;
+  var bar = document.getElementById('asTypeBar');
+  var tip = document.getElementById('asTypeTip');
   var balanceMap = {};
   list.forEach(function(t){ balanceMap[t.type] = t.balance; });
-  // 占比分母：仅正资产类型的正余额合计（信用支付是负债，不参与占比）
   var positiveTotal = TYPE_ORDER
     .filter(function(type){ return type !== 'credit'; })
     .reduce(function(sum, type){ return sum + Math.max(0, balanceMap[type] || 0); }, 0);
-  box.innerHTML = TYPE_ORDER.map(function(type){
+  var selected = box.getAttribute('data-selected') || '';
+
+  function selectType(type) {
+    selected = type;
+    box.setAttribute('data-selected', type);
+    Array.prototype.forEach.call(box.querySelectorAll('.asset-type-cell'), function(cell){
+      cell.classList.toggle('is-on', cell.getAttribute('data-type') === type);
+    });
+    if (bar) {
+      Array.prototype.forEach.call(bar.querySelectorAll('.as-type-bar__seg'), function(seg){
+        seg.classList.toggle('is-on', seg.getAttribute('data-type') === type);
+        seg.setAttribute('aria-pressed', seg.getAttribute('data-type') === type ? 'true' : 'false');
+      });
+    }
+    if (!tip) return;
+    if (!type) {
+      tip.textContent = '点下方色块或类型，查看金额与占比';
+      return;
+    }
+    var value = Number(balanceMap[type] || 0);
+    var label = TYPE_LABEL[type] || type;
+    if (type === 'credit') {
+      tip.textContent = label + '：' + assetMoney(Math.abs(value)) + ' · 负债，不计入资产占比';
+    } else {
+      var pct = positiveTotal ? (Math.max(0, value) / positiveTotal * 100).toFixed(1) : '0.0';
+      tip.textContent = label + '：' + assetMoney(value) + ' · 占正资产 ' + pct + '%';
+    }
+  }
+
+  var cells = TYPE_ORDER.map(function(type){
     var v = balanceMap[type] == null ? 0 : balanceMap[type];
     var isCredit = type === 'credit';
     var pctTxt = isCredit ? '负债' : (positiveTotal ? (Math.max(0, v) / positiveTotal * 100).toFixed(1) + '%' : '');
-    return '<div class="asset-type-cell">' +
+    return '<div class="asset-type-cell' + (selected === type ? ' is-on' : '') + '" data-type="' + type + '" role="button" tabindex="0" aria-label="查看' + (TYPE_LABEL[type] || type) + '金额与占比">' +
       '<span class="asset-type-ic" style="background:' + TYPE_COLOR[type] + '">' + (TYPE_ICONS[type] || '') + '</span>' +
       '<span class="asset-type-cell__body">' +
         '<span class="asset-type-cell__n">' + TYPE_LABEL[type] + (isCredit ? '（负债）' : '') + '</span>' +
@@ -8735,6 +8772,40 @@ function renderTypeTotal(list) {
       '<span class="asset-type-cell__p">' + pctTxt + '</span>' +
     '</div>';
   }).join('');
+  box.innerHTML = cells;
+  box.onclick = function(e){
+    var cell = e.target.closest('.asset-type-cell');
+    if (cell) selectType(cell.getAttribute('data-type'));
+  };
+  box.onkeydown = function(e){
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var cell = e.target.closest('.asset-type-cell');
+    if (cell) { e.preventDefault(); selectType(cell.getAttribute('data-type')); }
+  };
+
+  if (bar) {
+    var typesWithValue = TYPE_ORDER.filter(function(type){
+      return type !== 'credit' && Number(balanceMap[type] || 0) > 0;
+    });
+    if (positiveTotal > 0 && typesWithValue.length) {
+      bar.style.display = 'flex';
+      bar.innerHTML = typesWithValue.map(function(type){
+        var v = Math.max(0, balanceMap[type] || 0);
+        var pct = v / positiveTotal * 100;
+        return '<button type="button" class="as-type-bar__seg' + (selected === type ? ' is-on' : '') + '" data-type="' + type + '" ' +
+          'style="width:' + pct.toFixed(2) + '%;background:' + TYPE_COLOR[type] + '" aria-label="' + (TYPE_LABEL[type] || type) + ' ' + pct.toFixed(1) + '%" aria-pressed="' + (selected === type ? 'true' : 'false') + '"></button>';
+      }).join('');
+      bar.onclick = function(e){
+        var seg = e.target.closest('.as-type-bar__seg');
+        if (seg) selectType(seg.getAttribute('data-type'));
+      };
+    } else {
+      bar.style.display = 'none';
+      bar.innerHTML = '';
+      bar.onclick = null;
+    }
+  }
+  selectType(selected);
 }
 function renderComposition(report, list) {
   var donut = document.getElementById('typeDonut');
@@ -8837,7 +8908,7 @@ function drawCharts(report) {
     type:'line',
     data:{ labels: report.months, datasets:[{
       label:'净资产', data: report.netWorthSeries, borderColor:brandColor,
-      backgroundColor:'rgba(124,58,237,.12)', fill:true, tension:.3, pointRadius:2, pointHitRadius:12
+      backgroundColor:'rgba(124,58,237,.18)', fill:true, tension:.32, pointRadius:2, pointHitRadius:12
     }] },
     // index 模式 + intersect:false：手机触摸无需精确命中 2px 数据点，按 x 位置出 tooltip（同基金收益曲线图）
     options:{ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ legend:{ display:false } } }
@@ -9083,8 +9154,16 @@ if (goalEdit) {
 // 时间筛选（按月，默认最近 12 个月）
 function initAssetFilter() {
   var sel = document.getElementById('afPreset');
+  var pills = document.getElementById('afRangePills');
+  var customBtn = document.getElementById('afCustomBtn');
+  var customBox = document.getElementById('afCustomMonths');
   restoreSelectPref(sel, 'assetRangePreset');
-  initMobileRangeChips(sel);
+  function syncPills(){
+    if (!pills) return;
+    Array.prototype.forEach.call(pills.querySelectorAll('button[data-val]'), function(b){
+      b.classList.toggle('active', b.dataset.val === sel.value);
+    });
+  }
   function fillPreset(){
     var r = assetDateRange(sel.value);
     document.getElementById('afStart').value = r[0];
@@ -9094,7 +9173,25 @@ function initAssetFilter() {
     fillPreset();
     applyAssetFilter();
   }
-  sel.addEventListener('change', function(){ saveSelectPref(sel, 'assetRangePreset'); applyPreset(); });
+  if (pills) {
+    syncPills();
+    pills.addEventListener('click', function(e){
+      var b = e.target.closest('button[data-val]');
+      if (!b) return;
+      sel.value = b.dataset.val;
+      syncPills();
+      saveSelectPref(sel, 'assetRangePreset');
+      applyPreset();
+    });
+  }
+  if (customBtn && customBox) {
+    customBtn.addEventListener('click', function(){
+      var show = !customBox.classList.contains('is-open');
+      customBox.classList.toggle('is-open', show);
+      customBtn.classList.toggle('active', show);
+    });
+  }
+  sel.addEventListener('change', function(){ syncPills(); saveSelectPref(sel, 'assetRangePreset'); applyPreset(); });
   document.getElementById('afStart').addEventListener('change', applyAssetFilter);
   document.getElementById('afEnd').addEventListener('change', applyAssetFilter);
   applyPreset();

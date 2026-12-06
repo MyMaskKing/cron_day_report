@@ -1371,20 +1371,31 @@ function assetPage(user) {
       </div>
     </div>
 
-    <!-- 3. 各类型合计：renderTypeTotal 写死 asset-type-pill 内部 class，列数由外层 as-type-pills 响应式接管 -->
-    <div id="typeTotalBox" class="asset-type-pills as-type-pills"></div>
+    <!-- 3. 钱都放在哪：点击/点按色条与类型卡均常驻显示金额和占比，不依赖 hover -->
+    <section class="card as-type-card">
+      <div class="as-card-head"><h2>钱都放在哪</h2><span class="as-type-tip" id="asTypeTip">点下方色块或类型，查看金额与占比</span></div>
+      <div class="as-type-bar" id="asTypeBar"></div>
+      <div id="typeTotalBox" class="asset-type-pills as-type-pills"></div>
+    </section>
 
     <div class="as-layout">
       <div class="as-main">
-      <section class="card">
-        <div class="as-card-head"><h2>每月净资产变化</h2></div>
-        <p class="asset-desc">本月 − 上月，负值为减少。</p>
-        <div class="as-chart-tools">
-          <div><label>时间区间</label>
-            <select id="afPreset"><option value="12m">最近 12 个月</option><option value="year">本年</option><option value="6m">最近 6 个月</option></select>
+      <section class="card as-chart-card">
+        <div class="as-card-head"><h2>每月净资产变化</h2>
+          <div class="as-head-tools">
+            <div class="as-range-pills" id="afRangePills">
+              <button type="button" data-val="12m" class="active">近12个月</button>
+              <button type="button" data-val="year">本年</button>
+              <button type="button" data-val="6m">近6个月</button>
+            </div>
+            <button type="button" class="btn sm gray as-custom-btn" id="afCustomBtn">自定义月份</button>
           </div>
-          <div><label>开始</label><input id="afStart" type="month"></div>
-          <div><label>结束</label><input id="afEnd" type="month"></div>
+        </div>
+        <p class="asset-desc">本月 − 上月，负值为减少。</p>
+        <select id="afPreset" class="as-range-native" aria-label="资产时间区间"><option value="12m">最近 12 个月</option><option value="year">本年</option><option value="6m">最近 6 个月</option></select>
+        <div class="as-custom-months" id="afCustomMonths">
+          <label>开始 <input id="afStart" type="month"></label>
+          <label>结束 <input id="afEnd" type="month"></label>
         </div>
         <div class="asset-legend">
           <span><i class="asset-dot" style="background:var(--ok);"></i>每月增加</span>
@@ -1400,32 +1411,32 @@ function assetPage(user) {
       </div>
 
       <div class="as-side">
-      <section class="card">
-        <div class="jn-sm jn-sm--bare">
-        <div class="jn-sm__head"><span class="jn-sm__title">${ICO_LIGHTBULB}智能分析</span>
-          <span class="jn-sm__acts">
-            <button class="jn-sm__more" id="aaMore" type="button">查看更多 ›</button>
-            <button class="jn-sm__more" id="aaEntry" type="button">${ICO_NOTE}月度复盘</button>
-          </span></div>
-        <div class="jn-sm__hero">
-          <span id="aiVs6" class="jn-sm__num" data-base-class="jn-sm__num">—</span>
-          <span id="aiVerdict" class="jn-sm__chip jn-sm__chip--flat">数据不足</span>
-        </div>
-        <div class="jn-sm__bars jn-sm__bars--single" id="aiBars">
-          <div class="jn-sm-bar__top"><span class="l">本月增加</span><span class="v" id="aiCurVal">—</span></div>
-          <div class="jn-sm-bar__top"><span class="l">近6个月平均每月</span><span class="v" id="aiAvg6" data-base-class="v">—</span></div>
-          <div class="jn-sm-bar__track jn-sm-bar__track--ref">
-            <i class="jn-sm-bar__fill jn-sm-bar__fill--cur" id="aiCurFill" style="width:0%"></i>
-            <span class="jn-sm-bar__tick" id="aiAvgTick" style="left:0%"></span>
+      <section class="card as-insight-card">
+        <div class="as-insight-pill">
+          <div class="as-insight-head"><span class="as-insight-badge" id="aiVerdict">数据不足</span>
+            <span class="jn-sm__acts">
+              <button class="jn-sm__more" id="aaMore" type="button">详细分析 ›</button>
+              <button class="jn-sm__more" id="aaEntry" type="button">${ICO_NOTE}月度复盘</button>
+            </span>
+          </div>
+          <p class="as-insight-msg" id="aiNote">正在整理本月资产变化…</p>
+          <div id="aiTrendDetails" hidden>
+            <span id="aiVs6" class="jn-sm__num" data-base-class="jn-sm__num">—</span>
+            <div class="jn-sm__bars jn-sm__bars--single" id="aiBars">
+              <div class="jn-sm-bar__top"><span class="l">本月增加</span><span class="v" id="aiCurVal">—</span></div>
+              <div class="jn-sm-bar__top"><span class="l">近6个月平均每月</span><span class="v" id="aiAvg6" data-base-class="v">—</span></div>
+              <div class="jn-sm-bar__track jn-sm-bar__track--ref">
+                <i class="jn-sm-bar__fill jn-sm-bar__fill--cur" id="aiCurFill" style="width:0%"></i>
+                <span class="jn-sm-bar__tick" id="aiAvgTick" style="left:0%"></span>
+              </div>
+            </div>
           </div>
         </div>
-        <p class="jn-sm__p" id="aiNote">—</p>
         <div id="aiMore" hidden>
         <div class="asset-metric-list">
           <div class="asset-metric"><span>近12个月平均每月</span><b id="aiAvg12" data-base-class="asset-metric__value">—</b></div>
           <div class="asset-metric"><span>近12个月共增加</span><b id="aiTotal12" data-base-class="asset-metric__value">—</b></div>
           <div class="asset-metric"><span>增加最少的月份</span><b id="aiLowest" data-base-class="asset-metric__value">—</b></div>
-        </div>
         </div>
         </div>
       </section>
@@ -1446,12 +1457,8 @@ function assetPage(user) {
         <button class="btn sm" id="walletAdd" type="button">＋ 新建钱包</button>
       </div>
       <div class="asset-notice" id="walletFormula"><strong>合计方式：</strong>普通钱包与投资钱包 − 信用支付负债 = 本月家庭净资产。</div>
-      <div class="asset-table-wrap">
-        <table class="asset-table">
-          <thead><tr><th>类型</th><th>钱包名称</th><th>本月金额</th><th>较上月</th><th>操作</th></tr></thead>
-          <tbody id="walletTbody"></tbody>
-        </table>
-      </div>
+      <div id="walletCardList" class="as-wallet-list"></div>
+      <table hidden><tbody id="walletTbody"></tbody></table>
       <p class="asset-small" style="margin-top:8px;">投资钱包保留本金/持有收益；信用支付计为负债；每个钱包仍可单独录入、编辑、查看记录和生成免密链接。</p>
     </div>
 
