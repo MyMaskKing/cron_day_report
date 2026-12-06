@@ -1082,7 +1082,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 .w-insight-badge.up { background: rgba(239,68,68,.12); color: var(--danger); }
 .w-insight-badge.flat { background: var(--brand-tint); color: var(--brand-text); }
-.w-insight-msg { font-size: 13px; color: var(--text); flex: 1; min-width: 0; line-height: 1.5; }
+.w-insight-msg { flex: 1; min-width: 0; }
 /* 最近记录卡片列表（替代僵硬表格） */
 .w-hist-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
 .w-hist-row {
@@ -1295,7 +1295,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 .f-insight-badge.up { background: rgba(239,68,68,.12); color: var(--up); }
 .f-insight-badge.down { background: rgba(16,185,129,.12); color: var(--down); }
-.f-insight-msg { font-size: 13px; color: var(--text); flex: 1; min-width: 0; line-height: 1.5; }
+.f-insight-msg { flex: 1; min-width: 0; }
 .f-day-list { display: flex; flex-direction: column; gap: 7px; max-height: 260px; overflow-y: auto; }
 .f-day-row {
   display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; gap: 8px;
@@ -1468,7 +1468,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-custom-months input { width: auto; margin: 0; }
 .as-insight-pill { padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
 .as-insight-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.as-insight-msg { margin: 0; font-size: 13px; line-height: 1.65; color: var(--text); }
+.as-insight-msg { margin: 0; }
 .as-insight-badge { font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--brand-tint); color: var(--brand-text); }
 .as-insight-badge.is-up { background: rgba(16,185,129,.12); color: var(--ok-text); }
 .as-insight-badge.is-down { background: rgba(239,68,68,.12); color: var(--danger); }
@@ -3203,9 +3203,7 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 .ta-insight-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .ta-insight-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 800; color: var(--text-strong); }
 .ta-insight-title svg { color: var(--brand-text); }
-.ta-insight-msg { font-size: 13.5px; line-height: 1.75; color: var(--text); margin: 9px 0 12px; }
-.ta-insight-msg b { font-size: 15px; font-weight: 850; color: var(--brand-text); font-variant-numeric: tabular-nums; }
-.ta-insight-msg b:not(:first-child) { color: var(--text-strong); }
+.ta-insight-msg { margin: 9px 0 12px; }
 .ta-insight-highlights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ta-highlight { background: var(--surface); border-radius: 10px; padding: 9px 11px; }
 .ta-highlight > span { display: block; font-size: 11.5px; color: var(--muted); }
@@ -3315,35 +3313,38 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 .jn-hero__num small { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 4px; }
 .jn-hero__calc { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* 一句话判断：状态底 + 状态点（不使用 color-mix，兼容微信 X5） */
-.jn-note { display: flex; gap: 9px; align-items: flex-start; border-radius: 10px; padding: 10px 13px; margin-top: 10px;
-  font-size: 13.5px; line-height: 1.75; background: var(--surface-2); border: 1px solid var(--border); }
-.jn-note::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--brand); }
+.jn-note { position: relative; border-radius: 10px; padding: 10px 13px 10px 30px; margin-top: 10px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  word-break: normal; overflow-wrap: break-word; }
+.jn-note::before { content: ''; position: absolute; left: 13px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
 .jn-note.good { background: var(--ok-bg); }
 .jn-note.good::before { background: var(--ok); }
 .jn-note.bad { background: var(--danger-bg); }
 .jn-note.bad::before { background: var(--danger); }
 .jn-note.flat::before { background: var(--faint); }
+/* 页面摘要与完整弹窗共用正文排版，数字再按层级区分 */
+.jn-note, .jn-sm__p, .f-insight-msg, .w-insight-msg, .as-insight-msg, .ta-insight-msg {
+  font-size: 13.5px; line-height: 1.75; color: var(--text);
+}
 .insight-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .insight-num--core { font-size: 1.06em; font-weight: 850; }
 .insight-num--secondary { color: var(--text-strong); font-weight: 750; }
 .insight-num--latest { color: var(--text-strong); font-weight: 800; }
+.insight-num--average { color: var(--muted); font-weight: 700; }
 .insight-num--muted { color: var(--muted); font-weight: 700; }
-.jn-note.good .insight-num--core { color: var(--ok-text); }
-.jn-note.bad .insight-num--core { color: var(--danger); }
 .jn-delta .insight-num, .ta-compare-cell .insight-num { font-size: inherit; }
-.jn-sm__p .insight-num--core, .as-insight-msg .insight-num--core, .f-insight-msg .insight-num--core, .w-insight-msg .insight-num--core { color: var(--brand-text); }
-/* 核心结果与摘要徽章同语义：基金红涨绿跌；体重上升红、下降绿；资产/待办好绿差红 */
-.f-insight-pill.tone-up .insight-num--core { color: var(--up, var(--danger)); }
-.f-insight-pill.tone-down .insight-num--core { color: var(--down, var(--ok-text)); }
-.w-insight-pill .insight-num--core { color: var(--danger); }
-.w-insight-pill.tone-down .insight-num--core { color: var(--ok-text); }
-.jn-note[data-insight-focus="avg-diff"] .insight-num--core { color: var(--danger); }
-.jn-note[data-insight-focus="avg-diff"].tone-down .insight-num--core { color: var(--ok-text); }
-.as-insight-msg.tone-up .insight-num--core,
-.ta-insight-card.tone-up .insight-num--core { color: var(--ok-text); }
-.as-insight-msg.tone-down .insight-num--core,
-.ta-insight-card.tone-down .insight-num--core { color: var(--danger); }
-.tone-flat .insight-num--core { color: var(--brand-text); }
+/* 核心结果与摘要徽章同语义：基金/体重红升绿降；资产/待办绿好红差 */
+.f-insight-msg .insight-dir-up, .jn--fund .insight-dir-up { color: var(--up, var(--danger)); }
+.f-insight-msg .insight-dir-down, .jn--fund .insight-dir-down { color: var(--down, var(--ok-text)); }
+.w-insight-msg .insight-dir-up, .jn--weight .insight-dir-up { color: var(--danger); }
+.w-insight-msg .insight-dir-down, .jn--weight .insight-dir-down { color: var(--ok-text); }
+.as-insight-msg .insight-dir-up, .ta-insight-msg .insight-dir-up { color: var(--ok-text); }
+.as-insight-msg .insight-dir-down, .ta-insight-msg .insight-dir-down { color: var(--danger); }
+/* 基金 good/bad 表示“跑赢/低于均值”，不是普通好坏：背景与状态点同样红涨绿跌 */
+.jn--fund .jn-note.good { background: var(--danger-bg); }
+.jn--fund .jn-note.good::before { background: var(--up, var(--danger)); }
+.jn--fund .jn-note.bad { background: var(--ok-bg); }
+.jn--fund .jn-note.bad::before { background: var(--down, var(--ok-text)); }
 /* 周期对比三格 */
 .jn-deltas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
 .jn-delta { background: var(--surface-3); border-radius: 10px; padding: 10px 12px; min-width: 0; }
@@ -3433,7 +3434,7 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 .jn-sm-delta__v .ar { color: var(--muted); font-size: 12px; margin-right: 2px; }
 .jn-sm-delta.is-off { opacity: .65; }
 .jn-sm-delta.is-off .jn-sm-delta__v { color: var(--faint); font-size: 12.5px; font-weight: 600; }
-.jn-sm__p { font-size: 12.5px; color: var(--muted); line-height: 1.7; margin: 11px 0 0; }
+.jn-sm__p { margin: 11px 0 0; }
 .jn-sm .jn-members { margin-top: 12px; }
 @media (max-width: 640px) {
   .jn-sm { padding: 12px 13px; }

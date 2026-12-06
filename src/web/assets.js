@@ -1427,31 +1427,48 @@ function closeModal() {
     try { if (window._appShellReport) window._appShellReport(); } catch(e) {}
   });
 }
-// 智能分析数字分层：核心结果语义色加粗，平均值深灰加粗，天数/件数灰色常规；不使用背景胶囊
+// 智能分析数字分层：当前值黑色、平均值/天数灰色加粗、核心差值按各模块语义着色；不使用背景胶囊
 function enhanceInsightNumbers(root) {
   if (!root || typeof document.createTreeWalker !== 'function') return;
   var selector = '.jn-note, .jn-sm__p, .f-insight-msg, .w-insight-msg, .as-insight-msg, .ta-insight-msg';
   var scopes = [];
   if (root.matches && root.matches(selector)) scopes.push(root);
   if (root.querySelectorAll) scopes.push.apply(scopes, root.querySelectorAll(selector));
-  var re = /[-+−]?¥[0-9][0-9,]*(?:[.][0-9]+)?|[0-9][0-9,]*(?:[.][0-9]+)? *(?:个百分点|百分点|个月|天|件|次|元|%|斤|公斤|kg)/g;
+  var re = /[-+−]?(?:¥[0-9][0-9,]*(?:[.][0-9]+)?|[0-9][0-9,]*(?:[.][0-9]+)? *(?:个百分点|百分点|个月|天|件|次|元|%|斤|公斤|kg))/g;
 
   scopes.forEach(function(scope){
-    var coreUsed = false;
-    var focus = scope.getAttribute && scope.getAttribute('data-insight-focus');
-    function kindOf(text, before) {
-      if (focus === 'avg-diff' && /(?:斤|公斤|kg)$/.test(text) && /平均/.test(before)) return 'core';
-      if (focus === 'avg-diff' && /(?:斤|公斤|kg)$/.test(text) && /最新\s*$/.test(before)) return 'latest';
-      if (/(?:天|件|次|个月)$/.test(text)) return 'muted';
-      if (/(?:平均|均值)(?:水平)?(?:每天|每月)? *(?:为|是)? *[（(]? *$/.test(before.slice(-24))) return 'secondary';
-      if (!coreUsed) { coreUsed = true; return 'core'; }
-      return 'secondary';
+    // 取目标节点前的完整结论，不能只看 previousSibling（已有 <b> 时会丢失前文）
+    function beforeText(target) {
+      var out = '';
+      function walk(node) {
+        if (node === target) return true;
+        if (node.nodeType === 3) { out += node.nodeValue; return false; }
+        for (var child = node.firstChild; child; child = child.nextSibling) {
+          if (walk(child)) return true;
+        }
+        return false;
+      }
+      walk(scope);
+      return out;
+    }
+    function classify(match, before) {
+      var tail = before.slice(-48);
+      if (/(?:天|件|次|个月)$/.test(match)) return { kind: 'muted' };
+      var action = tail.match(/(多赚|少赚|重了|轻了|多存了|少存了|高了|低了|多存|少存|多了|少了|重|轻|高|低)[ ]*$/);
+      if (action) {
+        return { kind: 'core', dir: /多赚|重|多存|高|多了/.test(action[1]) ? 'up' : 'down' };
+      }
+      if (/(?:平均|均值|前一周|上周|上月)[^0-9。；;]{0,18}[（(]?[ ]*$/.test(tail)) return { kind: 'average' };
+      if (/(?:最新|今天收益|本月净资产增加了|按时完成率(?:达到|是))[ ]*$/.test(tail)) return { kind: 'latest' };
+      return { kind: 'secondary' };
+    }
+    function apply(b, result) {
+      b.classList.add('insight-num', 'insight-num--' + result.kind);
+      if (result.dir) b.classList.add('insight-dir-' + result.dir);
     }
     Array.prototype.forEach.call(scope.querySelectorAll('b,strong'), function(b){
       if (b.classList.contains('insight-num')) return;
-      var prev = b.previousSibling && b.previousSibling.nodeValue ? b.previousSibling.nodeValue : '';
-      var kind = kindOf(b.textContent || '', prev);
-      b.classList.add('insight-num', 'insight-num--' + kind);
+      apply(b, classify(b.textContent || '', beforeText(b)));
     });
 
     var walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
@@ -1466,19 +1483,17 @@ function enhanceInsightNumbers(root) {
     while (walker.nextNode()) nodes.push(walker.currentNode);
     nodes.forEach(function(node){
       var text = node.nodeValue;
+      re.lastIndex = 0;
       if (!re.test(text)) { re.lastIndex = 0; return; }
       re.lastIndex = 0;
+      var prefix = beforeText(node);
       var frag = document.createDocumentFragment();
       var last = 0;
       text.replace(re, function(match, offset){
-        var before = text.slice(last, offset);
-        if (/[。；;]/.test(before)) coreUsed = false;
         if (offset > last) frag.appendChild(document.createTextNode(text.slice(last, offset)));
-        var prevText = text.slice(Math.max(0, offset - 24), offset);
-        var kind = kindOf(match, prevText);
         var b = document.createElement('b');
-        b.className = 'insight-num insight-num--' + kind;
         b.textContent = match;
+        apply(b, classify(match, prefix + text.slice(0, offset)));
         frag.appendChild(b);
         last = offset + match.length;
         return match;
@@ -5842,7 +5857,7 @@ function renderProfitInsight(winRows) {
   var bi = vals.indexOf(Math.max.apply(null, vals)), si = vals.indexOf(Math.min.apply(null, vals));
   // 完整分析（弹窗用）：结构/class 与旧 inline 卡完全一致，仅承载位置改为 modal
   var fullHtml =
-    '<div class="jn"><div class="jn-head"><div><h3>智能分析</h3>' +
+    '<div class="jn jn--fund"><div class="jn-head"><div><h3>智能分析</h3>' +
       '<div class="jn-sub">看看今天赚的比平时多还是少，再和上周、上月比一比</div></div></div>' +
       '<div class="jn-hero"><div class="jn-hero__num" style="color:' + colorOf(hero) + '">' + sign(hero) + ' 元</div>' +
       '<div class="jn-hero__calc">今天 ' + sign(today.profit) + ' 元 · 平时平均 ' + sign(avg) + ' 元</div></div>' +
@@ -7054,8 +7069,9 @@ function renderWeightInsight(mlist, filtered, mid, selfId) {
     : rangeText + '（按上面选的时间统计）· 图中橙色虚线是「' + esc(mdName(m)) + '」这段时间的平均体重';
 
   // 完整分析（弹窗用）：chips/排行榜入口留在摘要卡驱动曲线，不进弹窗（也避免 wRaceBtn 重复 id）
+  var badgeCls = flat ? 'flat' : (hero > 0 ? 'up' : 'down');
   var fullHtml =
-    '<div class="jn"><div class="jn-head"><div><h3>智能分析 · ' + esc(mdName(m)) + defTag + '</h3>' +
+    '<div class="jn jn--weight"><div class="jn-head"><div><h3>智能分析 · ' + esc(mdName(m)) + defTag + '</h3>' +
       '<div class="jn-sub">' + sub + '</div></div></div>' +
       '<div class="jn-hero"><div class="jn-hero__num">' + sign1(hero) + U() + '</div>' +
       '<div class="jn-hero__calc">最新 ' + latestV + U() + '（' + md(latest.record_date) + '）· 这段时间平均 ' + avg + U() + '</div></div>' +
@@ -7083,6 +7099,7 @@ function renderWeightInsight(mlist, filtered, mid, selfId) {
       '<span class="jn-sm-delta__d">' + md(ref.record_date) + '</span></div>' +
       '<div class="jn-sm-delta__v"><span class="ar">' + ar + '</span>' + sign1(d) + U() + '</div></div>';
   }
+  var badgeCls = flat ? 'flat' : (hero > 0 ? 'up' : 'down');
   var badgeCls = flat ? 'flat' : (hero > 0 ? 'up' : 'down');
   box.innerHTML =
     '<div class="w-insight-pill tone-' + badgeCls + '">' +
@@ -8766,7 +8783,7 @@ function renderSummary(report, goal, year) {
     } else if (diff6 >= 0) {
       msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）多存了 ' + assetMoney(diff6) + '。';
     } else {
-      msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）少了 ' + assetMoney(Math.abs(diff6)) + '，可以看看这个月是不是有大额支出。';
+      msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）少存了 ' + assetMoney(Math.abs(diff6)) + '，可以看看这个月是不是有大额支出。';
     }
     note.textContent = msg;
     note.className = 'as-insight-msg tone-' + (latestChange < 0 || (diff6 != null && diff6 < 0) ? 'down' : (diff6 > 0 || latestChange > 0 ? 'up' : 'flat'));
@@ -9461,7 +9478,7 @@ function openAnalysisDetail(month, rows){
 }
 var aaEntry = document.getElementById('aaEntry');
 if (aaEntry) aaEntry.addEventListener('click', function(){ openAnalysisEditor(); });
-// 智能分析摘要化：4 个基准指标收进 hidden 模板（id 保留，setTrendNum 照常更新），点击克隆去 id 后进弹窗
+// 智能分析摘要化：结论复制进弹窗；基准指标收进 hidden 模板（id 保留，setTrendNum 照常更新），点击克隆去 id 后进弹窗
 var aaMore = document.getElementById('aaMore');
 if (aaMore) aaMore.addEventListener('click', function(){
   var tpl = document.getElementById('aiMore');
@@ -9469,7 +9486,15 @@ if (aaMore) aaMore.addEventListener('click', function(){
   var clone = tpl.cloneNode(true);
   clone.removeAttribute('hidden');
   Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function(el){ el.removeAttribute('id'); });
-  openModal('资产智能分析', clone.innerHTML, 'modal-mask--lg', false, ICONS.lightbulb);
+  var note = document.getElementById('aiNote');
+  var noteClone = note ? note.cloneNode(true) : null;
+  var noteHtml = '';
+  if (noteClone) {
+    noteClone.removeAttribute('id');
+    noteClone.classList.add('jn-note');
+    noteHtml = noteClone.outerHTML;
+  }
+  openModal('资产智能分析', noteHtml + clone.innerHTML, 'modal-mask--lg', false, ICONS.lightbulb);
   enhanceInsightNumbers(document.getElementById('modalBody'));
 });
 
