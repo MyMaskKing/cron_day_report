@@ -1410,7 +1410,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-hero__main { flex: 1; min-width: 0; }
 .as-hero__meta { font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .as-hero__val { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; flex-wrap: wrap; }
-.as-hero__num { font-size: 42px; font-weight: 850; line-height: 1.15; letter-spacing: -.5px; color: var(--brand-strong); font-variant-numeric: tabular-nums; }
+.as-hero__num { font-size: 42px; font-weight: 850; line-height: 1.15; letter-spacing: -.5px; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .as-hero__change { display: inline-flex; align-items: baseline; gap: 5px; background: var(--surface-2); border-radius: 999px; padding: 4px 11px; }
 .as-hero__chg { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .as-hero__chg-label { font-size: 11.5px; color: var(--muted); }
@@ -1586,38 +1586,47 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .todo-topbar__actions .btn { margin-bottom: 0; white-space: nowrap; }
 
 .todo-hero {
-  display: flex; align-items: center; gap: 24px;
-  padding: 18px 22px; margin-bottom: 14px;
-  background: var(--surface); border: 0; border-radius: var(--r-lg);
+  display: grid; grid-template-columns: minmax(0,1.25fr) minmax(300px,1fr); align-items: center; gap: 22px;
+  padding: 22px 24px; margin-bottom: 16px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-strong) 8%, var(--surface)) 0%, var(--surface) 62%);
+  border: 1px solid var(--border); border-radius: 22px;
 }
 .todo-hero__main { flex: 1; min-width: 0; }
-.todo-hero__meta { font-size: 12.5px; color: var(--muted); font-weight: 600; }
-/* PC：数字与副标纵向（num 在上、hint 在下）；手机媒体查询改同行底部对齐 */
-.todo-hero__numline { display: flex; flex-direction: column; align-items: flex-start; }
-.todo-hero__num {
-  font-size: 42px; font-weight: 850; line-height: 1.15; letter-spacing: -.5px;
-  color: var(--brand-strong); font-variant-numeric: tabular-nums;
-}
-.todo-hero__hint { font-size: 12.5px; color: var(--muted-2); font-weight: 600; margin-top: 6px; }
-.todo-hero__hint em { font-style: normal; color: var(--danger); font-weight: 800; }
+.todo-hero__meta { display: inline-flex; font-size: 12px; color: var(--brand-text); font-weight: 700; background: var(--brand-tint); padding: 3px 10px; border-radius: 999px; }
+.todo-hero__story { margin: 9px 0 7px; font-size: 23px; line-height: 1.35; letter-spacing: -.02em; color: var(--text-strong); }
+.todo-hero__story em { font-style: normal; color: var(--brand-text); }
+.todo-hero__story .od { color: var(--danger); }
+.todo-hero__numline { display: block; }
+.todo-sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.todo-hero__num { font-variant-numeric: tabular-nums; }
+.todo-hero__hint { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; max-width: 100%; margin-top: 8px; font-size: 12px; color: var(--faint); font-weight: 400; line-height: 1.6; }
+.todo-hero__hint em { font-style: normal; color: var(--faint); font-weight: 400; }
 .todo-hero__dot { font-style: normal; color: var(--border-strong); margin: 0 6px; }
-/* 副标三段：今天品牌紫、未来灰（回落基础色）、逾期红走 em */
-.todo-hero__seg { color: var(--muted-2); font-weight: 600; }
-.todo-hero__seg--today { color: var(--brand-text); font-weight: 800; }
-.todo-hero__pills { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+/* 副标仅作辅助提示，三段统一灰色小字，不与主结论抢视觉 */
+.todo-hero__seg { color: var(--faint); font-weight: 400; }
+.todo-hero__seg--today { color: var(--faint); font-weight: 400; }
+.todo-hero__pills { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin-left: 0; }
 .todo-kpi {
-  background: var(--surface-2); border: 0; border-radius: var(--r-md);
-  padding: 8px 16px; min-width: 104px; text-align: center;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: 11px 12px; min-width: 0; text-align: left;
 }
 .todo-kpi__l { font-size: 11.5px; color: var(--muted); }
-.todo-kpi__v { font-size: 20px; font-weight: 850; margin-top: 2px; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.todo-kpi__v { font-size: 23px; font-weight: 850; margin-top: 3px; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .todo-kpi__v--danger { color: var(--danger); }
 .todo-kpi__v--ok { color: var(--ok-text); }
 
 /* 清单卡头：标题 + 筛选口径灰字（#statsHint 从旧概览卡迁入）*/
-.todo-list-card__head { margin-bottom: 6px; }
-.todo-list-card__head h2 { font-size: 15px; font-weight: 800; color: var(--text-strong); margin: 0 0 2px; }
-.todo-list-card__hint { font-size: 12px; margin: 0; }
+.todo-list-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.todo-list-card__head h2 { flex: none; font-size: 16px; font-weight: 800; color: var(--text-strong); margin: 0; }
+.todo-list-card__hint { font-size: 12px; margin: 0; text-align: right; }
+#todoFilter { display: flex; gap: 6px; margin: 0 0 12px; overflow-x: auto; padding: 3px 0 10px; scrollbar-width: none; }
+#todoFilter::-webkit-scrollbar { display: none; }
+#todoFilter button { flex-shrink: 0; background: transparent; color: var(--muted); padding: 7px 13px; font-size: 12.5px; }
+#todoFilter button.active { background: var(--brand-tint); color: var(--brand-text); }
+.todo-chart-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.todo-chart-summary:empty { display: none; }
+.todo-summary-pill { font-size: 12px; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 5px 11px; }
+.todo-summary-pill b { color: var(--text-strong); font-weight: 800; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
   .todo-topbar { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 14px; margin-bottom: 10px; }
@@ -1628,14 +1637,13 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   }
   .todo-topbar__actions::-webkit-scrollbar { display: none; }
   .todo-topbar__actions > * { flex-shrink: 0; }
-  .todo-hero { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; margin-bottom: 10px; }
-  /* 手机：大数字与副标同一行、底部对齐（副标略抬升贴合数字视觉基线）*/
-  .todo-hero__numline { flex-direction: row; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
-  .todo-hero__num { font-size: 34px; }
-  .todo-hero__hint { margin: 0 0 5px; font-size: 11.5px; line-height: 1.4; }
-  .todo-hero__pills { margin-left: 0; justify-content: stretch; }
-  .todo-kpi { flex: 1; min-width: 0; padding: 8px 6px; }
-  .todo-kpi__v { font-size: 17px; }
+  .todo-hero { grid-template-columns: 1fr; gap: 14px; padding: 18px; margin-bottom: 10px; }
+  .todo-hero__story { font-size: 20px; }
+  .todo-hero__numline { display: block; }
+  .todo-hero__hint { margin-top: 4px; padding: 0; font-size: 11.5px; line-height: 1.6; }
+  .todo-hero__pills { margin-left: 0; }
+  .todo-kpi { padding: 9px 10px; }
+  .todo-kpi__v { font-size: 20px; }
 }
 
 /* ========== 定时任务（监控）轻量管理外壳（2026-11）：topbar + KPI 条 + 任务表。
@@ -2575,7 +2583,7 @@ body:not(.todo-detail) .todo-tree .todo-row.is-root .todo-chip.due.today {
 .todo-acc__cdmark:hover:not(:active) { color: var(--brand-text); }
 .todo-acc__date { flex: none; font-size: 11.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
 .todo-acc__date.od { color: var(--danger); font-weight: 600; }
-.todo-acc__kids { padding-left: 22px; }
+.todo-bandcard > .todo-acc__kids { padding-left: 12px; }
 /* 叶子行：标题自然换行 */
 .todo-acc__leafrow {
   display: flex; align-items: flex-start; gap: 9px; padding: 6px 10px;
@@ -2641,18 +2649,14 @@ body:not(.todo-detail) .todo-tree .todo-row.is-root .todo-chip.due.today {
 }
 /* ============ 速览/手风琴：顶层主任务卡片化（A 方案，与卡片视图同源：3px 等级色带封边） ============ */
 .todo-bandcard {
-  background: var(--surface);
-  border: 1px solid var(--border); border-radius: 12px;
-  overflow: hidden; margin: 0 0 11px;
-  transition: box-shadow .18s, border-color .18s, transform .18s ease;
+  background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: var(--r-lg);
+  overflow: hidden; margin: 0 0 10px;
+  transition: border-color .18s;
   --pri-band: #C9CCD6;
 }
 .todo-bandcard:hover:not(:active) {
-  box-shadow: 0 12px 26px rgba(124,58,237,.16);
-  border-right-color: var(--brand-border);
-  border-bottom-color: var(--brand-border);
-  border-left-color: var(--brand-border);
-  transform: translateY(-2px);
+  border-color: var(--brand-border);
 }
 /* 顶色带直接用 3px border-top（贴外缘、随 hover transform 一体，同卡片视图） */
 .todo-bandcard.pri-2, .todo-bandcard.pri-1, .todo-bandcard.pri-0 { border-top: 3px solid var(--pri-band); }
@@ -2673,9 +2677,16 @@ body:not(.todo-detail) .todo-tree .todo-row.is-root .todo-chip.due.today {
 .todo-bandcard .todo-row:hover:not(:active) { box-shadow: none; transform: none; }
 .todo-bandcard > .todo-children { padding: 0 10px 5px; }
 /* 手风琴卡内：主行与叶子区收紧 */
-.todo-bandcard > .todo-acc__row--root { padding: 10px 10px 4px; }
+.todo-bandcard > .todo-acc__row--root { padding: 12px 14px 7px; }
 .todo-bandcard > .todo-acc__row--root:hover:not(:active) { background: transparent; }
-.todo-bandcard > .todo-acc__kids { padding-right: 10px; padding-bottom: 6px; }
+.todo-bandcard > .todo-acc__kids { padding: 0 12px 10px; }
+.todo-bandcard .todo-acc__leafrow {
+  background: var(--surface); border: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  border-radius: 11px; padding: 9px 11px; margin-bottom: 7px; align-items: center;
+}
+.todo-bandcard .todo-acc__leafrow:last-child { margin-bottom: 0; }
+.todo-bandcard .todo-acc__leafrow:hover:not(:active) { border-color: var(--brand-border); }
+.todo-bandcard .todo-acc__kids { padding-left: 12px; }
 /* 速览（flat）卡内：组 padding 归零、组头去底部分隔线，叶子与底部添加行横向对齐 */
 .todo-bandcard.flat-group { padding: 0; }
 .todo-bandcard .flat-group__head { border-bottom: 0; padding: 9px 12px 5px; }
@@ -3147,6 +3158,8 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 }
 /* 图表卡片头部 + 区间选择 */
 .todo-chart-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.todo-chart-title { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.todo-chart-title h2 { margin: 0; white-space: nowrap; }
 .todo-range { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .todo-range button { border: 0; background: var(--surface-2); color: var(--link-dim); font-size: 13px; padding: 6px 13px; border-radius: 999px; cursor: pointer; transition: .15s; }
 .todo-range button:hover:not(:active) { color: var(--brand-text); }
@@ -3164,6 +3177,12 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 .btn.todo-chart-refresh:disabled { opacity: .6; }
 .todo-chart-refresh.loading svg { animation: todo-spin .8s linear infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes todo-spin { to { transform: rotate(360deg); } }
+@media (max-width: 640px) {
+  .todo-chart-head { align-items: flex-start; }
+  #chartRange { width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #chartRange::-webkit-scrollbar { display: none; }
+  #chartRange button { flex-shrink: 0; }
+}
 /* 任务分析弹窗：区块标题 */
 .ta-h { font-size: 14px; font-weight: 600; color: var(--label); margin: 18px 0 10px; }
 .ta-h-first { margin-top: 0; }
@@ -3180,17 +3199,51 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 .ta-stat.bad .n { color: var(--danger); }
 /* 精简版任务分析弹窗 */
 .ta-top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.ta-insight-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.ta-insight-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ta-insight-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 800; color: var(--text-strong); }
+.ta-insight-title svg { color: var(--brand-text); }
+.ta-insight-msg { font-size: 13.5px; line-height: 1.75; color: var(--text); margin: 9px 0 12px; }
+.ta-insight-msg b { font-size: 15px; font-weight: 850; color: var(--brand-text); font-variant-numeric: tabular-nums; }
+.ta-insight-msg b:not(:first-child) { color: var(--text-strong); }
+.ta-insight-highlights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ta-highlight { background: var(--surface); border-radius: 10px; padding: 9px 11px; }
+.ta-highlight > span { display: block; font-size: 11.5px; color: var(--muted); }
+.ta-highlight b { display: block; font-size: 18px; line-height: 1.35; color: var(--brand-text); font-weight: 850; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.ta-highlight small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+.ta-highlight.is-good b { color: var(--ok-text); }
+.ta-highlight.is-bad b { color: var(--danger); }
+.ta-compare-title { font-size: 13px; font-weight: 800; color: var(--text-strong); margin: 4px 0 8px; }
+.ta-compare-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.ta-compare-cell { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
+.ta-compare-cell > span { display: block; font-size: 11.5px; color: var(--muted); }
+.ta-compare-cell b { display: block; font-size: 14px; line-height: 1.45; margin: 3px 0 1px; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.ta-compare-cell b.is-up { color: var(--ok-text); }
+.ta-compare-cell b.is-down { color: var(--danger); }
+.ta-compare-cell small { display: block; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.ta-compare-cell.is-off b { color: var(--muted); font-size: 13px; }
+.ta-hero-label { font-size: 12px; color: var(--muted); }
+.ta-hero-side { text-align: right; }
+.ta-hero-side span { display: block; font-size: 11px; color: var(--muted); }
+.ta-hero-side b { font-size: 20px; color: var(--ok-text); font-variant-numeric: tabular-nums; }
 .ta-hero-card { background: var(--surface-2); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
 .ta-hero-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .ta-hero-big { font-size: 32px; font-weight: 850; line-height: 1.1; color: var(--ok-text); font-variant-numeric: tabular-nums; }
 .ta-hero-badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--surface); color: var(--text); }
 .ta-hero-sub { font-size: 12.5px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
-.ta-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.ta-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .ta-kpi { background: var(--surface); border-radius: 10px; padding: 8px 10px; }
 .ta-kpi b { display: block; font-size: 15px; font-weight: 800; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .ta-kpi span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
 .ta-kpi.is-good b { color: var(--ok-text); }
 .ta-kpi.is-bad b { color: var(--danger); }
+@media (max-width: 640px) {
+  .ta-insight-highlights, .ta-compare-grid { grid-template-columns: 1fr; gap: 7px; }
+  .ta-highlight, .ta-compare-cell { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 10px; }
+  .ta-highlight b, .ta-compare-cell b { grid-column: 2; grid-row: 1 / 3; text-align: right; margin: 0; }
+  .ta-highlight small, .ta-compare-cell small { grid-column: 1; }
+  .ta-kpis { grid-template-columns: 1fr 1fr; }
+}
 /* 指标卡上的圆形「?」说明按钮：弱描边，不抢数字视觉 */
 .ta-help {
   display: inline-flex; align-items: center; justify-content: center;
@@ -3270,6 +3323,27 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 .jn-note.bad { background: var(--danger-bg); }
 .jn-note.bad::before { background: var(--danger); }
 .jn-note.flat::before { background: var(--faint); }
+.insight-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.insight-num--core { font-size: 1.06em; font-weight: 850; }
+.insight-num--secondary { color: var(--text-strong); font-weight: 750; }
+.insight-num--latest { color: var(--text-strong); font-weight: 800; }
+.insight-num--muted { color: var(--muted); font-weight: 700; }
+.jn-note.good .insight-num--core { color: var(--ok-text); }
+.jn-note.bad .insight-num--core { color: var(--danger); }
+.jn-delta .insight-num, .ta-compare-cell .insight-num { font-size: inherit; }
+.jn-sm__p .insight-num--core, .as-insight-msg .insight-num--core, .f-insight-msg .insight-num--core, .w-insight-msg .insight-num--core { color: var(--brand-text); }
+/* 核心结果与摘要徽章同语义：基金红涨绿跌；体重上升红、下降绿；资产/待办好绿差红 */
+.f-insight-pill.tone-up .insight-num--core { color: var(--up, var(--danger)); }
+.f-insight-pill.tone-down .insight-num--core { color: var(--down, var(--ok-text)); }
+.w-insight-pill .insight-num--core { color: var(--danger); }
+.w-insight-pill.tone-down .insight-num--core { color: var(--ok-text); }
+.jn-note[data-insight-focus="avg-diff"] .insight-num--core { color: var(--danger); }
+.jn-note[data-insight-focus="avg-diff"].tone-down .insight-num--core { color: var(--ok-text); }
+.as-insight-msg.tone-up .insight-num--core,
+.ta-insight-card.tone-up .insight-num--core { color: var(--ok-text); }
+.as-insight-msg.tone-down .insight-num--core,
+.ta-insight-card.tone-down .insight-num--core { color: var(--danger); }
+.tone-flat .insight-num--core { color: var(--brand-text); }
 /* 周期对比三格 */
 .jn-deltas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
 .jn-delta { background: var(--surface-3); border-radius: 10px; padding: 10px 12px; min-width: 0; }

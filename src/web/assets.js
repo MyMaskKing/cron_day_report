@@ -1427,9 +1427,71 @@ function closeModal() {
     try { if (window._appShellReport) window._appShellReport(); } catch(e) {}
   });
 }
+// 智能分析数字分层：核心结果语义色加粗，平均值深灰加粗，天数/件数灰色常规；不使用背景胶囊
+function enhanceInsightNumbers(root) {
+  if (!root || typeof document.createTreeWalker !== 'function') return;
+  var selector = '.jn-note, .jn-sm__p, .f-insight-msg, .w-insight-msg, .as-insight-msg, .ta-insight-msg';
+  var scopes = [];
+  if (root.matches && root.matches(selector)) scopes.push(root);
+  if (root.querySelectorAll) scopes.push.apply(scopes, root.querySelectorAll(selector));
+  var re = /[-+−]?¥[0-9][0-9,]*(?:[.][0-9]+)?|[0-9][0-9,]*(?:[.][0-9]+)? *(?:个百分点|百分点|个月|天|件|次|元|%|斤|公斤|kg)/g;
+
+  scopes.forEach(function(scope){
+    var coreUsed = false;
+    var focus = scope.getAttribute && scope.getAttribute('data-insight-focus');
+    function kindOf(text, before) {
+      if (focus === 'avg-diff' && /(?:斤|公斤|kg)$/.test(text) && /平均/.test(before)) return 'core';
+      if (focus === 'avg-diff' && /(?:斤|公斤|kg)$/.test(text) && /最新\s*$/.test(before)) return 'latest';
+      if (/(?:天|件|次|个月)$/.test(text)) return 'muted';
+      if (/(?:平均|均值)(?:水平)?(?:每天|每月)? *(?:为|是)? *[（(]? *$/.test(before.slice(-24))) return 'secondary';
+      if (!coreUsed) { coreUsed = true; return 'core'; }
+      return 'secondary';
+    }
+    Array.prototype.forEach.call(scope.querySelectorAll('b,strong'), function(b){
+      if (b.classList.contains('insight-num')) return;
+      var prev = b.previousSibling && b.previousSibling.nodeValue ? b.previousSibling.nodeValue : '';
+      var kind = kindOf(b.textContent || '', prev);
+      b.classList.add('insight-num', 'insight-num--' + kind);
+    });
+
+    var walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(node) {
+        var p = node.parentNode;
+        if (!p || p.nodeName === 'B' || p.nodeName === 'STRONG' || p.nodeName === 'BUTTON' || p.nodeName === 'SVG' || p.nodeName === 'A') return NodeFilter.FILTER_REJECT;
+        if (!node.nodeValue || !/[0-9]/.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function(node){
+      var text = node.nodeValue;
+      if (!re.test(text)) { re.lastIndex = 0; return; }
+      re.lastIndex = 0;
+      var frag = document.createDocumentFragment();
+      var last = 0;
+      text.replace(re, function(match, offset){
+        var before = text.slice(last, offset);
+        if (/[。；;]/.test(before)) coreUsed = false;
+        if (offset > last) frag.appendChild(document.createTextNode(text.slice(last, offset)));
+        var prevText = text.slice(Math.max(0, offset - 24), offset);
+        var kind = kindOf(match, prevText);
+        var b = document.createElement('b');
+        b.className = 'insight-num insight-num--' + kind;
+        b.textContent = match;
+        frag.appendChild(b);
+        last = offset + match.length;
+        return match;
+      });
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  });
+}
 // 智能分析「查看更多」：页面内只留摘要卡，完整 .jn 分析走大弹窗（720px，三格周期对比不挤）
 function openInsightModal(title, html, titleIcon) {
   openModal(title, html, 'modal-mask--lg', false, titleIcon);
+  enhanceInsightNumbers(document.getElementById('modalBody'));
 }
 // 全局滚动锁: 弹窗(modal + mp-menu)打开时锁, 关闭时恢复.
 // 用引用计数, 因为可能同时打开多个层(如 modal 里再开 confirmModal)
@@ -5799,12 +5861,13 @@ function renderProfitInsight(winRows) {
       : '今天比平时平均' + (hero > 0 ? '多赚 ' + hero : '少赚 ' + (-hero)) + ' 元，') +
     '这段时间 ' + vals.length + ' 天里有 ' + posDays + ' 天在赚钱。';
   box.innerHTML =
-    '<div class="f-insight-pill">' +
+    '<div class="f-insight-pill tone-' + badgeCls + '">' +
       '<span class="f-insight-badge ' + badgeCls + '">' + badgeTxt + '</span>' +
       '<span class="f-insight-msg">' + esc(inlineP) + '</span>' +
       '<button type="button" class="jn-sm__more" id="profitInsightMore" style="margin-left:auto;">详细分析 ›</button>' +
     '</div>';
   var moreBtn = document.getElementById('profitInsightMore');
+  enhanceInsightNumbers(box);
   if (moreBtn) moreBtn.addEventListener('click', function(){
     openInsightModal('基金收益智能分析', fullHtml, ICONS.lightbulb);
   });
@@ -6929,6 +6992,7 @@ function renderWeightInsight(mlist, filtered, mid, selfId) {
     box.innerHTML = '<div class="jn-sm"><div class="jn-sm__head"><div class="jn-title-row"><span class="jn-sm__title">' + ICONS.lightbulb + '智能分析 · ' + esc(mdName(m)) + defTag + '</span>' + raceBtn + '</div></div>' +
       chipsHtml() + '<p class="jn-sm__p" style="color:var(--muted)">这段时间还没有 TA 的体重记录</p></div>';
     bindWeightChips(box, mlist, filtered);
+    enhanceInsightNumbers(box);
     return;
   }
   var recs = recsOf(filtered, mid);                // 区间内（升序）
@@ -6960,7 +7024,8 @@ function renderWeightInsight(mlist, filtered, mid, selfId) {
   var refMonth = nearestBefore(dateShift(t, 30));
 
   var flat = Math.abs(hero) < 0.3;
-  var msg = '最新 ' + latestV + U() + '，' + (flat ? '和这段时间的平均差不多' : '比这段时间的平均' + (hero > 0 ? '重 ' : '轻 ') + Math.abs(hero) + U()) + '。';
+  var heroDiffTxt = flat ? '和这段时间的平均差不多' : ('比这段时间的平均' + (hero > 0 ? '重 ' : '轻 ') + Math.abs(hero) + U());
+  var msg = (flat ? '体重' + heroDiffTxt : heroDiffTxt) + '，最新 ' + latestV + U() + '。';
   if (m7 != null && mp7 != null) {
     var tr = round1(m7 - mp7);
     msg += '近 7 天平均 ' + m7 + U() + '，' +
@@ -6994,7 +7059,7 @@ function renderWeightInsight(mlist, filtered, mid, selfId) {
       '<div class="jn-sub">' + sub + '</div></div></div>' +
       '<div class="jn-hero"><div class="jn-hero__num">' + sign1(hero) + U() + '</div>' +
       '<div class="jn-hero__calc">最新 ' + latestV + U() + '（' + md(latest.record_date) + '）· 这段时间平均 ' + avg + U() + '</div></div>' +
-      '<div class="jn-note flat">' + esc(msg) + '</div>' +
+      '<div class="jn-note flat tone-' + badgeCls + '" data-insight-focus="avg-diff">' + esc(msg) + '</div>' +
       '<div class="jn-deltas">' +
         cell('较昨日', latestV, prev) +
         cell('较上周', latestV, refWeek) +
@@ -7018,12 +7083,12 @@ function renderWeightInsight(mlist, filtered, mid, selfId) {
       '<span class="jn-sm-delta__d">' + md(ref.record_date) + '</span></div>' +
       '<div class="jn-sm-delta__v"><span class="ar">' + ar + '</span>' + sign1(d) + U() + '</div></div>';
   }
-  var badgeCls = flat ? 'flat' : (hero > 0 ? 'up' : '');
+  var badgeCls = flat ? 'flat' : (hero > 0 ? 'up' : 'down');
   box.innerHTML =
-    '<div class="w-insight-pill">' +
+    '<div class="w-insight-pill tone-' + badgeCls + '">' +
       '<div class="w-insight-pill__top">' +
         '<span class="w-insight-badge ' + badgeCls + '">趋势解读</span>' +
-        '<span class="w-insight-msg">' + esc(msg) + '</span>' +
+        '<span class="w-insight-msg" data-insight-focus="' + (flat ? 'flat' : 'avg-diff') + '">' + esc(msg) + '</span>' +
         raceBtn +
         '<button type="button" class="jn-sm__more" id="wInsightMore" style="margin-left:auto;">详细分析 ›</button>' +
       '</div>' +
@@ -7035,6 +7100,7 @@ function renderWeightInsight(mlist, filtered, mid, selfId) {
   });
 
   bindWeightChips(box, mlist, filtered);
+  enhanceInsightNumbers(box);
 }
 
 // chip 绑定（每次 innerHTML 重建后重绑；不用委托，避免动态容器在部分 WebView 的事件差异）
@@ -8703,7 +8769,8 @@ function renderSummary(report, goal, year) {
       msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）少了 ' + assetMoney(Math.abs(diff6)) + '，可以看看这个月是不是有大额支出。';
     }
     note.textContent = msg;
-    note.className = 'as-insight-msg';
+    note.className = 'as-insight-msg tone-' + (latestChange < 0 || (diff6 != null && diff6 < 0) ? 'down' : (diff6 > 0 || latestChange > 0 ? 'up' : 'flat'));
+    enhanceInsightNumbers(note);
   }
 
   var goalEdit = document.getElementById('goalEdit');
@@ -9403,6 +9470,7 @@ if (aaMore) aaMore.addEventListener('click', function(){
   clone.removeAttribute('hidden');
   Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function(el){ el.removeAttribute('id'); });
   openModal('资产智能分析', clone.innerHTML, 'modal-mask--lg', false, ICONS.lightbulb);
+  enhanceInsightNumbers(document.getElementById('modalBody'));
 });
 
 // 低频表 Tab：月度各类型合计 / 月度记录 两个 pane 显隐互换（纯前端，表格渲染与 id 不变）
@@ -15001,6 +15069,27 @@ function drawTodoChart(canvasId, series) {
   var el = document.getElementById(canvasId);
   if (!el || typeof Chart === 'undefined') return;
   if (_todoChartInst) { _todoChartInst.destroy(); _todoChartInst = null; }
+  if (canvasId === 'todoChart') {
+    var sumEl = document.getElementById('todoChartSummary');
+    if (sumEl && series.labels && series.labels.length) {
+      var doneVals = (series.done || []).map(function(v){ return Number(v) || 0; });
+      var totalDone = doneVals.reduce(function(a, b){ return a + b; }, 0);
+      var activeDays = doneVals.filter(function(v){ return v > 0; }).length;
+      var avgDone = activeDays ? (Math.round(totalDone / activeDays * 10) / 10) : 0;
+      var maxDone = doneVals.length ? Math.max.apply(null, doneVals) : 0;
+      var maxIdx = doneVals.indexOf(maxDone);
+      var maxLabel = maxIdx >= 0 && series.labels[maxIdx] ? series.labels[maxIdx] : '';
+      var maxText = '';
+      if (maxLabel) {
+        if (maxLabel.length === 7) maxText = (+maxLabel.slice(5, 7)) + '月';
+        else if (maxLabel.length >= 10) maxText = (+maxLabel.slice(5, 7)) + '月' + (+maxLabel.slice(8, 10)) + '日';
+        else maxText = maxLabel;
+      }
+      sumEl.innerHTML = '<span class="todo-summary-pill">这段时间共完成 <b>' + totalDone + ' 件</b></span>' +
+        '<span class="todo-summary-pill">有完成记录的日子平均 <b>' + avgDone + ' 件</b></span>' +
+        (maxDone > 0 ? '<span class="todo-summary-pill">完成最多：<b>' + (maxText ? maxText + ' · ' : '') + maxDone + ' 件</b></span>' : '');
+    }
+  }
   // 手机无 hover: 图下常驻一行点击提示(仅插一次, canvas 复绘不重复插)
   if (!el.parentNode.querySelector('.todo-chart-hint')) {
     var hint = document.createElement('div');
@@ -15020,9 +15109,9 @@ function drawTodoChart(canvasId, series) {
   _todoChartInst = new Chart(el, {
     type: 'line',
     data: { labels: series.labels, datasets: [
-      { label: '总任务', data: series.total, borderColor: '#7c3aed', backgroundColor: 'rgba(124,58,237,.10)', fill: false, tension: .3, borderWidth: 2, pointHitRadius: 16 },
-      { label: '未完成', data: series.open, borderColor: '#4a6cf7', backgroundColor: 'rgba(74,108,247,.12)', fill: true, tension: .3, pointHitRadius: 16 },
-      { label: '当天完成', data: series.done, borderColor: '#52c41a', backgroundColor: 'rgba(82,196,26,.10)', fill: false, tension: .3, pointHitRadius: 16 }
+      { label: '总任务', data: series.total, borderColor: '#7c3aed', backgroundColor: 'rgba(124,58,237,.10)', fill: false, tension: .3, borderWidth: 2, pointHitRadius: 16, hidden: true },
+      { label: '未完成', data: series.open, borderColor: '#4a6cf7', backgroundColor: 'rgba(74,108,247,.12)', fill: false, tension: .3, pointHitRadius: 16, hidden: true },
+      { label: '当天完成', type: 'bar', data: series.done, borderColor: '#7C3AED', backgroundColor: 'rgba(124,58,237,.62)', hoverBackgroundColor: '#7C3AED', borderRadius: 5, maxBarThickness: 18, order: 1, fill: false, tension: .3, pointHitRadius: 16 }
     ] },
     options: {
       // 整列命中: 手指点在某天一竖条附近即可(不必精确点中小圆点), 手机触摸友好
@@ -15226,19 +15315,23 @@ function openTodoAnalysis(buildUrl) {
       '<span class="muted" style="font-size:12px;">统计周期</span>' +
       '<div class="todo-range" id="taRange"><button data-days="30" class="active">近30天</button><button data-days="60">近60天</button></div>' +
     '</div>' +
-    '<div class="ta-hero-card">' +
+    '<section class="ta-insight-card" id="taInsightCard">' +
+      '<div class="ta-insight-head"><span class="ta-insight-title">' + ICONS.lightbulb + '智能解读</span><span class="ta-hero-badge" id="taHero">正在分析</span></div>' +
+      '<div class="ta-insight-msg" id="taNote">正在整理最近的完成节奏…</div>' +
+      '<div class="ta-insight-highlights" id="taHighlights"></div>' +
+    '</section>' +
+    '<section class="ta-hero-card">' +
       '<div class="ta-hero-top">' +
-        '<div><div style="font-size:12px;color:var(--muted);">按时完成率</div><div class="ta-hero-big" id="taOnTimeRate">—</div></div>' +
-        '<span class="ta-hero-badge" id="taHero">–</span>' +
+        '<div><div class="ta-hero-label">按时完成率</div><div class="ta-hero-big" id="taOnTimeRate">—</div></div>' +
+        '<div class="ta-hero-side"><span>最终完成（含补做）</span><b id="taWinRate">-</b></div>' +
       '</div>' +
-      '<div class="ta-hero-sub" id="taNote">加载中…</div>' +
       '<div class="ta-kpis">' +
         '<div class="ta-kpi" id="taStreakCard"><b id="taStreak">-</b><span id="taBest">连续达标</span></div>' +
-        '<div class="ta-kpi is-good"><b id="taWinRate">-</b><span>最终完成(含补做)</span></div>' +
         '<div class="ta-kpi" id="taOverCard"><b id="taOverRate">-</b><span>逾期未完</span></div>' +
       '</div>' +
-    '</div>' +
-    '<div class="jn-deltas" id="taDeltas" style="margin-bottom:14px;"></div>' +
+    '</section>' +
+    '<div class="ta-compare-title">和最近比一比</div>' +
+    '<div class="ta-compare-grid" id="taDeltas"></div>' +
     '<div class="ta-head"><h3 class="ta-h">达标日历</h3>' +
       '<span class="muted" style="font-size:12px;" id="taCalSub">点击方块看当天明细</span></div>' +
     '<div class="ta-heat-wrap">' +
@@ -15261,6 +15354,8 @@ function openTodoAnalysis(buildUrl) {
   // 智能分析卡：近7天按时率 vs 区间均值 + 周/月环比 + 基准统计（数据来自 buildAnalysis.insight）
   function renderTodoInsight(a) {
     var x = a.insight || {};
+    var insightCard = document.getElementById('taInsightCard');
+    if (insightCard) insightCard.className = 'ta-insight-card tone-' + (x.tone || 'flat');
     var hero = document.getElementById('taHero');
     if (x.heroPp == null) { hero.textContent = '近7天 —'; hero.style.color = ''; }
     else {
@@ -15273,24 +15368,37 @@ function openTodoAnalysis(buildUrl) {
     if (x.heroPp == null) {
       msg = '再用几天、攒一些到期任务后，这里会自动给出对比结论。';
     } else if (x.tone === 'bad') {
-      msg = '最近 7 天按时率 ' + pct(x.rate7) + '，低于近' + a.days + '天平均（' + pct(x.rateRange) + '）';
-      if (x.lastFailDate) msg += '，最近逾期在 ' + mdShort(x.lastFailDate);
+      msg = '最近 7 天按时完成率是 <b>' + pct(x.rate7) + '</b>，比近' + a.days + '天平均 <b>' + pct(x.rateRange) + '</b> 低了 <b>' + Math.abs(x.heroPp) + ' 个百分点</b>';
+      if (x.lastFailDate) msg += '，最近一次逾期在 <b>' + mdShort(x.lastFailDate) + '</b>';
+      msg += '。可以先看看是不是任务排得太满。';
     } else if (x.tone === 'good') {
-      msg = '最近 7 天按时率 ' + pct(x.rate7) + '，高于近' + a.days + '天平均（' + pct(x.rateRange) + '），节奏很稳';
+      msg = '最近 7 天按时完成率达到 <b>' + pct(x.rate7) + '</b>，比近' + a.days + '天平均 <b>' + pct(x.rateRange) + '</b> 高了 <b>' + x.heroPp + ' 个百分点</b>，最近的节奏很稳，继续保持！';
     } else {
-      msg = '最近 7 天按时率 ' + pct(x.rate7) + '，与近' + a.days + '天平均（' + pct(x.rateRange) + '）持平';
+      msg = '最近 7 天按时完成率是 <b>' + pct(x.rate7) + '</b>，与近' + a.days + '天平均 <b>' + pct(x.rateRange) + '</b> 基本持平。';
     }
-    note.textContent = msg;
+    note.innerHTML = msg;
+
+    var highlights = document.getElementById('taHighlights');
+    var y = x.yesterday;
+    if (highlights) {
+      var wowCls = x.wowPp == null ? '' : (x.wowPp >= 0 ? ' is-good' : ' is-bad');
+      var wowVal = x.wowPp == null ? '—' : ((x.wowPp > 0 ? '+' : '') + x.wowPp + ' 个百分点');
+      var yesterdayVal = y && y.planned > 0 ? (y.done + ' / ' + y.planned + ' 件') : '无到期任务';
+      highlights.innerHTML =
+        '<div class="ta-highlight"><span>近7天按时率</span><b>' + pct(x.rate7) + '</b><small>区间平均 ' + pct(x.rateRange) + '</small></div>' +
+        '<div class="ta-highlight"><span>昨天完成</span><b>' + yesterdayVal + '</b><small>' + (y ? mdShort(y.date) : '暂无记录') + '</small></div>' +
+        '<div class="ta-highlight' + wowCls + '"><span>近7天较前一周</span><b>' + wowVal + '</b><small>按按时完成率比较</small></div>';
+    }
 
     function cell(l, v, sub, vCls, off) {
-      return '<div class="jn-delta' + (off ? ' is-off' : '') + '"><div class="jn-delta__l">' + l + '</div>' +
-        '<div class="jn-delta__v ' + (off ? '' : vCls) + '">' + v + '</div>' +
-        '<div class="jn-delta__s">' + (sub || '') + '</div></div>';
+      return '<div class="ta-compare-cell' + (off ? ' is-off' : '') + '"><span>' + l + '</span>' +
+        '<b class="' + (off ? '' : vCls) + '">' + v + '</b>' +
+        '<small>' + (sub || '') + '</small></div>';
     }
     function ppCell(label, n, sub) {
       if (n == null) return cell(label, '数据不足', sub, '', true);
-      var ar = n > 0 ? '↑' : n < 0 ? '↓' : '';
-      return cell(label, '<span class="ar">' + ar + '</span>' + Math.abs(n) + '%', sub, n >= 0 ? 'is-up' : 'is-down');
+      var ar = n > 0 ? '↑ ' : n < 0 ? '↓ ' : '';
+      return cell(label, ar + Math.abs(n) + ' 个百分点', sub, n >= 0 ? 'is-up' : 'is-down');
     }
     var y = x.yesterday;
     var d1 = (y && y.planned > 0)
@@ -15342,6 +15450,7 @@ function openTodoAnalysis(buildUrl) {
   }
 
   function render(a) {
+    enhanceInsightNumbers(document.getElementById('modalBody'));
     document.getElementById('taStreak').textContent = a.currentStreak + ' 天';
     document.getElementById('taBest').textContent = a.longestStreak ? '连续达标(最长' + a.longestStreak + '天)' : '连续达标';
     document.getElementById('taWinRate').textContent = pct(a.winRate);
@@ -15370,6 +15479,7 @@ function openTodoAnalysis(buildUrl) {
 
     // 报告视图（智能分析）：替代原「每日完成走势」混合图，解读由文字报告承担
     renderTodoInsight(a);
+    enhanceInsightNumbers(document.getElementById('taNote'));
     document.getElementById('taCalSub').textContent = '近 ' + a.days + ' 天';
   }
 
@@ -15830,6 +15940,16 @@ function renderPendingStats() {
   // Hero 副标（仅登录态主页有此元素，免密页 getElementById 为 null 静默跳过）
   // 三段常显且互斥：今天 + 未来 + 逾期 恒等于 pending 大数字，0 也显示以便对账组成
   var hintEl = document.getElementById('todoTodayHint');
+  var storyEl = document.getElementById('todoStory');
+  if (storyEl) {
+    if (s.pending === 0) {
+      storyEl.innerHTML = '今天的事情<em>全部搞定</em>啦，可以安心休息';
+    } else if (s.overdue > 0) {
+      storyEl.innerHTML = '还有 <em>' + s.pending + '</em> 件事没完成，<span class="od">优先处理 ' + s.overdue + ' 件逾期</span>';
+    } else {
+      storyEl.innerHTML = '还有 <em>' + s.pending + '</em> 件事没完成，按自己的节奏来';
+    }
+  }
   if (hintEl) {
     if (s.pending > 0) {
       hintEl.innerHTML =
@@ -17385,6 +17505,16 @@ function renderPendingStats() {
   document.getElementById('stOverdue').textContent = s.overdue;
   // Hero 副标（报告页固定 cur 口径，只有今天/逾期两类，0 也常显以便与大数字对账）
   var hintEl = document.getElementById('todoTodayHint');
+  var storyEl = document.getElementById('todoStory');
+  if (storyEl) {
+    if (s.pending === 0) {
+      storyEl.innerHTML = '今天的事情<em>全部搞定</em>啦，可以安心休息';
+    } else if (s.overdue > 0) {
+      storyEl.innerHTML = '还有 <em>' + s.pending + '</em> 件事没完成，<span class="od">优先处理 ' + s.overdue + ' 件逾期</span>';
+    } else {
+      storyEl.innerHTML = '还有 <em>' + s.pending + '</em> 件事没完成，按自己的节奏来';
+    }
+  }
   if (hintEl) {
     if (s.pending > 0) {
       hintEl.innerHTML =

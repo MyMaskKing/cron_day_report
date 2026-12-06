@@ -1609,9 +1609,10 @@ function todoPage(user) {
     <!-- Hero 概览：未完成大数字 + 今天/逾期副标 + 三枚 KPI（四个统计 id 全保留，仅换外壳 class）-->
     <div class="card todo-hero">
       <div class="todo-hero__main">
-        <div class="todo-hero__meta">未完成任务</div>
+        <div class="todo-hero__meta">今日待办节奏</div>
+        <h1 class="todo-hero__story" id="todoStory">正在整理今天的任务…</h1>
         <div class="todo-hero__numline">
-          <div class="todo-hero__num" id="stPending">0</div>
+          <div class="todo-hero__num todo-sr-only" id="stPending">0</div>
           <div class="todo-hero__hint" id="todoTodayHint">今天没有到期任务</div>
         </div>
       </div>
@@ -1644,9 +1645,9 @@ function todoPage(user) {
       <p class="muted" style="margin-top:8px;">每个任务的完成状态独立保存；每个顶层任务可生成免密协作链接，家人无需登录即可添加或勾选。</p>
     </div>
 
-    <div class="card">
+    <div class="card todo-chart-card">
       <div class="todo-chart-head">
-        <h2 style="margin:0;display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:max-content;white-space:nowrap;">每日完成情况 <button type="button" class="btn sm gray todo-analyze-btn" id="todoAnalyzeBtn">${ICO_BAR_CHART}分析</button><button type="button" class="btn sm todo-chart-refresh" title="刷新图表" style="margin-left:auto;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></h2>
+        <div class="todo-chart-title"><h2>每天完成情况</h2><button type="button" class="btn sm gray todo-analyze-btn" id="todoAnalyzeBtn">${ICO_BAR_CHART}分析</button><button type="button" class="btn sm todo-chart-refresh" title="刷新图表"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div>
         <div class="todo-range" id="chartRange">
           <button data-range="month" class="active">当月</button>
           <button data-range="7d">近7天</button>
@@ -1657,6 +1658,7 @@ function todoPage(user) {
           <button data-range="3y">近3年</button>
         </div>
       </div>
+      <div class="todo-chart-summary" id="todoChartSummary"></div>
       <canvas id="todoChart" style="max-height:300px;"></canvas>
     </div>
 
@@ -1816,7 +1818,7 @@ function todoReportPage(prefs = {}) {
       <div class="card todo-hero">
         <div class="todo-hero__main">
           <div class="todo-hero__meta">未完成任务</div>
-          <div class="todo-hero__numline">
+        <div class="todo-hero__numline">
             <div class="todo-hero__num" id="stPending">0</div>
             <div class="todo-hero__hint" id="todoTodayHint">今天没有到期任务</div>
           </div>
@@ -1839,7 +1841,7 @@ function todoReportPage(prefs = {}) {
       </div>
       <div class="card">
         <div class="todo-chart-head">
-          <h2 style="margin:0;display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:max-content;white-space:nowrap;">每日完成情况 <button type="button" class="btn sm gray todo-analyze-btn" id="todoAnalyzeBtn">${ICO_BAR_CHART}分析</button><button type="button" class="btn sm todo-chart-refresh" title="刷新图表" style="margin-left:auto;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></h2>
+          <h2 style="margin:0;display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:max-content;white-space:nowrap;">每天完成情况 <button type="button" class="btn sm gray todo-analyze-btn" id="todoAnalyzeBtn">${ICO_BAR_CHART}分析</button><button type="button" class="btn sm todo-chart-refresh" title="刷新图表" style="margin-left:auto;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></h2>
           <div class="todo-range" id="chartRange">
             <button data-range="month" class="active">当月</button>
             <button data-range="7d">近7天</button>
