@@ -1543,14 +1543,29 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-type-card .as-card-head h2 { flex: 0 0 auto; }
   .as-type-tip { flex: 1 0 100%; width: 100%; font-size: 11.5px; white-space: normal; }
   .as-type-bar { margin-bottom: 10px; }
-  /* 两列后卡宽足够金额完整展示：解除省略号裁剪，保留 nowrap 避免金额断行 */
-  .as-type-pills .asset-type-pill__num { overflow: visible; text-overflow: clip; }
-  /* 手机窄两列：类型 cell 图标与间距收窄，占比弱化防挤 */
-  .as-type-pills .asset-type-cell { gap: 8px; padding: 10px; }
-  .as-type-pills .asset-type-ic { width: 32px; height: 32px; border-radius: 9px; }
-  .as-type-pills .asset-type-ic svg { width: 15px; height: 15px; }
-  .as-type-pills .asset-type-cell__v { font-size: 15px; }
+  /* 两列竖排：图标与名称第一行，完整金额独占第二行，避免 ¥101,460.53 被省略 */
+  .as-type-pills .asset-type-cell {
+    display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-areas: "icon name" "value value";
+    align-items: center; column-gap: 8px; row-gap: 7px; padding: 10px;
+  }
+  .as-type-pills .asset-type-ic { grid-area: icon; width: 26px; height: 26px; border-radius: 8px; }
+  .as-type-pills .asset-type-ic svg { width: 13px; height: 13px; }
+  .as-type-pills .asset-type-cell__body { display: contents; }
+  .as-type-pills .asset-type-cell__n {
+    grid-area: name; font-size: 12px; line-height: 1.3;
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+  .as-type-pills .asset-type-cell__v {
+    grid-area: value; font-size: 16px; line-height: 1.25;
+    overflow: visible; text-overflow: clip;
+  }
   .as-type-pills .asset-type-cell__p { display: none; }
+  @media (max-width: 360px) {
+    .as-type-pills .asset-type-cell { grid-template-columns: 24px minmax(0, 1fr); column-gap: 6px; padding: 9px; }
+    .as-type-pills .asset-type-ic { width: 24px; height: 24px; }
+    .as-type-pills .asset-type-cell__n { font-size: 11.5px; line-height: 1.3; }
+    .as-type-pills .asset-type-cell__v { font-size: 15px; }
+  }
   .as-layout { gap: 10px; margin-bottom: 10px; }
   .as-main, .as-side { gap: 10px; }
   .as-chart-card .as-card-head { flex-wrap: wrap; row-gap: 8px; }
@@ -1627,6 +1642,24 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .todo-chart-summary:empty { display: none; }
 .todo-summary-pill { font-size: 12px; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 5px 11px; }
 .todo-summary-pill b { color: var(--text-strong); font-weight: 800; font-variant-numeric: tabular-nums; }
+.todo-summary-label-short, .todo-summary-sub { display: none; }
+.todo-summary-max-date { display: inline; }
+@media (max-width: 640px) {
+  .todo-chart-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 10px 0; border-radius: 12px; background: var(--surface-2); }
+  .todo-chart-summary.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .todo-summary-pill {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    min-width: 0; padding: 0 5px; border-radius: 0; background: none; text-align: center;
+    border-right: 1px solid var(--border);
+  }
+  .todo-summary-pill:last-child { border-right: 0; }
+  .todo-summary-label { display: block; max-width: 100%; font-size: 11px; line-height: 1.35; white-space: nowrap; }
+  .todo-summary-label-full { display: none; }
+  .todo-summary-label-short { display: inline; }
+  .todo-summary-max-date { display: none; }
+  .todo-summary-pill b { display: block; margin-top: 4px; font-size: 20px; line-height: 1.25; white-space: nowrap; }
+  .todo-summary-sub { display: block; min-height: 14px; margin-top: 3px; font-size: 10.5px; line-height: 1.35; color: var(--muted); white-space: nowrap; }
+}
 
 @media (max-width: 640px) {
   .todo-topbar { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 14px; margin-bottom: 10px; }

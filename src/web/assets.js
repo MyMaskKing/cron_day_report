@@ -15110,9 +15110,18 @@ function drawTodoChart(canvasId, series) {
         else if (maxLabel.length >= 10) maxText = (+maxLabel.slice(5, 7)) + '月' + (+maxLabel.slice(8, 10)) + '日';
         else maxText = maxLabel;
       }
-      sumEl.innerHTML = '<span class="todo-summary-pill">这段时间共完成 <b>' + totalDone + ' 件</b></span>' +
-        '<span class="todo-summary-pill">有完成记录的日子平均 <b>' + avgDone + ' 件</b></span>' +
-        (maxDone > 0 ? '<span class="todo-summary-pill">完成最多：<b>' + (maxText ? maxText + ' · ' : '') + maxDone + ' 件</b></span>' : '');
+      var hasMax = maxDone > 0;
+      sumEl.classList.toggle('is-two', !hasMax);
+      sumEl.innerHTML = '<span class="todo-summary-pill">' +
+          '<span class="todo-summary-label">这段时间共完成</span>' +
+          '<b>' + totalDone + ' 件</b><small class="todo-summary-sub">&nbsp;</small></span>' +
+        '<span class="todo-summary-pill">' +
+          '<span class="todo-summary-label"><span class="todo-summary-label-full">有完成记录的日子平均</span><span class="todo-summary-label-short">有完成记录日均</span></span>' +
+          '<b>' + avgDone + ' 件</b><small class="todo-summary-sub">&nbsp;</small></span>' +
+        (hasMax ? '<span class="todo-summary-pill">' +
+          '<span class="todo-summary-label">完成最多</span>' +
+          '<b><span class="todo-summary-max-date">：' + (maxText ? maxText + ' · ' : '') + '</span>' + maxDone + ' 件</b>' +
+          '<small class="todo-summary-sub">' + maxText + '</small></span>' : '');
     }
   }
   // 手机无 hover: 图下常驻一行点击提示(仅插一次, canvas 复绘不重复插)
