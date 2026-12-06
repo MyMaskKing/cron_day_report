@@ -10426,7 +10426,19 @@ function todoFilterLabel(filter) {
 function updateStatsHint(filter, range) {
   var el = document.getElementById('statsHint');
   if (!el) return;
-  el.textContent = '当前筛选：' + todoFilterLabel(filter) + '　·　已完成计数：' + todoRangeLabel(range) + '内完成';
+  el.textContent = '';
+  var filterItem = document.createElement('span');
+  filterItem.className = 'todo-stats-hint__item';
+  filterItem.textContent = '当前筛选：' + todoFilterLabel(filter);
+  var dot = document.createElement('span');
+  dot.className = 'todo-stats-hint__dot';
+  dot.textContent = '·';
+  var rangeItem = document.createElement('span');
+  rangeItem.className = 'todo-stats-hint__item';
+  rangeItem.textContent = '已完成计数：' + todoRangeLabel(range) + '内完成';
+  el.appendChild(filterItem);
+  el.appendChild(dot);
+  el.appendChild(rangeItem);
 }
 // range → { fromDay, toDay } (YYYY-MM-DD, 闭区间)
 //   month  = today 所在月 1 号 → today

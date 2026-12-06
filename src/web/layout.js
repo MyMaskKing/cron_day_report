@@ -1634,6 +1634,16 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .todo-list-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .todo-list-card__head h2 { flex: none; font-size: 16px; font-weight: 800; color: var(--text-strong); margin: 0; }
 .todo-list-card__hint { font-size: 12px; margin: 0; text-align: right; }
+.todo-stats-hint__item { white-space: nowrap; }
+.todo-stats-hint__dot { margin: 0 7px; color: var(--faint); }
+@media (max-width: 640px) {
+  .todo-list-card__head { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .todo-list-card__hint {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+    width: 100%; text-align: left; line-height: 1.6;
+  }
+  .todo-stats-hint__dot { display: none; }
+}
 #todoFilter { display: flex; gap: 6px; margin: 0 0 12px; overflow-x: auto; padding: 3px 0 10px; scrollbar-width: none; }
 #todoFilter::-webkit-scrollbar { display: none; }
 #todoFilter button { flex-shrink: 0; background: transparent; color: var(--muted); padding: 7px 13px; font-size: 12.5px; }
