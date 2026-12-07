@@ -1047,7 +1047,29 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 .w-range-pills button.active { background: var(--surface); color: var(--brand-text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .w-range-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.w-custom-dates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin: 0 0 10px; }
+.w-custom-dates { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; margin: 0 0 8px; }
+.w-custom-dates > .muted {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 26px; line-height: 1; font-size: 11px; color: var(--faint);
+}
+.w-custom-dates .weight-date-input {
+  width: 112px; height: 26px; flex: 0 0 112px; margin: 0; padding: 0 8px;
+  font-size: 11.5px; font-weight: 600; line-height: 26px; font-variant-numeric: tabular-nums;
+  color: var(--muted-2); text-align: center; letter-spacing: .1px;
+  border: 0; border-radius: 999px; background: var(--surface-2);
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.w-custom-dates .weight-date-input:hover { color: var(--brand-text); background: var(--hover-brand); }
+.w-custom-dates .weight-date-input:focus {
+  color: var(--brand-text); background: var(--surface);
+  box-shadow: 0 0 0 2px var(--brand-tint), 0 0 0 1px var(--brand-border);
+}
+.w-custom-dates .weight-date-input::-webkit-datetime-edit { padding: 0; line-height: 24px; }
+.w-custom-dates .weight-date-input::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+.w-custom-dates .weight-date-input::-webkit-calendar-picker-indicator {
+  width: 13px; height: 13px; margin: 0 0 0 2px; padding: 0; opacity: .38; cursor: pointer;
+}
+.w-custom-dates .weight-date-input:hover::-webkit-calendar-picker-indicator { opacity: .68; }
 
 /* 紧凑快速打卡条：Demo 同款轻快胶囊布局 */
 .weight-quick-bar { padding: 14px 18px; margin-bottom: 16px; background: var(--surface); }
@@ -1210,8 +1232,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .w-range-pills::-webkit-scrollbar { display: none; }
   .w-range-pills button { flex-shrink: 0; }
   .w-custom-btn { flex: 0 0 auto; white-space: nowrap; }
-  .weight-date-input { width: 100%; flex: 1 1 0; min-width: 0; }
-  #wCustomDates { width: 100%; margin: 0; justify-content: space-between; gap: 8px; }
+  .weight-date-input { width: 112px; flex: 0 0 112px; min-width: 0; }
+  #wCustomDates { width: 100%; margin: 0 0 4px; justify-content: flex-end; gap: 5px; }
   .weight-chart-wrap { min-height: 180px; }
   /* 收紧双栏间距与智能分析留白 */
   .weight-layout { gap: 10px; }
@@ -1472,9 +1494,10 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-range-pills button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
 .as-range-pills button.active { background: var(--surface); color: var(--brand-text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .as-range-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.as-custom-months { display: none; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.as-custom-months { display: none; align-items: center; gap: 8px; flex-wrap: nowrap; font-size: 12px; color: var(--muted); }
 .as-custom-months.is-open { display: flex; }
-.as-custom-months input { width: auto; margin: 0; }
+.as-custom-months label { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; margin: 0; white-space: nowrap; }
+.as-custom-months input { width: auto; min-width: 0; margin: 0; padding: 5px 8px; font-size: 12px; border-radius: 8px; }
 .as-insight-pill { padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
 .as-insight-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .as-insight-msg { margin: 0; }
@@ -1583,8 +1606,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-range-pills::-webkit-scrollbar { display: none; }
   .as-range-pills button { flex-shrink: 0; }
   .as-custom-btn { flex: 0 0 auto; white-space: nowrap; }
-  .as-custom-months.is-open { display: grid; grid-template-columns: 1fr 1fr; }
-  .as-custom-months input { width: 100%; }
+  .as-custom-months.is-open { display: flex; flex-wrap: nowrap; gap: 6px; }
+  .as-custom-months label { flex: 1 1 0; gap: 4px; }
+  .as-custom-months input { width: auto; flex: 1 1 auto; padding: 5px 6px; font-size: 11.5px; }
   .as-wallet-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; padding: 10px 12px; }
   .as-wallet-main { grid-column: 1; grid-row: 1; }
   .as-wallet-money { grid-column: 2; grid-row: 1; text-align: right; }
