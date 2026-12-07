@@ -137,7 +137,7 @@ function loginPage() {
   </div>`;
 
   const brand = `<div class="lg-brand">
-    <span class="lg-logo">${ICO_BRAND_SM} 生活 · 协作 · 定时推送</span>
+    <span class="lg-logo">${ICO_BRAND_SM} 生活清单 · 协作 · 定时推送</span>
     <div class="lg-title">你的数据<br>到点<em>自动送达</em></div>
     <div class="lg-title">和家人朋友<br><em>协作管理生活</em></div>
     <p class="lg-sub">网站监控、基金、体重、资产，一处管理；和家人朋友一起协作，到点自动推送到微信、Webhook 与邮件。</p>
@@ -160,6 +160,7 @@ function loginPage() {
       <button class="btn" style="width:100%;" type="submit">登录</button>
       <a href="/change-password" class="lg-dl-link">${ICO_KEY}修改密码</a>
       <a href="/download" class="lg-dl-link">${ICO_SMARTPHONE}下载 Android App</a>
+      <a href="#" id="lgPreviewBtn" class="lg-dl-link">${ICO_BAR_CHART}先看看界面与日报效果</a>
     </form>
     <form id="regForm" style="display:none;">
       <label>用户名 (3-32位，登录用)</label>
@@ -329,6 +330,7 @@ function dashboardPage(user) {
             <svg width="68" height="68" viewBox="0 0 72 72" fill="none" aria-hidden="true"><rect x="10" y="14" width="52" height="44" rx="10" fill="var(--brand-tint)" stroke="var(--brand-strong)" stroke-width="2"/><path d="M20 44 L30 34 L40 38 L52 24" stroke="var(--brand-strong)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <strong>还没有每日收益记录</strong>
             <span>添加持仓后，次日 15:00 会自动画出你的收益曲线</span>
+            <a class="btn sm dash-empty-cta" href="/fund?add=1">+ 添加持仓</a>
           </div>
           <div class="dash-chart"><canvas id="dashFundChart"></canvas></div>
         </div>
@@ -341,6 +343,7 @@ function dashboardPage(user) {
             <svg width="64" height="64" viewBox="0 0 68 68" fill="none" aria-hidden="true"><circle cx="34" cy="34" r="22" stroke="var(--brand-strong)" stroke-width="6" stroke-dasharray="6 4" opacity=".65"/></svg>
             <strong>还没有资产记录</strong>
             <span>记一笔钱包余额，就能看到资金分布比例</span>
+            <a class="btn sm dash-empty-cta" href="/asset?add=1">+ 新建钱包</a>
           </div>
           <div class="dash-donut"><canvas id="dashDonut" data-fs-skip="1" role="img" aria-label="最新月资产构成"></canvas><div id="dashDonutCenter" class="dash-donut__center" style="display:none;"><div>总资产<br><strong id="dashDonutTotal"></strong></div></div></div>
           <div id="dashAssetSegBar" class="dash-seg-bar" style="display:none;"></div>
@@ -353,6 +356,7 @@ function dashboardPage(user) {
             <svg width="64" height="64" viewBox="0 0 68 68" fill="none" aria-hidden="true"><path d="M12 46 Q28 24 56 32" stroke="var(--ok)" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 4"/></svg>
             <strong>还没有体重记录</strong>
             <span>称重记一笔，看看自己的变化曲线</span>
+            <a class="btn sm dash-empty-cta" href="/weight">+ 记一笔体重</a>
           </div>
           <div class="dash-chart dash-chart--sm"><canvas id="dashWeightChart"></canvas></div>
           <div id="dashWeightDelta" class="dash-side-line"></div>
@@ -736,17 +740,23 @@ function monitorPage(user) {
 /** 通知渠道管理页 */
 function channelsPage(user) {
   const body = renderTopbar(user, 'channels') + `<div class="container">
+    <div class="card mon-topbar ch-topbar">
+      <div class="mon-topbar__intro">
+        <div class="mon-topbar__title">通知渠道</div>
+        <div class="mon-topbar__sub">用于监控任务及待办/基金/体重/资产日报的消息推送</div>
+      </div>
+      <div class="mon-topbar__actions">
+        <button class="btn sm gray" id="chEnableAll">全部启用</button>
+        <button class="btn sm gray" id="chDisableAll">全部停用</button>
+        <button class="btn sm" id="chNew">+ 新建渠道</button>
+      </div>
+    </div>
     <div class="card">
-      <h2>通知渠道
-        <button class="btn sm" id="chNew" style="float:right;">+ 新建渠道</button>
-        <button class="btn sm gray" id="chDisableAll" style="float:right;margin-right:8px;">全部停用</button>
-        <button class="btn sm gray" id="chEnableAll" style="float:right;margin-right:8px;">全部启用</button>
-      </h2>
       <table>
         <thead><tr><th>名称</th><th>类型</th><th>URL / 收件人</th><th>状态</th><th>操作</th></tr></thead>
         <tbody id="chTbody"></tbody>
       </table>
-      <p class="muted" style="margin-top:8px;">渠道用于监控任务、基金/资产/体重日报的消息推送。四种类型：企业微信机器人、通用 Webhook、邮件(webhook 转发)、官方邮件（由管理员统一配置邮箱服务，只需填收件邮箱）。</p>
+      <p class="muted" style="margin-top:8px;">支持四种类型：企业微信机器人、通用 Webhook、邮件(webhook 转发)、官方邮件（由管理员统一配置邮箱服务，只需填收件邮箱）。</p>
     </div>
   </div>`;
   return renderPage({ title: '通知渠道', body, scripts: ['page-channels.js'], theme: user.theme });
@@ -822,6 +832,7 @@ function fundPage(user) {
         <svg width="68" height="68" viewBox="0 0 72 72" fill="none" aria-hidden="true"><rect x="10" y="14" width="52" height="44" rx="10" fill="var(--brand-tint)" stroke="var(--brand-strong)" stroke-width="2"/><path d="M20 44 L30 34 L40 38 L52 24" stroke="var(--brand-strong)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <strong>还没有每日收益记录</strong>
         <span>添加持仓后，次日 15:00 会自动生成你的收益曲线</span>
+        <button type="button" class="btn sm dash-empty-cta" onclick="var b=document.getElementById('fNew');if(b)b.click();">+ 添加持仓</button>
       </div>
       <div class="jn-chart-legend" id="profitLegend" style="max-width:720px;margin:10px auto 0;display:none;">
         <span class="lg"><i></i>当日总收益(元)</span>
@@ -1010,30 +1021,32 @@ function weightPage(user) {
 
     <div class="weight-layout">
       <div class="weight-main">
-        <div class="card">
+        <div class="card weight-chart-card">
           <div class="weight-card-head">
             <h2>体重变化曲线</h2>
-            <button type="button" class="btn sm gray w-custom-btn" id="wCustomDateBtn">自定义日期</button>
-          </div>
-          <div class="weight-chart-tools">
-            <div class="w-range-pills" id="wRangePills">
-              <button type="button" data-val="d7">近7天</button>
-              <button type="button" data-val="d30" class="active">近30天</button>
-              <button type="button" data-val="d60">近60天</button>
-              <button type="button" data-val="month">本月</button>
-              <button type="button" data-val="year">本年</button>
-            </div>
-            <select id="rangePreset" class="w-range-native">
-              <option value="d7">近7天</option>
-              <option value="d30" selected>近30天</option>
-              <option value="d60">近60天</option>
-              <option value="month">本月</option>
-              <option value="year">本年</option>
-            </select>
-            <div class="w-custom-dates" id="wCustomDates" style="display:none;">
-              <input id="fStart" type="date" class="weight-date-input">
-              <span class="muted">至</span>
-              <input id="fEnd" type="date" class="weight-date-input">
+            <div class="weight-chart-tools" id="weightChartTools">
+              <div class="weight-range-row">
+                <div class="w-range-pills" id="wRangePills">
+                  <button type="button" data-val="d7">近7天</button>
+                  <button type="button" data-val="d30" class="active">近30天</button>
+                  <button type="button" data-val="d60">近60天</button>
+                  <button type="button" data-val="month">本月</button>
+                  <button type="button" data-val="year">本年</button>
+                </div>
+                <button type="button" class="btn sm gray w-custom-btn" id="wCustomDateBtn">自定义日期</button>
+              </div>
+              <select id="rangePreset" class="w-range-native">
+                <option value="d7">近7天</option>
+                <option value="d30" selected>近30天</option>
+                <option value="d60">近60天</option>
+                <option value="month">本月</option>
+                <option value="year">本年</option>
+              </select>
+              <div class="w-custom-dates" id="wCustomDates" style="display:none;">
+                <input id="fStart" type="date" class="weight-date-input">
+                <span class="muted">至</span>
+                <input id="fEnd" type="date" class="weight-date-input">
+              </div>
             </div>
           </div>
           <div class="weight-chart-wrap">
@@ -1627,6 +1640,10 @@ function todoPage(user) {
       <div class="todo-list-card__head">
         <h2>待办清单</h2>
         <div id="statsHint" class="muted todo-list-card__hint"></div>
+      </div>
+      <div class="todo-quick-add">
+        <input id="todoQuickInput" type="text" maxlength="120" placeholder="输入待办事项，按回车快速添加…">
+        <button type="button" class="btn sm" id="todoQuickBtn">添加</button>
       </div>
       <div class="todo-range todo-filter" id="todoFilter">
         <button data-filter="all">全部</button>

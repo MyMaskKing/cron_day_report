@@ -55,7 +55,7 @@ function renderPage({ title = '控制台', body = '', script = '', scripts = [],
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${title}</title>
+<title>${title ? title + ' - 生活清单' : '生活清单'}</title>
 <link rel="icon" type="image/svg+xml" href="${assetUrl('favicon.svg')}">
 <link rel="stylesheet" href="${assetUrl('core.css')}">
 </head>
@@ -169,7 +169,7 @@ const BASE_CSS = `
   --link-dim: #5a6b9a;      /* 可点击次要文字: 操作图标/筛选钮(原 #5a6b9a) */
   --muted: #6f7079;         /* 弱化说明 .muted/关闭钮(原 #999, 提深达 AA) */
   --muted-2: #5b6289;       /* 蓝灰说明 todo-count/note(提深达 AA 4.5+) */
-  --faint: #b0b6c8;         /* 完成删除线/最弱 */
+  --faint: #8e95a8;         /* 完成删除线/最弱 */
   --surface: #fbfbfd;       /* 中性偏冷柔和白(非纯白不刺眼、不带黄): 弹窗/菜单/卡片 */
   --surface-2: #f4f4f8;     /* 次级容器: root 行/面包屑 */
   --surface-3: #f6f6fa;     /* 统计条 */
@@ -343,7 +343,7 @@ const BASE_CSS = `
   --link-dim: #6a5f44;
   --muted: #6b6144;
   --muted-2: #6f654d;
-  --faint: #b3a888;
+  --faint: #8f8466;
   --surface: #faf6ea;
   --surface-2: #f3eddb;
   --surface-3: #f5f0e0;
@@ -893,6 +893,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .dash-empty--svg { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 12px; }
 .dash-empty--svg strong { font-size: 13.5px; color: var(--text-strong); }
 .dash-empty--svg span { font-size: 12px; color: var(--muted); }
+.dash-empty-cta { margin-top: 6px; text-decoration: none; }
+.dash-empty-inline { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; color: var(--muted); font-size: 13.5px; }
+.dash-empty-inline .btn { margin-bottom: 0; text-decoration: none; flex-shrink: 0; }
 .dash-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
 .dash-main, .dash-side { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 /* 功能分区标题（待办/体重/资产/工具）：弱于卡片 h2 的小号灰字，贴近其下卡片成组 */
@@ -1032,7 +1035,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   transition: border-color .15s, color .15s; font-family: inherit;
 }
 .w-step-btn:hover { border-color: var(--brand-strong); color: var(--brand-text); }
-.w-custom-btn { margin-left: auto; }
+.w-custom-btn { margin-left: 0; }
+.weight-range-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .w-range-pills {
   display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px;
@@ -1123,8 +1127,10 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .weight-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .weight-main, .weight-side { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .weight-layout .card { margin-bottom: 0; }
-.weight-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.weight-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .weight-card-head h2 { font-size: 15px; font-weight: 800; color: var(--text-strong); margin: 0; }
+.weight-chart-card .weight-card-head h2 { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+.weight-chart-tools { margin-left: auto; }
 .weight-card-head .btn { margin: 0; flex-shrink: 0; }
 /* 筛选工具条：跟在标题行下方；PC 端下拉只占内容宽度不拉伸 */
 .weight-chart-tools { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-bottom: 10px; }
@@ -1197,11 +1203,13 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .w-step-btns { display: inline-flex; }
   .w-step-input { flex: 1; min-width: 68px; }
   .w-val-row #recAdd { width: 100%; margin-top: 4px; }
-  /* 筛选条手机端：胶囊条占整行，开始/结束日期并排两列 */
-  .weight-chart-tools { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 8px; }
-  .w-range-pills { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  /* 筛选条手机端：位于左右 Tab 下方，胶囊与自定义日期同一工具行可横滑，日期展开后并排两列 */
+  #weightChartTools { flex: 1 0 100%; width: 100%; flex-direction: column; align-items: stretch; gap: 8px; }
+  .weight-range-row { width: 100%; justify-content: space-between; gap: 8px; }
+  .w-range-pills { flex: 1 1 auto; min-width: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
   .w-range-pills::-webkit-scrollbar { display: none; }
   .w-range-pills button { flex-shrink: 0; }
+  .w-custom-btn { flex: 0 0 auto; white-space: nowrap; }
   .weight-date-input { width: 100%; flex: none; }
   .weight-chart-wrap { min-height: 180px; }
   /* 收紧双栏间距与智能分析留白 */
@@ -2096,6 +2104,7 @@ tr:has(.dropdown-menu.show) { position: relative; z-index: 60; }
 .asset-table .asset-table__total td { background: var(--brand-tint); font-weight: 700; color: var(--text-strong); }
 .asset-table .btn.sm { margin-right: 4px; }
 .asset-table .btn.sm:last-child { margin-right: 0; }
+.asset-table td.cell-empty { padding: 30px 12px; text-align: center; }
 .btn.asset-btn--secondary { background: var(--brand-tint); color: var(--brand-strong); box-shadow: none; }
 .btn.asset-btn--secondary:hover:not(:active) { filter: none; box-shadow: 0 4px 12px rgba(124,58,237,.16); }
 
@@ -2113,8 +2122,8 @@ tr:has(.dropdown-menu.show) { position: relative; z-index: 60; }
 
 /* 全局 loading: 双环反向旋转 (珊瑚 + 蓝) + 玻璃遮罩; z-index 高于 modal, 保证 modal 内提交时用户能看到进度 */
 #globalLoading { display: none; position: fixed; inset: 0; background: var(--loading-mask); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); z-index: 10500; align-items: center; justify-content: center; }
-/* 启动阶段: display:flex 但 opacity:0, 300ms 后 fade in. 快请求 (JS 就绪 + 首屏 api <300ms 完成) 全程 opacity=0 → 无感 */
-#globalLoading.boot-visible { opacity: 0; animation: bootLoadingFadeIn .2s ease-out 300ms forwards; }
+/* 启动阶段: display:flex 但 opacity:0, 300ms 后 fade in. 保持非阻塞(不模糊遮罩/不拦截点击), 避免首屏转圈锁死感 */
+#globalLoading.boot-visible { opacity: 0; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; animation: bootLoadingFadeIn .2s ease-out 300ms forwards; }
 @keyframes bootLoadingFadeIn { to { opacity: 1; } }
 #globalLoading .spinner {
   position: relative; width: 52px; height: 52px; margin: 0 auto;
@@ -2167,9 +2176,9 @@ tr:has(.dropdown-menu.show) { position: relative; z-index: 60; }
    的触摸平移, 手机上长表单弹窗反而卡死无法滚动; 需要放行的滚动容器自行声明 pan-y(.modal-mask/.todo-fs-main) */
 html:has(body.no-scroll), html.no-scroll { overflow: hidden; height: 100%; }
 body.no-scroll { overflow: hidden; position: fixed; width: 100%; overscroll-behavior: none; }
-/* 启动阶段: body.booting 提供纯 CSS 滚动锁, 早于任何 JS. JS 就绪后由 lockBodyScroll 接管, 会移除此类 */
-html:has(body.booting) { overflow: hidden; height: 100%; }
-body.booting { overflow: hidden; position: fixed; width: 100%; touch-action: none; overscroll-behavior: none; }
+/* 启动阶段不再锁死页面滚动，避免首屏加载产生阻塞感 */
+html:has(body.booting) { overflow: auto; }
+body.booting { overflow: auto; }
 /* 遮罩自身也要阻止触摸手势: 兜底覆盖 body.no-scroll 未生效的手机浏览器 (如某些微信内核) */
 #globalLoading { touch-action: none; overscroll-behavior: contain; }
 .modal-box { background: var(--surface); border-radius: 10px; width: 100%; max-width: 440px; margin: auto; box-shadow: 0 10px 40px rgba(0,0,0,.2); animation: modalIn .2s ease; }
@@ -5298,6 +5307,136 @@ html[data-bg]:not([data-bg=""]) .bg-sp-row.root { border-left-color: #8b5cf6; }
 .bg-pick-thumb[data-bg="solid-slate"]  { background:#4a5568; }
 .bg-pick-thumb[data-bg="solid-mint"]   { background:#dcefe6; }
 .bg-pick-thumb[data-bg="solid-sky"]    { background:#ddeaf6; }
+
+/* ============ 待办顶部一行回车快录（PC/手机通用） ============ */
+.todo-quick-add {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 12px; padding: 6px 8px 6px 12px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+  transition: border-color .15s, box-shadow .15s;
+}
+.todo-quick-add:focus-within {
+  border-color: var(--brand-strong); box-shadow: 0 0 0 3px var(--brand-tint);
+}
+.todo-quick-add input {
+  flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text);
+  font-size: 14px; font-family: inherit; padding: 6px 2px; margin: 0; outline: none;
+}
+.todo-quick-add input::placeholder { color: var(--muted); }
+.todo-quick-add .btn { margin-bottom: 0; flex-shrink: 0; }
+
+/* ============ 全模块手机端渐进式披露（PC >640px 完全隐藏这些辅助元素） ============ */
+.pd-more-wrap { position: relative; display: none; flex-shrink: 0; }
+.pd-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 320; min-width: 156px;
+  display: none; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+  box-shadow: 0 12px 32px rgba(20,20,40,.18), 0 2px 8px rgba(20,20,40,.08);
+}
+.pd-pop.show { display: flex; }
+.pd-pop__item {
+  display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none;
+  color: var(--text); font-family: inherit; font-size: 13.5px; text-align: left;
+  padding: 9px 11px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+}
+.pd-pop__item:active, .pd-pop__item:hover { background: var(--surface-2); }
+.pd-toggle-btn {
+  display: none; align-items: center; justify-content: center; gap: 4px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--label);
+  border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600;
+  font-family: inherit; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.pd-expand-row {
+  display: none; width: 100%; margin-top: 8px; padding: 8px 12px;
+  border: 1px dashed var(--border-strong); background: var(--surface-2); color: var(--label);
+  border-radius: var(--r-sm); font-size: 12.5px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.pd-seg {
+  display: none; gap: 4px; padding: 4px; margin-bottom: 12px;
+  background: var(--surface-2); border-radius: 10px;
+}
+.pd-seg button {
+  flex: 1; border: 0; background: transparent; color: var(--muted);
+  font-size: 13px; font-weight: 700; padding: 7px 10px; border-radius: 8px;
+  font-family: inherit; cursor: pointer;
+}
+.pd-seg button.on {
+  background: var(--surface); color: var(--brand-text); box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.pd-view-bar { display: none; }
+.pd-view-tools:empty { display: none; }
+.pd-view-hidden { display: none !important; }
+.pd-view-head-hidden { display: none !important; }
+
+@media (max-width: 640px) {
+  .pd-more-wrap { display: inline-flex; }
+  .pd-toggle-btn { display: inline-flex; }
+  .pd-expand-row { display: block; }
+  .pd-seg { display: flex; }
+  .pd-m-hide { display: none !important; }
+  .pd-m-row-extra { display: none !important; }
+  .card:has(.pd-pop.show) { z-index: 120; overflow: visible; }
+
+  /* 图表/明细统一 Tab：Tab 与时间筛选独立成一行，位于两张面板之前 */
+  .pd-view-bar { display: block; margin-bottom: 10px; }
+  .pd-view-tabs { margin-bottom: 8px; }
+  .pd-view-tools { min-width: 0; }
+  .pd-view-tools .f-range-pills,
+  .pd-view-tools .w-range-pills,
+  .pd-view-tools .as-range-pills { width: 100%; }
+  .pd-view-tools .weight-chart-tools,
+  .pd-view-tools .as-head-tools { display: flex; width: 100%; margin: 0; flex: none; }
+  .pd-view-tools .as-head-tools { justify-content: space-between; }
+  .pd-view-tools .as-custom-months { width: 100%; margin-top: 8px; }
+
+  /* 待办：头部合并减重，不再隐藏滚动条横滑截断按钮 */
+  .todo-topbar { flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 14px; }
+  .todo-topbar__sub { display: none; }
+  .todo-topbar__actions { overflow: visible; padding: 0; }
+  .todo-hero { padding: 14px 16px; gap: 10px; }
+  .todo-hero__story { font-size: 18px; margin: 6px 0 4px; }
+  #todoFilter .pd-m-filter-extra { display: none; }
+  #todoFilter.pd-filter-open .pd-m-filter-extra { display: inline-flex; }
+  .todo-chart-card.pd-m-collapsed .todo-range#chartRange,
+  .todo-chart-card.pd-m-collapsed .todo-chart-summary,
+  .todo-chart-card.pd-m-collapsed #todoChart { display: none !important; }
+  .todo-chart-card.pd-m-collapsed .todo-chart-head { margin-bottom: 0; }
+
+  /* 仪表盘：空状态紧凑化 */
+  .dash-empty--svg { padding: 16px 12px; gap: 4px; }
+  .dash-empty--svg svg { width: 44px; height: 44px; }
+
+  /* 基金：分布环图默认折叠、顶栏收口；切换按钮独占一行，禁止与环图/图例横排撑破画面 */
+  .fund-topbar { flex-direction: row; align-items: center; justify-content: space-between; }
+  .fund-topbar__actions { overflow: visible; }
+  .fund-hero__donut { flex-wrap: wrap; gap: 10px; max-width: 100%; overflow: hidden; }
+  .fund-hero__donut > .pd-toggle-btn { flex: 0 0 100%; width: 100%; margin: 0; }
+  .fund-hero__donut.pd-m-collapsed { overflow: visible; }
+  .fund-hero__donut.pd-m-collapsed .fund-donut-wrap,
+  .fund-hero__donut.pd-m-collapsed .fund-donut-side { display: none !important; }
+  .fund-donut-wrap { width: 128px; height: 128px; max-width: 128px; flex: 0 0 128px; }
+  .fund-donut-wrap canvas { display: block; width: 100% !important; height: 100% !important; max-width: 128px; }
+  .fund-donut-side { flex: 1 1 0; min-width: 0; max-width: 200px; }
+  .pd-view-bar--fund { order: 2; }
+  .fund-main { display: contents; }
+  .fund-main > .card { order: 3; }
+  .pd-view-bar--fund ~ .fund-main > .card { order: 3; }
+  .fund-side > .card:first-child { order: 1; }
+  .fund-side > .push-card { order: 4; }
+  .fund-side > .card:last-child { order: 5; }
+
+  /* 体重：Tab 位于曲线卡与历史卡之前，筛选行固定在 Tab 下方 */
+  .pd-view-bar--weight { order: 0; }
+
+  /* 资产：年度目标详情按需展开；Tab 下方筛选对两张图共用 */
+  .as-goal.pd-m-collapsed .as-goal__grid { display: none; }
+
+  /* 定时任务 / 通知渠道：KPI 三列紧凑一行，顶栏收口 */
+  .mon-topbar { flex-direction: row; align-items: center; justify-content: space-between; }
+  .mon-kpis { gap: 8px; }
+  .mon-kpi { flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 10px; }
+  .mon-kpi__v { font-size: 18px; }
+}
 `;
 
 /**
@@ -5608,7 +5747,7 @@ document.addEventListener('click',function(e){
   return `<aside class="app-side">
     <a class="app-side__brand" href="/dashboard">
       <span class="app-side__logo" aria-hidden="true">${FAVICON_SVG}</span>
-      <span class="app-side__name"><b>生活 · 协作</b><small>定时推送</small></span>
+      <span class="app-side__name"><b>生活清单</b><small>协作 · 定时推送</small></span>
     </a>
     <div class="app-side__clock" id="brandClock" aria-live="off"></div>
     <nav class="app-side__nav">${sideNavHtml}</nav>

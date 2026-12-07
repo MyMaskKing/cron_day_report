@@ -1,4 +1,4 @@
-# cron_day_report
+# 生活清单（cron_day_report）
 
 基于 Cloudflare Workers 的**多用户个人生活面板 + 定时推送**服务。
 

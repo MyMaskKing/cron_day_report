@@ -220,6 +220,30 @@ async function register({ request, env }) {
     }
     throw err;
   }
+  // 新用户首次注册注入 1 组引导示例待办，帮助 30 秒内体验打卡与核心功能（可随时勾选/删除）
+  try {
+    const tz = parseOffset(await storage.settings.get('tz_offset'));
+    const todayStr = nowCN(Date.now(), tz).dateStr;
+    const rootId = await storage.todo.create(id, {
+      parent_id: null,
+      title: '欢迎使用生活清单！3 步开启体验',
+      child_due: 1,
+      created_by: id
+    });
+    const steps = [
+      '① 点我前面的圆圈打卡，体验完成动效',
+      '② 去「通知渠道」绑定邮箱或企业微信',
+      '③ 在「基金 / 体重 / 资产」里记下第一笔数据'
+    ];
+    for (const s of steps) {
+      await storage.todo.create(id, {
+        parent_id: rootId,
+        title: s,
+        due_date: todayStr,
+        created_by: id
+      });
+    }
+  } catch (_) {}
   return json({ success: true, message: '注册成功', user: { id, username, role: 'user' } });
 }
 

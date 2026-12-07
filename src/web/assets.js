@@ -2766,6 +2766,342 @@ function openMarkdownViewer(title, md, opts) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
+
+// ============ 全模块手机端渐进式披露（仅 <=640px 生效，PC 端完全保持原样） ============
+(function initMobileProgressiveDisclosure(){
+  function isMob(){ return window.innerWidth <= 640; }
+
+  // 1. 顶栏次级按钮收口为 ⋯ 菜单（代理点击原按钮，保留原 id 与状态文案）
+  function setupTopbarMore(actionsSel, hideIds){
+    var box = document.querySelector(actionsSel);
+    if (!box || box.querySelector('.pd-more-wrap')) return;
+    var targets = [];
+    hideIds.forEach(function(id){
+      var el = document.getElementById(id);
+      if (el && box.contains(el)) { el.classList.add('pd-m-hide'); targets.push(el); }
+    });
+    if (!targets.length) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'pd-more-wrap';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn sm gray pd-more-btn';
+    btn.setAttribute('aria-label', '更多操作');
+    btn.textContent = '⋯';
+    var pop = document.createElement('div');
+    pop.className = 'pd-pop';
+    wrap.appendChild(btn);
+    wrap.appendChild(pop);
+    box.appendChild(wrap);
+    btn.addEventListener('click', function(e){
+      e.stopPropagation();
+      var open = !pop.classList.contains('show');
+      document.querySelectorAll('.pd-pop.show').forEach(function(p){ p.classList.remove('show'); });
+      if (!open) return;
+      pop.innerHTML = '';
+      targets.forEach(function(t){
+        if (t.style.display === 'none') return;
+        var item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'pd-pop__item';
+        item.textContent = (t.textContent || '').trim() || t.getAttribute('title') || '操作';
+        item.addEventListener('click', function(){
+          pop.classList.remove('show');
+          t.click();
+        });
+        pop.appendChild(item);
+      });
+      pop.classList.add('show');
+    });
+  }
+
+  // 2. 长列表手机端默认显示前 5 条，支持展开全部
+  function setupListCollapse(listId, limit){
+    var list = document.getElementById(listId);
+    if (!list) return null;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pd-expand-row';
+    btn.style.display = 'none';
+    var expanded = false;
+    function sync(){
+      var items = Array.prototype.slice.call(list.children);
+      var showBtn = isMob() && items.length > limit;
+      items.forEach(function(el, idx){
+        el.classList.toggle('pd-m-row-extra', showBtn && !expanded && idx >= limit);
+      });
+      if (!showBtn) { btn.style.display = 'none'; return; }
+      btn.style.display = '';
+      btn.textContent = expanded ? '收起记录 ▲' : ('展开全部 (' + items.length + ' 条) ▾');
+    }
+    btn.addEventListener('click', function(){ expanded = !expanded; sync(); });
+    list.parentNode.insertBefore(btn, list.nextSibling);
+    new MutationObserver(sync).observe(list, { childList: true });
+    window.addEventListener('resize', sync);
+    sync();
+    return btn;
+  }
+
+  // 3. 手机端「图表 / 明细」左右 Tab：筛选行固定放在 Tab 下方，切页不消失；
+  //    tools 中的既有节点仅在手机端临时移入公共工具区，PC 恢复原父节点与位置，事件/值不重建。
+  function setupViewTabs(cfg){
+    var anchor = cfg.anchor;
+    if (!anchor || !cfg.panes || cfg.panes.some(function(p){ return !p; })) return;
+    var bar = document.createElement('div');
+    bar.className = 'pd-view-bar' + (cfg.name ? ' pd-view-bar--' + cfg.name : '');
+    var seg = document.createElement('div');
+    seg.className = 'pd-seg pd-view-tabs';
+    seg.innerHTML = '<button type="button" class="on" data-p="0">' + esc(cfg.labels[0]) + '</button>' +
+      '<button type="button" data-p="1">' + esc(cfg.labels[1]) + '</button>';
+    var toolsBox = document.createElement('div');
+    toolsBox.className = 'pd-view-tools';
+    bar.appendChild(seg);
+    bar.appendChild(toolsBox);
+    anchor.parentNode.insertBefore(bar, anchor);
+
+    var tools = (cfg.tools || []).filter(Boolean);
+    var originals = tools.map(function(el){
+      return { el: el, parent: el.parentNode, next: el.nextSibling };
+    });
+    var cur = 0;
+    var titleEl = cfg.titleEl || null;
+    var title = titleEl ? titleEl.textContent : '';
+    var heads = cfg.heads || (titleEl ? [titleEl.parentNode] : []);
+    var mobileHide = cfg.mobileHide || [];
+
+    function moveTools(mobile){
+      if (mobile) {
+        tools.forEach(function(el){ if (el.parentNode !== toolsBox) toolsBox.appendChild(el); });
+      } else {
+        originals.forEach(function(o){
+          if (o.el.parentNode === o.parent) return;
+          var ref = (o.next && o.next.parentNode === o.parent) ? o.next : null;
+          o.parent.insertBefore(o.el, ref);
+        });
+      }
+    }
+    function apply(){
+      var mob = isMob();
+      moveTools(mob);
+      cfg.panes.forEach(function(p, i){
+        p.classList.toggle('pd-view-hidden', mob && i !== cur);
+      });
+      if (titleEl) titleEl.textContent = mob ? cfg.labels[cur] : title;
+      heads.forEach(function(h){ h.classList.toggle('pd-view-head-hidden', mob); });
+      mobileHide.forEach(function(el){ if (el) el.classList.toggle('pd-view-head-hidden', mob); });
+    }
+    seg.addEventListener('click', function(e){
+      var b = e.target.closest && e.target.closest('button[data-p]');
+      if (!b) return;
+      cur = Number(b.getAttribute('data-p')) || 0;
+      seg.querySelectorAll('button').forEach(function(x, i){ x.classList.toggle('on', i === cur); });
+      apply();
+      var mob = isMob();
+      setTimeout(function(){
+        window.dispatchEvent(new Event('resize'));
+        if (window.Chart && typeof Chart.getChart === 'function') {
+          cfg.panes.forEach(function(p, i){
+            if (mob && i !== cur) return;
+            p.querySelectorAll('canvas').forEach(function(c){
+              try {
+                var inst = Chart.getChart(c);
+                if (inst && typeof inst.resize === 'function') inst.resize();
+              } catch(_) {}
+            });
+          });
+        }
+        if (typeof cfg.onChange === 'function') cfg.onChange(cur);
+      }, 60);
+    });
+    window.addEventListener('resize', apply);
+    apply();
+  }
+
+  function boot(){
+    document.addEventListener('click', function(){
+      document.querySelectorAll('.pd-pop.show').forEach(function(p){ p.classList.remove('show'); });
+    });
+
+    // 待办：顶栏收口 + 筛选条收口 + 图表折叠
+    setupTopbarMore('.todo-topbar__actions', ['viewToggle', 'tListBtn', 'displayOpts']);
+    var tFilter = document.getElementById('todoFilter');
+    if (tFilter && !tFilter.querySelector('.pd-filter-more')) {
+      var keep = { all: 1, planned: 1, cur: 1, done: 1 };
+      var hasExtraActive = false;
+      Array.prototype.slice.call(tFilter.querySelectorAll('button[data-filter]')).forEach(function(b){
+        if (!keep[b.getAttribute('data-filter')]) {
+          b.classList.add('pd-m-filter-extra');
+          if (b.classList.contains('active')) hasExtraActive = true;
+        }
+      });
+      if (hasExtraActive) tFilter.classList.add('pd-filter-open');
+      var fMore = document.createElement('button');
+      fMore.type = 'button';
+      fMore.className = 'pd-toggle-btn pd-filter-more';
+      fMore.textContent = hasExtraActive ? '收起 ▴' : '更多筛选 ▾';
+      fMore.addEventListener('click', function(){
+        var on = tFilter.classList.toggle('pd-filter-open');
+        fMore.textContent = on ? '收起 ▴' : '更多筛选 ▾';
+      });
+      tFilter.appendChild(fMore);
+    }
+    var tChartCard = document.querySelector('.todo-chart-card');
+    if (tChartCard) {
+      tChartCard.classList.add('pd-m-collapsed');
+      var tHead = tChartCard.querySelector('.todo-chart-title');
+      if (tHead) {
+        var cBtn = document.createElement('button');
+        cBtn.type = 'button';
+        cBtn.className = 'pd-toggle-btn';
+        cBtn.style.marginLeft = 'auto';
+        cBtn.textContent = '展开图表 ▾';
+        cBtn.addEventListener('click', function(){
+          var col = tChartCard.classList.toggle('pd-m-collapsed');
+          cBtn.textContent = col ? '展开图表 ▾' : '收起图表 ▴';
+          if (!col) setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 30);
+        });
+        tHead.appendChild(cBtn);
+      }
+    }
+
+    // 基金：顶栏收口 + 分布环图折叠 + 每日明细前 5 条收起
+    setupTopbarMore('.fund-topbar__actions', ['stratTopBtn']);
+    var fDonut = document.querySelector('.fund-hero__donut');
+    if (fDonut) {
+      fDonut.classList.add('pd-m-collapsed');
+      var fToggle = document.createElement('button');
+      fToggle.type = 'button';
+      fToggle.className = 'pd-toggle-btn';
+      fToggle.style.width = '100%';
+      fToggle.textContent = '查看资金分布占比 ▾';
+      fToggle.addEventListener('click', function(e){
+        e.stopPropagation();
+        var col = fDonut.classList.toggle('pd-m-collapsed');
+        fToggle.textContent = col ? '查看资金分布占比 ▾' : '收起资金分布占比 ▴';
+        if (!col) {
+          setTimeout(function(){
+            window.dispatchEvent(new Event('resize'));
+            if (window.chart && typeof window.chart.resize === 'function') {
+              try { window.chart.resize(); } catch(_) {}
+            }
+            var dc = document.getElementById('fundChart');
+            if (dc && window.Chart && typeof Chart.getChart === 'function') {
+              var inst = Chart.getChart(dc);
+              if (inst && typeof inst.resize === 'function') inst.resize();
+            }
+          }, 80);
+        }
+      });
+      fDonut.insertBefore(fToggle, fDonut.firstChild);
+    }
+    var fCollapseBtn = setupListCollapse('profitDayList', 5);
+
+    // 基金：手机端「收益曲线 / 每日明细」Tab，时间区间固定在 Tab 下方
+    var fMainCard = document.querySelector('.fund-main > .card');
+    var fChartPane = document.getElementById('profitChartWrap');
+    var fEmpty = document.getElementById('profitEmpty');
+    var fInsight = document.getElementById('profitInsight');
+    var fLegend = document.getElementById('profitLegend');
+    var fDayList = document.getElementById('profitDayList');
+    var fSubhead = fMainCard && fMainCard.querySelector('.fund-subhead');
+    if (fMainCard && fChartPane && fDayList && fSubhead) {
+      var fCurvePane = document.createElement('div');
+      fCurvePane.className = 'pd-pane-fund-chart';
+      [fEmpty, fLegend, fChartPane, fInsight].forEach(function(el){
+        if (el) fCurvePane.appendChild(el);
+      });
+      var fListPane = document.createElement('div');
+      fListPane.className = 'pd-pane-fund-list';
+      fListPane.appendChild(fSubhead);
+      fListPane.appendChild(fDayList);
+      if (fCollapseBtn) fListPane.appendChild(fCollapseBtn);
+      fMainCard.appendChild(fCurvePane);
+      fMainCard.appendChild(fListPane);
+      var fHead = fMainCard.querySelector('.fund-card-head');
+      var fRange = document.getElementById('fRangePills');
+      setupViewTabs({
+        anchor: fMainCard,
+        name: 'fund',
+        labels: ['收益曲线', '每日明细'],
+        titleEl: fHead && fHead.querySelector('h2'),
+        panes: [fCurvePane, fListPane],
+        tools: [fRange],
+        heads: [fHead],
+        mobileHide: [fSubhead]
+      });
+    }
+
+    // 体重：手机端「变化曲线 / 最近记录」Tab，时间区间与自定义日期固定在 Tab 下方
+    var wChartCard = document.querySelector('.weight-chart-card');
+    var wChartWrap = wChartCard && wChartCard.querySelector('.weight-chart-wrap');
+    var wInsight = document.getElementById('wInsight');
+    var wHistCard = document.querySelector('.weight-hist-card');
+    var wRecList = document.getElementById('recList');
+    var wRecCount = document.getElementById('recCountHint');
+    if (wChartCard && wChartWrap && wHistCard && wRecList) {
+      var wCurvePane = document.createElement('div');
+      wCurvePane.className = 'pd-pane-weight-chart';
+      wCurvePane.appendChild(wChartWrap);
+      if (wInsight) wCurvePane.appendChild(wInsight);
+      wChartCard.appendChild(wCurvePane);
+      var wListPane = document.createElement('div');
+      wListPane.className = 'pd-pane-weight-list';
+      wHistCard.parentNode.insertBefore(wListPane, wHistCard);
+      wListPane.appendChild(wHistCard);
+      setupListCollapse('recList', 5);
+      var wHead = wChartCard.querySelector('.weight-card-head');
+      var wTools = document.getElementById('weightChartTools');
+      setupViewTabs({
+        anchor: wChartCard,
+        name: 'weight',
+        labels: ['变化曲线', '最近记录'],
+        titleEl: wHead && wHead.querySelector('h2'),
+        panes: [wChartCard, wListPane],
+        tools: [wTools]
+      });
+    }
+
+    // 资产：年度目标详情折叠 + 双图表手机端切换
+    var asGoal = document.querySelector('.as-goal');
+    if (asGoal) {
+      asGoal.classList.add('pd-m-collapsed');
+      var gEdit = document.getElementById('goalEdit');
+      var gBtn = document.createElement('button');
+      gBtn.type = 'button';
+      gBtn.className = 'pd-toggle-btn';
+      gBtn.textContent = '目标详情 ▾';
+      gBtn.addEventListener('click', function(e){
+        e.stopPropagation();
+        var col = asGoal.classList.toggle('pd-m-collapsed');
+        gBtn.textContent = col ? '目标详情 ▾' : '收起详情 ▴';
+      });
+      if (gEdit && gEdit.parentNode) gEdit.parentNode.insertBefore(gBtn, gEdit.nextSibling);
+    }
+    var consumeCard = document.querySelector('.as-chart-card');
+    var netCanvas = document.getElementById('netChart');
+    var netCard = netCanvas && netCanvas.closest('.card');
+    if (consumeCard && netCard && consumeCard.parentNode === netCard.parentNode) {
+      var aHead = consumeCard.querySelector('.as-card-head');
+      var aTools = document.getElementById('afRangePills');
+      var aCustom = document.getElementById('afCustomBtn');
+      var aCustomBox = document.getElementById('afCustomMonths');
+      setupViewTabs({
+        anchor: consumeCard,
+        name: 'asset',
+        labels: ['每月变化', '净资产趋势'],
+        titleEl: aHead && aHead.querySelector('h2'),
+        heads: [aHead, netCard.querySelector('.as-card-head')],
+        panes: [consumeCard, netCard],
+        tools: [aHead && aHead.querySelector('.as-head-tools'), aCustomBox]
+      });
+    }
+
+    // 定时任务 & 通知渠道：顶栏批量按钮收口
+    setupTopbarMore('.mon-topbar__actions', ['runNow', 'chEnableAll', 'chDisableAll']);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
 `;
 
 // 登录页 JS
@@ -2868,6 +3204,30 @@ try {
     showMsg(msg, '密码已修改，请用新密码登录', true);
   }
 } catch (e) {}
+// 免注册界面与日报效果预览
+var lgPreviewBtn = document.getElementById('lgPreviewBtn');
+if (lgPreviewBtn) {
+  bindModal();
+  lgPreviewBtn.addEventListener('click', function(e) {
+    e.preventDefault();
+    openModal('生活清单 · 界面与日报预览',
+      '<div style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.6;">' +
+        '<div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">' +
+          '<strong style="color:var(--brand-text);">✅ 多级待办 + 家人免密协作</strong>' +
+          '<div class="muted" style="font-size:12.5px;margin-top:4px;">支持主任务/子任务拆解、循环提醒、一句话回车快录，还能生成免密链接发给家人一起打勾。</div>' +
+        '</div>' +
+        '<div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">' +
+          '<strong style="color:var(--brand-text);">📈 基金 · ⚖️ 体重 · 💰 资产 · 🖥️ 监控</strong>' +
+          '<div class="muted" style="font-size:12.5px;margin-top:4px;">基金每日净值收益走势、多成员体重趋势曲线、多钱包净资产月报与年度目标进度。</div>' +
+        '</div>' +
+        '<div style="padding:10px 12px;border-radius:10px;background:var(--brand-tint);border:1px solid var(--brand-border);">' +
+          '<strong style="color:var(--brand-text);">⏰ 每日定时推送示例（微信 / 邮件 / Webhook）</strong>' +
+          '<pre style="margin:6px 0 0;font-family:inherit;white-space:pre-wrap;font-size:12px;color:var(--text);">【今日生活日报】\\n• 待办：还差 2 件小事（交水电费、取快递）\\n• 体重：64.2 kg（较昨日 -0.2）\\n• 基金：今日预估 +128.40 元（+1.12%）</pre>' +
+        '</div>' +
+        '<div style="text-align:right;margin-top:4px;"><button type="button" class="btn sm" onclick="closeModal();var r=document.getElementById(\\'tabReg\\');if(r&&r.style.display!==\\'none\\')r.click();">去注册体验</button></div>' +
+      '</div>', null, true);
+  });
+}
 `;
 
 // 免登录修改密码页 JS
@@ -2981,7 +3341,7 @@ bindModal();
   function renderDash(groups){
     var box = document.getElementById('dashTodo');
     if (!box) return;
-    if (!groups.length) { box.innerHTML = '<p class="muted" style="margin:0;">今天没有到期任务。</p>'; return; }
+    if (!groups.length) { box.innerHTML = '<div class="dash-empty-inline"><span>今天没有到期任务</span><a class="btn sm gray" href="/todo">去待办看看</a></div>'; return; }
     box.innerHTML = '<div class="dash-groups">' + groups.map(function(gp){
       var od = gp.gdue < today;
       var folded = !gp.solo && !!dashFolded[gp.root.id];
@@ -8976,7 +9336,7 @@ function renderMonthlyTypeTotals(mtt) {
     var netColor = row.net < 0 ? ' style="color:var(--danger);font-weight:bold;"' : '';
     return '<tr><td data-label="月份">' + row.month + '</td>' + tds +
       '<td data-label="净资产"' + netColor + '>' + fmtMoney(row.net, {frac:2}) + '</td></tr>';
-  }).join('') || '<tr><td colspan="' + (types.length + 2) + '" class="muted">暂无记录</td></tr>';
+  }).join('') || '<tr><td colspan="' + (types.length + 2) + '" class="muted cell-empty">暂无记录</td></tr>';
 }
 function assetCssVar(name, fallback) {
   var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -9030,7 +9390,7 @@ function renderMonthTable(wlist, records) {
       '<td data-label="更新时间" class="muted">' + fmtDbTime(r.created_at) + '</td>' +
       '<td data-label="操作"><button class="btn sm gray" onclick="recEditRow(' + r.id + ')">修改</button> ' +
         '<button class="btn sm danger" onclick="recDelRow(' + r.id + ')">删除</button></td></tr>';
-  }).join('') || '<tr><td colspan="6" class="muted">暂无记录</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="muted cell-empty">暂无记录</td></tr>';
 }
 
 // 录入/修改某月记录。preset: 预填 { balance | total, profit }
@@ -17192,6 +17552,33 @@ bindClickBusy(document.getElementById('pushSend'), async function(){
     if (String(e.message).indexOf('登录')>=0) navTo('/login');
     else todoFsBootFail(function(){ location.reload(); }, e.message || '清单没加载出来');
   }
+})();
+
+// 顶栏「一句话回车快录」：直接以今日到期添加顶层任务
+(function bindTodoQuickAdd() {
+  var inp = document.getElementById('todoQuickInput');
+  var btn = document.getElementById('todoQuickBtn');
+  if (!inp || !btn) return;
+  async function submitQuick() {
+    var title = (inp.value || '').trim();
+    if (!title) { inp.focus(); return; }
+    btn.disabled = true;
+    try {
+      await api('/api/todo', { method: 'POST', body: { title: title, due_date: todayStr() }, silent: true });
+      inp.value = '';
+      await loadTodos();
+      await loadChart();
+      todoToast('已添加今日待办');
+    } catch (err) {
+      alertModal(err.message || '添加失败', { ok: false });
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  btn.addEventListener('click', submitQuick);
+  inp.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitQuick(); }
+  });
 })();
 
 // ===== 待办全屏背景：底部弹层 + 实时预览卡片，保存后仅待办全屏生效 =====
