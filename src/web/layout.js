@@ -3303,6 +3303,8 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 @keyframes todo-spin { to { transform: rotate(360deg); } }
 @media (max-width: 640px) {
   .todo-chart-head { align-items: flex-start; }
+  /* 手机端不展示待办趋势图放大入口，避免标题操作区误触；PC 保留 */
+  .chart-fs-btn--todo { display: none !important; }
   #chartRange { width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   #chartRange::-webkit-scrollbar { display: none; }
   #chartRange button { flex-shrink: 0; }
@@ -5471,7 +5473,9 @@ html[data-bg]:not([data-bg=""]) .bg-sp-row.root { border-left-color: #8b5cf6; }
   #todoFilter.pd-filter-open .pd-m-filter-extra { display: inline-flex; }
   .todo-chart-card.pd-m-collapsed .todo-range#chartRange,
   .todo-chart-card.pd-m-collapsed .todo-chart-summary,
-  .todo-chart-card.pd-m-collapsed #todoChart { display: none !important; }
+  .todo-chart-card.pd-m-collapsed #todoChart {
+    display: none !important;
+  }
   .todo-chart-card.pd-m-collapsed .todo-chart-head { margin-bottom: 0; }
 
   /* 仪表盘：空状态紧凑化 */

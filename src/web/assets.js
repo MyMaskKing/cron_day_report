@@ -2054,6 +2054,7 @@ function initChartFullscreen() {
     var btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'chart-fs-btn'; btn.title = '放大查看'; btn.innerHTML = ICONS.fs_expand;
     btn.addEventListener('click', function(e){ e.stopPropagation(); openChartFullscreen(cv); });
+    if (cv.id === 'todoChart') btn.classList.add('chart-fs-btn--todo');
     wrap.appendChild(btn);
   });
 }
