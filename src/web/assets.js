@@ -3051,13 +3051,14 @@ function openMarkdownViewer(title, md, opts) {
       setupListCollapse('recList', 5);
       var wHead = wChartCard.querySelector('.weight-card-head');
       var wTools = document.getElementById('weightChartTools');
+      var wCustomDates = document.getElementById('wCustomDates');
       setupViewTabs({
         anchor: wChartCard,
         name: 'weight',
         labels: ['变化曲线', '最近记录'],
         titleEl: wHead && wHead.querySelector('h2'),
         panes: [wChartCard, wListPane],
-        tools: [wTools]
+        tools: [wTools, wCustomDates]
       });
     }
 
@@ -8365,10 +8366,10 @@ function initFilter() {
   var customBtn = document.getElementById('wCustomDateBtn');
   var customBox = document.getElementById('wCustomDates');
   restoreSelectPref(sel, 'weightRangePreset');
-  function syncRangePills(){
+  function syncRangePills(customActive){
     if (!pills) return;
     pills.querySelectorAll('button[data-val]').forEach(function(b){
-      b.classList.toggle('active', b.dataset.val === sel.value);
+      b.classList.toggle('active', customActive !== true && b.dataset.val === sel.value);
     });
   }
   if (pills) {
@@ -8377,6 +8378,8 @@ function initFilter() {
       var b = e.target.closest('button[data-val]');
       if (!b) return;
       sel.value = b.dataset.val;
+      if (customBox) customBox.style.display = 'none';
+      if (customBtn) customBtn.classList.remove('active');
       syncRangePills();
       saveSelectPref(sel, 'weightRangePreset');
       applyPreset();
@@ -8387,6 +8390,7 @@ function initFilter() {
       var show = customBox.style.display === 'none';
       customBox.style.display = show ? 'flex' : 'none';
       customBtn.classList.toggle('active', show);
+      syncRangePills(show);
     });
   }
   document.querySelectorAll('.w-step-btn').forEach(function(btn){
@@ -8405,8 +8409,8 @@ function initFilter() {
     applyFilter();
   }
   sel.addEventListener('change', function(){ syncRangePills(); saveSelectPref(sel, 'weightRangePreset'); applyPreset(); });
-  document.getElementById('fStart').addEventListener('change', applyFilter);
-  document.getElementById('fEnd').addEventListener('change', applyFilter);
+  document.getElementById('fStart').addEventListener('change', function(){ syncRangePills(true); applyFilter(); });
+  document.getElementById('fEnd').addEventListener('change', function(){ syncRangePills(true); applyFilter(); });
   applyPreset(); // 默认本月（偏好恢复后即按记忆值）
 }
 
@@ -9602,10 +9606,10 @@ function initAssetFilter() {
   var customBtn = document.getElementById('afCustomBtn');
   var customBox = document.getElementById('afCustomMonths');
   restoreSelectPref(sel, 'assetRangePreset');
-  function syncPills(){
+  function syncPills(customActive){
     if (!pills) return;
     Array.prototype.forEach.call(pills.querySelectorAll('button[data-val]'), function(b){
-      b.classList.toggle('active', b.dataset.val === sel.value);
+      b.classList.toggle('active', customActive !== true && b.dataset.val === sel.value);
     });
   }
   function fillPreset(){
@@ -9623,6 +9627,8 @@ function initAssetFilter() {
       var b = e.target.closest('button[data-val]');
       if (!b) return;
       sel.value = b.dataset.val;
+      if (customBox) customBox.classList.remove('is-open');
+      if (customBtn) customBtn.classList.remove('active');
       syncPills();
       saveSelectPref(sel, 'assetRangePreset');
       applyPreset();
@@ -9633,11 +9639,12 @@ function initAssetFilter() {
       var show = !customBox.classList.contains('is-open');
       customBox.classList.toggle('is-open', show);
       customBtn.classList.toggle('active', show);
+      syncPills(show);
     });
   }
   sel.addEventListener('change', function(){ syncPills(); saveSelectPref(sel, 'assetRangePreset'); applyPreset(); });
-  document.getElementById('afStart').addEventListener('change', applyAssetFilter);
-  document.getElementById('afEnd').addEventListener('change', applyAssetFilter);
+  document.getElementById('afStart').addEventListener('change', function(){ syncPills(true); applyAssetFilter(); });
+  document.getElementById('afEnd').addEventListener('change', function(){ syncPills(true); applyAssetFilter(); });
   applyPreset();
 }
 // 推送配置（资产月报）

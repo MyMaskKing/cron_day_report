@@ -1047,7 +1047,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 .w-range-pills button.active { background: var(--surface); color: var(--brand-text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .w-range-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.w-custom-dates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.w-custom-dates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin: 0 0 10px; }
 
 /* 紧凑快速打卡条：Demo 同款轻快胶囊布局 */
 .weight-quick-bar { padding: 14px 18px; margin-bottom: 16px; background: var(--surface); }
@@ -1210,7 +1210,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .w-range-pills::-webkit-scrollbar { display: none; }
   .w-range-pills button { flex-shrink: 0; }
   .w-custom-btn { flex: 0 0 auto; white-space: nowrap; }
-  .weight-date-input { width: 100%; flex: none; }
+  .weight-date-input { width: 100%; flex: 1 1 0; min-width: 0; }
+  #wCustomDates { width: 100%; margin: 0; justify-content: space-between; gap: 8px; }
   .weight-chart-wrap { min-height: 180px; }
   /* 收紧双栏间距与智能分析留白 */
   .weight-layout { gap: 10px; }

@@ -1042,12 +1042,12 @@ function weightPage(user) {
                 <option value="month">本月</option>
                 <option value="year">本年</option>
               </select>
-              <div class="w-custom-dates" id="wCustomDates" style="display:none;">
-                <input id="fStart" type="date" class="weight-date-input">
-                <span class="muted">至</span>
-                <input id="fEnd" type="date" class="weight-date-input">
-              </div>
             </div>
+          </div>
+          <div class="w-custom-dates" id="wCustomDates" style="display:none;">
+            <input id="fStart" type="date" class="weight-date-input">
+            <span class="muted">至</span>
+            <input id="fEnd" type="date" class="weight-date-input">
           </div>
           <div class="weight-chart-wrap">
             <canvas id="weightChart" style="max-height:340px;"></canvas>
