@@ -683,6 +683,9 @@ private fun AppShell(
                         // 关闭系统滚动条：网页 CSS 在 WebView 内不可靠，滚动时浮现的系统条会遮挡内容
                         isVerticalScrollBarEnabled = false
                         isHorizontalScrollBarEnabled = false
+                        // 关闭系统自动填充框架：Bitwarden 等 autofill 服务对 WebView 密码框会在每次输入时
+                        // 重复弹窗并抢占焦点收起键盘；禁用后仍可走辅助功能服务或手动粘贴填充
+                        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(
                                 view: WebView, request: WebResourceRequest
