@@ -1600,6 +1600,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-pane { display: none; }
 .as-pane.is-on { display: block; }
 
+/* 手机端低频分析卡整行折叠条：PC/平板隐藏，仅 ≤640 由 JS 注入后显形 */
+.as-collapse-bar { display: none; }
+
 @media (max-width: 1023px) {
   .as-layout { grid-template-columns: 1fr; }
 }
@@ -1676,6 +1679,35 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   /* 钱包卡标题行手机保持一行，按钮不被挤下 */
   .as-card-head { flex-wrap: nowrap; }
   .as-card-head .btn { white-space: nowrap; }
+  /* 低频分析卡手机端折叠：品牌图标摘要行，视觉语言对齐推送卡 details */
+  .as-collapse-bar {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; border: 0; background: transparent; padding: 0;
+    font-family: inherit; text-align: left; cursor: pointer; color: var(--text-strong);
+  }
+  .as-collapse-bar__ic {
+    width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
+    background: var(--brand-tint); color: var(--brand-text);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .15s ease;
+  }
+  .as-collapse-bar__ic svg { width: 16px; height: 16px; }
+  .as-collapse-bar:active .as-collapse-bar__ic { transform: scale(.94); }
+  .as-collapse-bar__title { font-size: 14.5px; font-weight: 700; }
+  .as-collapse-bar__chev {
+    margin-left: auto; width: 17px; height: 17px; color: var(--faint);
+    transition: transform .2s; flex-shrink: 0;
+  }
+  .as-collapse-card:not(.pd-m-collapsed) .as-collapse-bar__chev { transform: rotate(180deg); }
+  /* 折叠态：卡片只留摘要行，padding 归零由行内撑，与推送卡折叠态同构 */
+  .as-collapse-card.pd-m-collapsed { padding: 0; }
+  .as-collapse-card.pd-m-collapsed > *:not(.as-collapse-bar) { display: none !important; }
+  .as-collapse-card.pd-m-collapsed .as-collapse-bar { padding: 12px 15px; }
+  /* 展开态：摘要行作为卡内小标题，与下方内容留分隔间距 */
+  .as-collapse-card:not(.pd-m-collapsed) .as-collapse-bar { padding: 0 0 10px; }
+  /* 摘要行已承载卡标题，隐藏内部重名 h2 去重；类型卡提示 span 保留（选中类型时常驻金额占比） */
+  .as-type-card .as-card-head h2 { display: none; }
+  .as-composition-card .as-card-head { display: none; }
 }
 
 /* ========== 待办看板外壳（2026-11）：topbar + Hero + 全宽清单。

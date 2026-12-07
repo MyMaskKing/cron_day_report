@@ -1476,7 +1476,7 @@ function assetPage(user) {
         </div>
         </div>
       </section>
-      <section class="card">
+      <section class="card as-composition-card">
         <div class="as-card-head"><h2><span id="compTitle">最新月资产构成</span><span class="asset-title-year" id="compYear"></span></h2></div>
         <p class="asset-desc">按钱包类型汇总，信用支付单独作为负债展示。</p>
         <div class="asset-composition as-composition">
@@ -1498,7 +1498,7 @@ function assetPage(user) {
       <p class="asset-small" style="margin-top:8px;">投资钱包保留本金/持有收益；信用支付计为负债；每个钱包仍可单独录入、编辑、查看记录和生成免密链接。</p>
     </div>
 
-    <div class="card">
+    <div class="card as-records-card">
       <div class="as-tabs">
         <button type="button" class="is-on" data-pane="mtt">月度各类型合计</button>
         <button type="button" data-pane="rec">月度记录</button>

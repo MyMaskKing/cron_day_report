@@ -2922,6 +2922,37 @@ function openMarkdownViewer(title, md, opts) {
     apply();
   }
 
+  // 4. 手机端低频分析卡整行折叠：品牌图标摘要行（与推送卡同语言），PC 端摘要行隐藏、内容常显。
+  //    隐藏容器内初始化的 canvas 尺寸为 0，展开后对卡内 Chart 实例统一 resize 兜底。
+  function setupMobileCollapse(sel, title, iconSvg){
+    var card = document.querySelector(sel);
+    if (!card) return;
+    card.classList.add('as-collapse-card', 'pd-m-collapsed');
+    var bar = document.createElement('button');
+    bar.type = 'button';
+    bar.className = 'as-collapse-bar';
+    bar.innerHTML =
+      '<span class="as-collapse-bar__ic">' + iconSvg + '</span>' +
+      '<span class="as-collapse-bar__title">' + esc(title) + '</span>' +
+      ICONS.chevron.replace('<svg ', '<svg class="as-collapse-bar__chev" ');
+    bar.addEventListener('click', function(e){
+      e.stopPropagation();
+      var collapsed = card.classList.toggle('pd-m-collapsed');
+      if (!collapsed && window.Chart) {
+        setTimeout(function(){
+          card.querySelectorAll('canvas').forEach(function(c){
+            try {
+              var inst = Chart.getChart(c);
+              if (inst && typeof inst.resize === 'function') inst.resize();
+            } catch(_) {}
+          });
+          window.dispatchEvent(new Event('resize'));
+        }, 60);
+      }
+    });
+    card.insertBefore(bar, card.firstChild);
+  }
+
   function boot(){
     document.addEventListener('click', function(){
       document.querySelectorAll('.pd-pop.show').forEach(function(p){ p.classList.remove('show'); });
@@ -3101,6 +3132,14 @@ function openMarkdownViewer(title, md, opts) {
         tools: [aHead && aHead.querySelector('.as-head-tools'), aCustomBox]
       });
     }
+
+    // 资产：三张低频分析/明细表手机端默认折叠为精致摘要行（PC 端摘要行隐藏、内容常显）
+    setupMobileCollapse('.as-type-card', '钱都放在哪',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>');
+    setupMobileCollapse('.as-composition-card', '最新月资产构成',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>');
+    setupMobileCollapse('.as-records-card', '月度明细',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>');
 
     // 定时任务 & 通知渠道：顶栏批量按钮收口
     setupTopbarMore('.mon-topbar__actions', ['runNow', 'chEnableAll', 'chDisableAll']);
