@@ -1494,10 +1494,31 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-range-pills button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
 .as-range-pills button.active { background: var(--surface); color: var(--brand-text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .as-range-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.as-custom-months { display: none; align-items: center; gap: 8px; flex-wrap: nowrap; font-size: 12px; color: var(--muted); }
+.as-custom-months { display: none; align-items: center; gap: 8px; flex-wrap: nowrap; font-size: 11px; color: var(--faint); margin: 0 0 8px; }
 .as-custom-months.is-open { display: flex; }
-.as-custom-months label { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; margin: 0; white-space: nowrap; }
-.as-custom-months input { width: auto; min-width: 0; margin: 0; padding: 5px 8px; font-size: 12px; border-radius: 8px; }
+.as-custom-months label {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 26px; gap: 5px; flex: 0 1 auto; min-width: 0; margin: 0;
+  line-height: 1; white-space: nowrap;
+}
+.as-custom-months input {
+  width: 112px; height: 26px; flex: 0 0 112px; min-width: 0; margin: 0; padding: 0 8px;
+  font-size: 11.5px; font-weight: 600; line-height: 26px; font-variant-numeric: tabular-nums;
+  color: var(--muted-2); text-align: center; letter-spacing: .1px;
+  border: 0; border-radius: 999px; background: var(--surface-2);
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.as-custom-months input:hover { color: var(--brand-text); background: var(--hover-brand); }
+.as-custom-months input:focus {
+  color: var(--brand-text); background: var(--surface);
+  box-shadow: 0 0 0 2px var(--brand-tint), 0 0 0 1px var(--brand-border);
+}
+.as-custom-months input::-webkit-datetime-edit { padding: 0; line-height: 24px; }
+.as-custom-months input::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+.as-custom-months input::-webkit-calendar-picker-indicator {
+  width: 13px; height: 13px; margin: 0 0 0 2px; padding: 0; opacity: .38; cursor: pointer;
+}
+.as-custom-months input:hover::-webkit-calendar-picker-indicator { opacity: .68; }
 .as-insight-pill { padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
 .as-insight-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .as-insight-msg { margin: 0; }
@@ -1606,9 +1627,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-range-pills::-webkit-scrollbar { display: none; }
   .as-range-pills button { flex-shrink: 0; }
   .as-custom-btn { flex: 0 0 auto; white-space: nowrap; }
-  .as-custom-months.is-open { display: flex; flex-wrap: nowrap; gap: 6px; }
-  .as-custom-months label { flex: 1 1 0; gap: 4px; }
-  .as-custom-months input { width: auto; flex: 1 1 auto; padding: 5px 6px; font-size: 11.5px; }
+  .as-custom-months.is-open { display: flex; flex-wrap: nowrap; gap: 5px; margin-bottom: 4px; }
+  .as-custom-months label { flex: 1 1 0; gap: 4px; min-width: 0; }
+  .as-custom-months input { width: 100%; min-width: 0; flex: 1 1 auto; padding: 0 6px; font-size: 11px; }
   .as-wallet-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; padding: 10px 12px; }
   .as-wallet-main { grid-column: 1; grid-row: 1; }
   .as-wallet-money { grid-column: 2; grid-row: 1; text-align: right; }
