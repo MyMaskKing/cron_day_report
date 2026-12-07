@@ -1054,7 +1054,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 .w-custom-dates .weight-date-input {
   width: 112px; height: 26px; flex: 0 0 112px; margin: 0; padding: 0 8px;
-  font-size: 11.5px; font-weight: 600; line-height: 26px; font-variant-numeric: tabular-nums;
+  font-size: 11.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
   color: var(--muted-2); text-align: center; letter-spacing: .1px;
   border: 0; border-radius: 999px; background: var(--surface-2);
   transition: background .15s, color .15s, box-shadow .15s;
@@ -1499,11 +1499,11 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-custom-months label {
   display: inline-flex; align-items: center; justify-content: center;
   height: 26px; gap: 5px; flex: 0 1 auto; min-width: 0; margin: 0;
-  line-height: 1; white-space: nowrap;
+  line-height: 26px; white-space: nowrap;
 }
 .as-custom-months input {
   width: 112px; height: 26px; flex: 0 0 112px; min-width: 0; margin: 0; padding: 0 8px;
-  font-size: 11.5px; font-weight: 600; line-height: 26px; font-variant-numeric: tabular-nums;
+  font-size: 11.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
   color: var(--muted-2); text-align: center; letter-spacing: .1px;
   border: 0; border-radius: 999px; background: var(--surface-2);
   transition: background .15s, color .15s, box-shadow .15s;
@@ -1513,8 +1513,20 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   color: var(--brand-text); background: var(--surface);
   box-shadow: 0 0 0 2px var(--brand-tint), 0 0 0 1px var(--brand-border);
 }
-.as-custom-months input::-webkit-datetime-edit { padding: 0; line-height: 24px; }
-.as-custom-months input::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+.as-custom-months input::-webkit-datetime-edit {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; padding: 0; margin: 0; line-height: 1;
+}
+.as-custom-months input::-webkit-datetime-edit-fields-wrapper {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; margin: 0; line-height: 1;
+}
+.as-custom-months input::-webkit-datetime-edit-year-field,
+.as-custom-months input::-webkit-datetime-edit-month-field,
+.as-custom-months input::-webkit-datetime-edit-text {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; margin: 0; line-height: 1; vertical-align: middle;
+}
 .as-custom-months input::-webkit-calendar-picker-indicator {
   width: 13px; height: 13px; margin: 0 0 0 2px; padding: 0; opacity: .38; cursor: pointer;
 }
