@@ -11,15 +11,17 @@ import { resolveBaseUrl } from '../config.js';
 import {
   kvSetEmailCode, kvGetEmailCode, kvPutEmailCode, kvDelEmailCode,
   kvSetPwdReset, kvGetPwdReset, kvDelPwdReset,
-  kvEmailRateBlocked, kvEmailRateMark
+  kvEmailRateBlocked, kvEmailRateMark,
+  kvDeleteSession, kvListUserSessionTokens, kvDeleteUserSession
 } from '../storage/kv-store.js';
 import {
   getMailGateway, sendSystemMail, isValidEmail, verificationMailText, resetPasswordMailText
 } from '../services/mail-gateway.service.js';
 import {
-  createSession, destroySession, getSession,
+  createSession, destroySession, getSession, enforceLoginLimit,
   getTokenFromRequest, buildSessionCookie, buildClearCookie
 } from '../auth/session.js';
+import { detectDevice, describeDevice, clientIp } from '../auth/device.js';
 
 // 邮箱归一化（校验复用 mail-gateway.service 的 isValidEmail，全站同口径）
 function normalizeEmail(s) {
@@ -36,6 +38,18 @@ const CODE_RATE = { cooldownSec: 60, windowSec: 3600, windowMax: 5 };
 const RESET_RATE = { cooldownSec: 60, windowSec: 3600, windowMax: 3 };
 const CODE_TTL = 600;      // 验证码 10 分钟
 const RESET_TOKEN_TTL = 3600; // 重置链接 1 小时
+// 登录设备限制模式：multi=不限 / single=仅一台 / three=三端各一台
+const LOGIN_LIMITS = ['multi', 'single', 'three'];
+// 在线会话分页：默认/上限；cursor 为 base64 编码的有效会话数组偏移量，非法值回第一页
+const SESSION_PAGE_DEFAULT = 20;
+const SESSION_PAGE_MAX = 50;
+function decodeSessionCursor(cursor) {
+  if (!cursor) return 0;
+  try {
+    const n = parseInt(atob(String(cursor)), 10);
+    return Number.isInteger(n) && n >= 0 ? n : 0;
+  } catch { return 0; }
+}
 
 /**
  * 校验并消费邮箱验证码（通过即删除；错码累计 5 次作废，回写不延长原有效期）
@@ -270,7 +284,14 @@ async function login({ request, env }) {
   const ok = await verifyPassword(password, user.password_hash);
   if (!ok) return error('用户名或密码错误', 401);
 
-  const token = await createSession(env, user);
+  // 登录限制：按用户模式先清旧会话（single=全清 / three=同端顶替），再建新会话
+  const device = detectDevice(request);
+  await enforceLoginLimit(env, user, device);
+  const token = await createSession(env, user, {}, {
+    device,
+    device_label: describeDevice(request, device),
+    ip: clientIp(request)
+  });
   // 记录最后登录时间 (UTC now); 用于超管用户管理页展示
   await storage.users.updateLastLogin(user.id);
   const defaultHome = DEFAULT_HOMES.includes(user.default_home) ? user.default_home : 'todo';
@@ -331,6 +352,7 @@ async function getProfile({ request, env }) {
     // NULL=从未入库：前端据此把本机旧缓存选择首次上云，不用全默认冲掉老用户习惯
     todo_view_opts: u.todo_view_opts == null ? null : normalizeTodoViewOpts(u.todo_view_opts),
     default_home: DEFAULT_HOMES.includes(u.default_home) ? u.default_home : 'todo',
+    login_limit: LOGIN_LIMITS.includes(u.login_limit) ? u.login_limit : 'multi',
     motto: u.motto || '',
     motto_style: MOTTO_STYLES.includes(u.motto_style) ? u.motto_style : 'a',
     motto_freq: normalizeMottoFreq(parseMottoJson(u.motto_freq))
@@ -692,7 +714,14 @@ async function quickLoginByToken({ request, env, params }) {
   };
   // 该用户开启限制则会话仅能访问对应模块页；关闭则为完整会话
   const extra = user.restrict_quicklogin ? { quicklogin_module: MODULE_OF[kind] } : {};
-  const sessionToken = await createSession(env, user, extra);
+  // 免密快速登录同样签发正式会话，受同一登录限制策略约束
+  const device = detectDevice(request);
+  await enforceLoginLimit(env, user, device);
+  const sessionToken = await createSession(env, user, extra, {
+    device,
+    device_label: describeDevice(request, device),
+    ip: clientIp(request)
+  });
   // 免密链接换正式会话也算一次登录; 用户管理页可据此定位活跃度
   await storage.users.updateLastLogin(user.id);
   return json(
@@ -712,6 +741,90 @@ async function updateTodoAutoParent({ request, env }) {
   const body = await request.json().catch(() => ({}));
   const storage = getStorage(env);
   await storage.users.updateTodoAutoParent(session.user_id, body.enabled ? 1 : 0);
+  return json({ success: true, message: '设置已保存' });
+}
+
+/**
+ * GET /api/auth/sessions  当前账号在线会话列表
+ * 仅返回 usession 索引内且未过期的会话；超管 impersonate 复用 token 不写索引，不会出现
+ */
+async function listSessions({ request, env, url }) {
+  const token = getTokenFromRequest(request);
+  const session = await getSession(env, token);
+  if (!session) return error('未登录', 401);
+  const storage = getStorage(env);
+  const u = await storage.users.findById(session.user_id);
+  const mode = u && LOGIN_LIMITS.includes(u.login_limit) ? u.login_limit : 'multi';
+  // 分页参数：limit 越界回退默认并封顶；cursor 解码失败回第一页
+  let limit = parseInt(url.searchParams.get('limit'), 10);
+  if (!Number.isInteger(limit) || limit < 1) limit = SESSION_PAGE_DEFAULT;
+  limit = Math.min(limit, SESSION_PAGE_MAX);
+  const offset = decodeSessionCursor(url.searchParams.get('cursor'));
+  const tokens = await kvListUserSessionTokens(env.KV, session.user_id);
+  // 并发读取会话详情（N 次 KV get 并行，避免串行等待）
+  const settled = await Promise.all(tokens.map(async (t) => ({ t, s: await getSession(env, t) })));
+  const sessions = [];
+  for (const { t, s } of settled) {
+    if (!s) {
+      // 过期/已踢的残留索引：展示过滤并 best-effort 清理，失败静默（TTL 兜底自愈）
+      try { await kvDeleteUserSession(env.KV, session.user_id, t); } catch { /* 忽略 */ }
+      continue;
+    }
+    sessions.push({
+      token: t,
+      device: s.device || 'pc',
+      device_label: s.device_label || '未知设备',
+      ip: s.ip || '',
+      login_at: s.login_at || 0,
+      current: t === token
+    });
+  }
+  // 稳定全序：login_at 倒序，同秒以 token 字典序兜底，保证翻页不重复/不遗漏
+  sessions.sort((a, b) =>
+    (b.login_at - a.login_at) || (a.token < b.token ? -1 : a.token > b.token ? 1 : 0));
+  // 对过滤后的有效会话内存切片（残留清理仍面向全量索引，不受分页影响）
+  const total = sessions.length;
+  const start = Math.min(offset, total);
+  const page = sessions.slice(start, start + limit);
+  const nextOffset = start + page.length;
+  const has_more = nextOffset < total;
+  return json({
+    success: true, mode, total, has_more,
+    next_cursor: has_more ? btoa(String(nextOffset)) : null,
+    sessions: page
+  });
+}
+
+/**
+ * DELETE /api/auth/sessions/:token  踢出指定会话
+ * 目标必须在本用户会话索引内（防越权）；当前会话请走 /api/auth/logout
+ */
+async function kickSession({ request, env, params }) {
+  const token = getTokenFromRequest(request);
+  const session = await getSession(env, token);
+  if (!session) return error('未登录', 401);
+  const target = params.token;
+  if (!target) return error('参数错误', 400);
+  if (target === token) return error('当前设备请使用退出登录', 400);
+  const tokens = await kvListUserSessionTokens(env.KV, session.user_id);
+  if (!tokens.includes(target)) return error('会话不存在或已失效', 404);
+  await kvDeleteSession(env.KV, target);
+  await kvDeleteUserSession(env.KV, session.user_id, target);
+  return json({ success: true, message: '已踢出该设备' });
+}
+
+/**
+ * PUT /api/auth/login-limit  登录设备限制模式  body: { mode: 'multi'|'single'|'three' }
+ * 只影响此后的新登录，不回溯清理存量会话
+ */
+async function updateLoginLimit({ request, env }) {
+  const token = getTokenFromRequest(request);
+  const session = await getSession(env, token);
+  if (!session) return error('未登录', 401);
+  const body = await request.json().catch(() => ({}));
+  if (!LOGIN_LIMITS.includes(body.mode)) return error('登录限制模式非法', 400);
+  const storage = getStorage(env);
+  await storage.users.updateLoginLimit(session.user_id, body.mode);
   return json({ success: true, message: '设置已保存' });
 }
 
@@ -838,7 +951,8 @@ export {
   sendEmailCode, bindEmail, forgotPassword, resetTokenStatus, passwordReset,
   updateQuickloginRestrict, updateShowQuickloginButton,
   updateTheme, updateBg, updateTodoAutoParent, updateTodoViewList, updateTodoViewOpts, updateMotto, markMottoSeen,
-  updateDefaultHome
+  updateDefaultHome,
+  listSessions, kickSession, updateLoginLimit
 };
 // 免密页服务端直出主人偏好复用：背景合法值与视图循环归一化（勿在页面层另造字面量）
 export { BG_THEMES, normalizeTodoViewList };

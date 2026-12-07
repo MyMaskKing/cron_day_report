@@ -4,6 +4,9 @@
  */
 
 const SESSION_PREFIX = 'session:';
+// 用户级会话索引：usession:<uid>:<token>，与 session:<token> 双写、同 TTL，
+// 用于按用户列出在线会话与登录限制顶替；值固定 '1'，权威数据仍在 session: 键
+const USER_SESSION_PREFIX = 'usession:';
 const WSHARE_PREFIX = 'wshare:';
 const NAV_PREFIX = 'nav:';
 const ANN_PREFIX = 'annread:';
@@ -40,6 +43,34 @@ async function kvGetSession(kv, token) {
 /** 删除会话 */
 async function kvDeleteSession(kv, token) {
   await kv.delete(SESSION_PREFIX + token);
+}
+
+/** 写用户会话索引（TTL 须与会话本身一致，到期自动消失） */
+async function kvSetUserSession(kv, userId, token, ttlSeconds) {
+  await kv.put(USER_SESSION_PREFIX + userId + ':' + token, '1', { expirationTtl: ttlSeconds });
+}
+
+/**
+ * 列出某用户全部会话 token（仅索引，可能含已过期残留，调用方需再用 getSession 过滤）
+ * 兼容 CF KV list 与 Docker kv-shim list；CF 单页上限 1000，按 cursor 翻页取全量
+ * @returns {Promise<string[]>}
+ */
+async function kvListUserSessionTokens(kv, userId) {
+  const prefix = USER_SESSION_PREFIX + userId + ':';
+  const tokens = [];
+  let cursor = null;
+  do {
+    const res = await kv.list({ prefix, cursor, limit: 1000 });
+    const keys = (res && res.keys) || [];
+    for (const k of keys) tokens.push(String(k.name).slice(prefix.length));
+    cursor = res && res.list_complete === false ? res.cursor : null;
+  } while (cursor);
+  return tokens.filter(Boolean);
+}
+
+/** 删除用户会话索引 */
+async function kvDeleteUserSession(kv, userId, token) {
+  await kv.delete(USER_SESSION_PREFIX + userId + ':' + token);
 }
 
 /**
@@ -210,6 +241,7 @@ async function kvEmailRateMark(kv, scope, email, opts = {}) {
 
 export {
   kvSetSession, kvGetSession, kvDeleteSession,
+  kvSetUserSession, kvListUserSessionTokens, kvDeleteUserSession,
   kvSetShare, kvGetShare, kvDeleteShare,
   kvSetNav, kvGetNav,
   kvSetAnnRead, kvGetAnnRead,

@@ -130,6 +130,10 @@ function createD1Adapter(env) {
       async updateTodoAutoParent(id, v) {
         await db.prepare('UPDATE users SET todo_auto_parent = ? WHERE id = ?').bind(v ? 1 : 0, id).run();
       },
+      // 登录设备限制模式：mode ∈ multi|single|three，枚举由 api 层校验
+      async updateLoginLimit(id, mode) {
+        await db.prepare('UPDATE users SET login_limit = ? WHERE id = ?').bind(mode, id).run();
+      },
       // 待办自定义视图循环: listJson 为 JSON 数组串，null = 系统三循环
       async updateTodoViewList(id, listJson) {
         await db.prepare('UPDATE users SET todo_view_list = ? WHERE id = ?').bind(listJson, id).run();

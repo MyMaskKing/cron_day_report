@@ -5,6 +5,7 @@
  *   kv.put(key, value, { expirationTtl: seconds })   -> 存入并设置过期时间
  *   kv.get(key, options?)                             -> 未过期返回字符串，否则 null（cacheTtl 忽略）
  *   kv.delete(key)                                    -> 删除
+ *   kv.list({ prefix, limit? })                       -> { keys:[{name}], list_complete, cursor }（cursor 不分页，恒 null）
  *
  * 实现要点：
  *  - 单表 kv_store(key TEXT PK, value TEXT, expire_at INTEGER NULL)
@@ -37,7 +38,9 @@ export class KVNamespaceShim {
       putNoTtl: this._db.prepare('INSERT INTO kv_store (key, value, expire_at) VALUES (?, ?, NULL) ON CONFLICT(key) DO UPDATE SET value=excluded.value, expire_at=NULL'),
       putTtl: this._db.prepare('INSERT INTO kv_store (key, value, expire_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, expire_at=excluded.expire_at'),
       del: this._db.prepare('DELETE FROM kv_store WHERE key = ?'),
-      purgeExpired: this._db.prepare('DELETE FROM kv_store WHERE expire_at IS NOT NULL AND expire_at < ?')
+      purgeExpired: this._db.prepare('DELETE FROM kv_store WHERE expire_at IS NOT NULL AND expire_at < ?'),
+      listAll: this._db.prepare('SELECT key FROM kv_store WHERE expire_at IS NULL OR expire_at >= ? ORDER BY key'),
+      listPrefix: this._db.prepare('SELECT key FROM kv_store WHERE substr(key, 1, ?) = ? AND (expire_at IS NULL OR expire_at >= ?) ORDER BY key')
     };
 
     // 每 5 分钟清一次过期键
@@ -71,6 +74,26 @@ export class KVNamespaceShim {
 
   async delete(key) {
     this._stmt.del.run(key);
+  }
+
+  /**
+   * 按前缀列举键，返回形态对齐 Cloudflare KV list。
+   * 已过期键不返回（与 CF 到期语义一致，物理行由定时清理任务删除）。
+   * 本地宿主不做 cursor 分页：会话索引受 30 天 TTL 约束、量级极小，SQLite 全量返回并恒称
+   * list_complete；真正的分页只存在于 CF KV（kv-store 调用方按 list_complete/cursor 翻页）。
+   * options.limit 仅为签名兼容保留，不在此截断（避免截断却无 cursor 导致静默丢键）。
+   */
+  async list(options = {}) {
+    const prefix = (options && options.prefix) || '';
+    const now = Math.floor(Date.now() / 1000);
+    const rows = prefix
+      ? this._stmt.listPrefix.all(prefix.length, prefix, now)
+      : this._stmt.listAll.all(now);
+    return {
+      keys: rows.map(r => ({ name: r.key })),
+      list_complete: true,
+      cursor: null
+    };
   }
 
   close() {

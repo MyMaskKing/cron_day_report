@@ -4,7 +4,10 @@
  */
 
 import { generateToken } from './password.js';
-import { kvSetSession, kvGetSession, kvDeleteSession } from '../storage/kv-store.js';
+import {
+  kvSetSession, kvGetSession, kvDeleteSession,
+  kvSetUserSession, kvListUserSessionTokens, kvDeleteUserSession
+} from '../storage/kv-store.js';
 import { SESSION_TTL } from '../config.js';
 
 const COOKIE_NAME = 'sid';
@@ -14,15 +17,22 @@ const COOKIE_NAME = 'sid';
  * @param {Object} env
  * @param {Object} user - {id, username, role}
  * @param {Object} extra - 额外写入 session 的字段（如 { quicklogin_module }）
+ * @param {Object} [meta] - 设备元信息 { device, device_label, ip, login_at }
  * @returns {Promise<string>} token
  */
-async function createSession(env, user, extra = {}) {
+async function createSession(env, user, extra = {}, meta = {}) {
   const token = generateToken();
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL;
   await kvSetSession(env.KV, token, {
     user_id: user.id, username: user.username, nickname: user.nickname || user.username, role: user.role, exp,
+    device: meta.device || '',
+    device_label: meta.device_label || '',
+    ip: meta.ip || '',
+    login_at: meta.login_at || Math.floor(Date.now() / 1000),
     ...extra
   }, SESSION_TTL);
+  // 用户级会话索引：impersonate 复用既有 token 不走本函数，故索引始终挂真实登录用户
+  await kvSetUserSession(env.KV, user.id, token, SESSION_TTL);
   return token;
 }
 
@@ -41,9 +51,46 @@ async function getSession(env, token) {
   return data;
 }
 
-/** 销毁会话 */
+/**
+ * 销毁会话：同时删 session: 权威键与 usession: 用户索引
+ * 模拟态（impersonate）会话的索引挂在超管 admin_id 名下，不能按被模拟 user_id 删
+ */
 async function destroySession(env, token) {
-  if (token) await kvDeleteSession(env.KV, token);
+  if (!token) return;
+  const data = await getSession(env, token);
+  await kvDeleteSession(env.KV, token);
+  if (data) {
+    const ownerId = data.impersonating && data.admin_id != null ? data.admin_id : data.user_id;
+    if (ownerId != null) await kvDeleteUserSession(env.KV, ownerId, token);
+  }
+}
+
+/**
+ * 登录限制执行：新会话创建前按用户模式清理旧会话（先清后建，不会删掉新会话）
+ * - multi：不限制，直接返回
+ * - single：删除该用户全部旧会话
+ * - three：仅删除同设备类型（pc/mobile/android）的旧会话，异端保留
+ * 仅清理 usession 索引内的会话；impersonate 复用 token 不写索引，天然豁免
+ * @param {Object} env
+ * @param {Object} user - 含 id、login_limit 的用户记录
+ * @param {'android'|'mobile'|'pc'} device - 新登录的设备类型
+ */
+async function enforceLoginLimit(env, user, device) {
+  const mode = user.login_limit || 'multi';
+  if (mode === 'multi') return;
+  const tokens = await kvListUserSessionTokens(env.KV, user.id);
+  for (const oldToken of tokens) {
+    const sess = await getSession(env, oldToken);
+    if (!sess) {
+      // 残留索引（session 已过期/被删）：顺手清理
+      await kvDeleteUserSession(env.KV, user.id, oldToken);
+      continue;
+    }
+    if (mode === 'single' || (mode === 'three' && sess.device === device)) {
+      await kvDeleteSession(env.KV, oldToken);
+      await kvDeleteUserSession(env.KV, user.id, oldToken);
+    }
+  }
 }
 
 /**
@@ -118,7 +165,7 @@ function buildClearCookie(request) {
 }
 
 export {
-  createSession, getSession, destroySession,
+  createSession, getSession, destroySession, enforceLoginLimit,
   impersonate, stopImpersonate,
   getTokenFromRequest, buildSessionCookie, buildClearCookie, COOKIE_NAME
 };

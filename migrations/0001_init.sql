@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS users (
   motto_seen           TEXT,
   last_login_at        TEXT,
   last_public_at       TEXT,
+  login_limit          TEXT NOT NULL DEFAULT 'multi',
   created_at           TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

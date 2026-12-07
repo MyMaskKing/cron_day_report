@@ -662,6 +662,8 @@ private fun AppShell(
                     val swipe = LockableSwipeRefreshLayout(ctx)
                     val wv = WebView(ctx).apply {
                         settings.javaScriptEnabled = true
+                        // 设备标记：服务端登录设备识别为安卓 App（与 ApiClient 拦截器同标记，三端限流依赖）
+                        settings.userAgentString = settings.userAgentString + " TodoWidgetApp"
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
                         settings.cacheMode = WebSettings.LOAD_DEFAULT

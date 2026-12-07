@@ -24,6 +24,14 @@ object ApiClient {
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .followRedirects(false)
+        // 统一设备标记：服务端据此把 App 原生请求识别为 android 端（WebView 另在 MainActivity 追加同标记）
+        .addInterceptor { chain ->
+            chain.proceed(
+                chain.request().newBuilder()
+                    .header("User-Agent", "TodoWidgetApp (Android)")
+                    .build()
+            )
+        }
         .build()
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 

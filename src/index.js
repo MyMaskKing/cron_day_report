@@ -17,7 +17,7 @@ import { sendNotification } from './services/notify.service.js';
 import { getMailGateway } from './services/mail-gateway.service.js';
 
 // API handlers
-import { register, registerStatus, login, logout, me, bootstrap, setupStatus, getProfile, updateProfile, changePassword, selfChangePassword, quickLoginByToken, resolvePublicOwnerId, sendEmailCode, bindEmail, forgotPassword, resetTokenStatus, passwordReset, updateQuickloginRestrict, updateShowQuickloginButton, updateTheme, updateBg, updateTodoAutoParent, updateTodoViewList, updateTodoViewOpts, updateMotto, markMottoSeen, updateDefaultHome, BG_THEMES, normalizeTodoViewList } from './api/auth.api.js';
+import { register, registerStatus, login, logout, me, bootstrap, setupStatus, getProfile, updateProfile, changePassword, selfChangePassword, quickLoginByToken, resolvePublicOwnerId, sendEmailCode, bindEmail, forgotPassword, resetTokenStatus, passwordReset, updateQuickloginRestrict, updateShowQuickloginButton, updateTheme, updateBg, updateTodoAutoParent, updateTodoViewList, updateTodoViewOpts, updateMotto, markMottoSeen, updateDefaultHome, listSessions, kickSession, updateLoginLimit, BG_THEMES, normalizeTodoViewList } from './api/auth.api.js';
 import {
   listUsers, getUserDetail, updateUserRole, updateUserStatus,
   createUser, resetPassword, impersonateUser, stopImpersonateUser, updateUserNickname, deleteUser,
@@ -134,6 +134,9 @@ router.post('/api/auth/password-reset', passwordReset);
 router.put('/api/auth/quicklogin-restrict', updateQuickloginRestrict);
 router.put('/api/auth/quicklogin-button', updateShowQuickloginButton);
 router.put('/api/auth/todo-auto-parent', updateTodoAutoParent);
+router.get('/api/auth/sessions', listSessions);
+router.delete('/api/auth/sessions/:token', kickSession);
+router.put('/api/auth/login-limit', updateLoginLimit);
 router.put('/api/auth/todo-view-list', updateTodoViewList);
 router.put('/api/auth/todo-view-opts', updateTodoViewOpts);
 router.put('/api/auth/motto', updateMotto);

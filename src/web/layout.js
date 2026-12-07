@@ -736,6 +736,20 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .adm-tab.is-on { background: var(--brand-strong); border-color: var(--brand-strong); color: #fff; }
 .adm-tab.is-on:hover:not(:active) { background: var(--brand-strong); border-color: var(--brand-strong); color: #fff; filter: brightness(1.08); }
 .adm-pane:not(.is-on) { display: none; }
+/* 个人设置-登录设备列表：inset 分组 + hairline 分隔，颜色/圆角全走主题变量（三主题自适应） */
+.devl-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.devl-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
+.devl-row + .devl-row { border-top: 1px solid var(--border); }
+.devl-ic { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-tint); color: var(--brand-text); }
+.devl-ic svg { width: 18px; height: 18px; display: block; }
+.devl-main { flex: 1; min-width: 0; }
+.devl-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; font-weight: 600; color: var(--text); }
+.devl-now { font-size: 11px; font-weight: 500; color: var(--ok-text); background: var(--ok-bg); border-radius: 999px; padding: 1px 8px; }
+.devl-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.devl-kick { flex: none; padding: 5px 14px; font-size: 13px; font-family: inherit; cursor: pointer; border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: transparent; color: var(--danger); }
+.devl-kick:hover:not(:active) { background: var(--danger-bg); border-color: var(--danger); }
+.devl-empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 13px; }
+.devl-more { width: 100%; margin-top: 10px; }
 /* 推送配置折叠卡: 低频设置默认收起, 不占页面主流程; 内部 id/class 全部保留, JS 零感知 */
 .card.push-card { padding: 0; overflow: hidden; }
 /* 多选下拉打开时放开裁切: 否则 .mp-menu 向下溢出卡片的部分（24 个小时选项的下半段）被

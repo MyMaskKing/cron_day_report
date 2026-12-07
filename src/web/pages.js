@@ -1175,6 +1175,7 @@ function settingsPage(user) {
         <button class="adm-tab" data-pane="pref" type="button" role="tab">偏好</button>
         <button class="adm-tab" data-pane="motto" type="button" role="tab">勉励</button>
         <button class="adm-tab" data-pane="share" type="button" role="tab">共享</button>
+        <button class="adm-tab" data-pane="session" type="button" role="tab">登录</button>
       </div>
 
       <!-- 账号：昵称 / 邮箱 / 修改密码 -->
@@ -1337,6 +1338,21 @@ function settingsPage(user) {
         <h2 style="font-size:15px;">家庭数据共享</h2>
         <p class="muted" style="font-size:12px;">生成共享码并勾选模块，把码发给家人；家人在自己账号的本页输入码加入后，即可在对应模块顶部切换数据源，共同查看/录入同一套数据（数据仍归你所有）。</p>
         <div id="dataShareBox" style="margin-top:10px;"><p class="muted" style="font-size:12px;">加载中…</p></div>
+      </div>
+
+      <!-- 登录：设备限制模式 / 在线会话管理 -->
+      <div class="adm-pane" data-pane="session">
+        <h2 style="font-size:15px;">登录设备限制</h2>
+        <select id="loginLimit" style="width:auto;margin-top:6px;">
+          <option value="multi">不限制（可多设备同时在线）</option>
+          <option value="single">仅允许一台设备在线</option>
+          <option value="three">手机 / 电脑 / 安卓各一台</option>
+        </select>
+        <p class="muted" style="font-size:12px;margin:4px 0 0;">新登录按此策略处理：选「仅一台」时新登录会踢掉全部旧设备；选「各一台」时同类设备新登录顶替旧设备，三类之间互不影响。修改只影响之后的登录，已在线的设备可在下方手动踢出。</p>
+        <hr style="margin:20px 0;border:none;border-top:1px solid var(--border);">
+        <h2 style="font-size:15px;">在线设备 <span id="loginSessionCount" class="muted" style="font-size:12px;font-weight:normal;"></span></h2>
+        <p class="muted" style="font-size:12px;">列出本账号当前在线的登录会话，可踢出其他设备；被踢设备下次操作时会被要求重新登录。</p>
+        <div id="loginSessionList" style="margin-top:8px;"><p class="muted" style="font-size:12px;">加载中…</p></div>
       </div>
     </div>
   </div>`;

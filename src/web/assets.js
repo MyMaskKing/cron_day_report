@@ -567,7 +567,11 @@ var ICONS = {
   heart_off: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><line x1="2" y1="2" x2="22" y2="22"/><path d="M16.5 16.5 12 21l-7-7a5 5 0 0 1-.6-6.3"/><path d="M8.5 4.5A5 5 0 0 1 12 6a5 5 0 0 1 7 6.5"/></svg>',
   play: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><polygon points="6 3 20 12 6 21 6 3"/></svg>',
   pause: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
-  history: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>'
+  history: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>',
+  // 登录设备类型：PC 显示器 / 手机浏览器 / 安卓 App（四宫格应用抽屉），无内联尺寸，由 .devl-ic 容器控制
+  dev_pc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+  dev_mobile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+  dev_android: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>'
 };
 // 无尺寸老键（edit/trash/plus 等）进普通文字按钮/标题（无容器 CSS 兜底）时补 14px 前缀规格；
 // 有 CSS 尺寸规则的容器（.todo-op/.fab-menu__ic 等）继续直接用 ICONS.xxx，勿走此函数
@@ -3822,6 +3826,11 @@ var showMsg = function(_el, text, ok){ showToast(text, ok); };
     if (tap) tap.checked = d.profile.todo_auto_parent !== 0;
     var dh = document.getElementById('defaultHome');
     if (dh) dh.value = d.profile.default_home;
+    var ll0 = document.getElementById('loginLimit');
+    if (ll0) {
+      ll0.value = ['multi', 'single', 'three'].indexOf(d.profile.login_limit) >= 0 ? d.profile.login_limit : 'multi';
+      ll0.dataset.prev = ll0.value;
+    }
     viewCycle = Array.isArray(d.profile.todo_view_list) ? d.profile.todo_view_list.slice() : [];
     renderViewCycle();
     var mi0 = document.getElementById('mottoInput');
@@ -4013,7 +4022,7 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
 
 // 设置页分段 tab：账号 / 偏好 / 勉励 / 共享（复用 adm-tabs/adm-pane 样式，本页仅此一组）
 (function(){
-  var PANES = ['account', 'pref', 'motto', 'share'];
+  var PANES = ['account', 'pref', 'motto', 'share', 'session'];
   function show(name, writeHash){
     document.querySelectorAll('.adm-tab').forEach(function(t){
       t.classList.toggle('is-on', t.dataset.pane === name);
@@ -4030,6 +4039,104 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
   });
   var initial = (location.hash || '').replace('#', '');
   if (PANES.indexOf(initial) >= 0) show(initial, false);
+})();
+
+// ===== 登录设备管理：限制模式切换 + 在线会话列表/踢出 =====
+(function(){
+  var limitEl = document.getElementById('loginLimit');
+  var listBox = document.getElementById('loginSessionList');
+  if (!limitEl || !listBox) return;
+  // 设备类型 → 内联 SVG（ICONS 在 COMMON_JS，同页全局可用）；未知类型兜底 PC 图标
+  var DEV_ICON = { pc: ICONS.dev_pc, mobile: ICONS.dev_mobile, android: ICONS.dev_android };
+  var PAGE_SIZE = 20;
+  // 累积分页状态：loadedRows 为已加载全部行，nextCursor/hasMore 驱动「加载更多」
+  var loadedRows = [];
+  var nextCursor = null;
+  var hasMore = false;
+  var totalCount = 0;
+  var loading = false;
+  // 登录时间为 UTC Unix 秒，按站点时区偏移展示（与 fmtDbTime 同口径）
+  function fmtLoginTime(sec) {
+    if (!sec) return '时间未知';
+    var off = (typeof window.__TZ_OFFSET__ === 'number' && isFinite(window.__TZ_OFFSET__)) ? window.__TZ_OFFSET__ : 8;
+    var d = new Date(sec * 1000 + off * 3600 * 1000);
+    var p = function(n){ return (n < 10 ? '0' : '') + n; };
+    return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) +
+      ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+  }
+  function rowHtml(s) {
+    var kick = s.current ? '' : '<button type="button" class="devl-kick" data-kick="' + esc(s.token) + '" aria-label="踢出 ' + esc(s.device_label) + '">踢出</button>';
+    return '<div class="devl-row">'
+      + '<span class="devl-ic" aria-hidden="true">' + (DEV_ICON[s.device] || ICONS.dev_pc) + '</span>'
+      + '<div class="devl-main">'
+      + '<div class="devl-title">' + esc(s.device_label)
+      + (s.current ? '<span class="devl-now">当前设备</span>' : '') + '</div>'
+      + '<div class="devl-sub">' + (s.ip ? esc(s.ip) : 'IP 未知') + ' · ' + fmtLoginTime(s.login_at) + '</div>'
+      + '</div>' + kick + '</div>';
+  }
+  function renderSessions() {
+    var cntEl = document.getElementById('loginSessionCount');
+    if (cntEl) cntEl.textContent = totalCount ? '（' + totalCount + ' 台在线）' : '';
+    if (!loadedRows.length) { listBox.innerHTML = '<div class="devl-empty">暂无在线会话</div>'; return; }
+    var html = '<div class="devl-group">' + loadedRows.map(rowHtml).join('') + '</div>';
+    if (hasMore) html += '<button type="button" class="btn sm gray devl-more" id="loginLoadMore">加载更多</button>';
+    listBox.innerHTML = html;
+  }
+  // reset=true 回到第一页（首次加载、踢出后）；false 为追加下一页
+  async function loadSessions(reset) {
+    if (loading) return;
+    loading = true;
+    try {
+      if (reset) { loadedRows = []; nextCursor = null; hasMore = false; }
+      var path = '/api/auth/sessions?limit=' + PAGE_SIZE
+        + (nextCursor ? '&cursor=' + encodeURIComponent(nextCursor) : '');
+      var d = await api(path);
+      if (reset && limitEl && !limitEl.matches(':focus')) {
+        limitEl.value = ['multi', 'single', 'three'].indexOf(d.mode) >= 0 ? d.mode : 'multi';
+        limitEl.dataset.prev = limitEl.value;
+      }
+      totalCount = typeof d.total === 'number' ? d.total : (d.sessions || []).length;
+      // 按 token 去重合并，防翻页期间列表漂移产生重复行
+      var seen = {};
+      loadedRows.forEach(function(r){ seen[r.token] = 1; });
+      (d.sessions || []).forEach(function(r){
+        if (!seen[r.token]) { loadedRows.push(r); seen[r.token] = 1; }
+      });
+      nextCursor = d.next_cursor || null;
+      hasMore = !!d.has_more;
+      renderSessions();
+    } catch(e) {
+      if (reset) listBox.innerHTML = '<div class="devl-empty">会话列表加载失败</div>';
+      else showToast(e.message, false);
+    } finally { loading = false; }
+  }
+  limitEl.addEventListener('change', async function(){
+    var prev = limitEl.dataset.prev || 'multi';
+    try {
+      await api('/api/auth/login-limit', { method: 'PUT', body: { mode: limitEl.value } });
+      limitEl.dataset.prev = limitEl.value;
+      showToast('登录限制已保存', true);
+    } catch(err) {
+      limitEl.value = prev;
+      showToast(err.message, false);
+    }
+  });
+  // 事件委托：加载更多 / 踢出（踢出成功后重置回第一页）
+  listBox.addEventListener('click', async function(e){
+    if (e.target.closest('#loginLoadMore')) { loadSessions(false); return; }
+    var btn = e.target.closest('[data-kick]');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await api('/api/auth/sessions/' + encodeURIComponent(btn.dataset.kick), { method: 'DELETE' });
+      showToast('已踢出该设备', true);
+      await loadSessions(true);
+    } catch(err) {
+      btn.disabled = false;
+      showToast(err.message, false);
+    }
+  });
+  loadSessions(true);
 })();
 
 // ===== 邮箱绑定/换绑（收起态一行；点开竖向两步：发码 → 填码确认） =====
