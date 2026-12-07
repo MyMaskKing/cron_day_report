@@ -686,6 +686,19 @@ private fun AppShell(
                         // 关闭系统自动填充框架：Bitwarden 等 autofill 服务对 WebView 密码框会在每次输入时
                         // 重复弹窗并抢占焦点收起键盘；禁用后仍可走辅助功能服务或手动粘贴填充
                         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                        // 仅登录页对无障碍服务隐藏整棵 WebView 节点树：Bitwarden「无障碍服务」模式靠扫描
+                        // AccessibilityNodeInfo 识别密码框弹悬浮黑卡（autofill 开关管不到这条通道），隐藏后
+                        // 探测不到输入框即不弹窗；代价是该页读屏不可用，离开登录页恢复 AUTO
+                        fun applyLoginA11y(url: String?) {
+                            val isLogin = runCatching {
+                                Uri.parse(url ?: "").path
+                            }.getOrNull() == "/login"
+                            this.importantForAccessibility = if (isLogin) {
+                                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            } else {
+                                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                            }
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(
                                 view: WebView, request: WebResourceRequest
@@ -702,6 +715,7 @@ private fun AppShell(
 
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
+                                applyLoginA11y(url)
                                 slotErrors[slotKey] = null
                                 slotProgress[slotKey] = 10
                                 swipe.isRefreshing = false
@@ -1043,6 +1057,9 @@ private fun AppShell(
                         if (!restored) {
                             loadUrl(initUrl, APP_HEADERS)
                         }
+                        // restoreState 不触发 onPageStarted，按恢复后的 URL 补首帧状态；
+                        // 普通 loadUrl 回调前先用 initUrl 兜底，onPageStarted 到达后幂等重设
+                        applyLoginA11y(this.url ?: initUrl)
                         slotLastLoadedUrls[slotKey] = initUrl
                         slotWebViews[slotKey] = this
                     }
