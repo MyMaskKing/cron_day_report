@@ -871,7 +871,9 @@ function fundPage(user) {
       </div>
     </details>
 
-    <div class="card">
+    <details class="card collapse-card">
+      <summary><span class="collapse-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>持仓分析 · 情景测算<svg class="collapse-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
+      <div class="collapse-card__body">
       <div class="fund-tool-tabs">
         <button type="button" class="is-on" data-pane="an">持仓分析</button>
         <button type="button" data-pane="sc">情景测算</button>
@@ -900,7 +902,8 @@ function fundPage(user) {
         <button class="btn sm" id="scRun" style="margin-top:10px;">开始测算</button>
         <div id="scResult" style="margin-top:14px;"></div>
       </div>
-    </div>
+      </div>
+    </details>
      </div>
     </div>
   </div>
@@ -1054,6 +1057,15 @@ function weightPage(user) {
           </div>
           <div id="wInsight"></div>
         </div>
+
+        <details class="card collapse-card" id="compareCard" style="display:none;">
+          <summary><span class="collapse-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>多用户对比（超管）<svg class="collapse-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
+          <div class="collapse-card__body">
+            <div id="cmpUsers" style="margin-bottom:10px;"></div>
+            <button class="btn" id="cmpRun">生成对比曲线</button>
+            <canvas id="compareChart" data-fs-skip="1" style="max-height:340px;margin-top:14px;"></canvas>
+          </div>
+        </details>
       </div>
 
       <div class="weight-side">
@@ -1092,23 +1104,18 @@ function weightPage(user) {
           </div>
         </details>
 
-        <div class="card" id="shareCard" style="display:none;">
-          <h2>引用成员（超管）</h2>
-          <p class="muted" style="margin-top:-4px;font-size:12px;">把其他账号成员引用到自己名下，双方共用同一份数据。</p>
+        <details class="card collapse-card" id="shareCard" style="display:none;">
+          <summary><span class="collapse-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>引用成员（超管）<svg class="collapse-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
+          <div class="collapse-card__body">
+          <p class="muted" style="font-size:12px;">把其他账号成员引用到自己名下，双方共用同一份数据。</p>
           <div style="margin-top:8px;">
             <input id="shareMemberSearch" type="search" placeholder="搜索昵称 / 账号 / 成员名" style="margin-bottom:6px;">
             <select id="shareMemberSel" style="margin-bottom:8px;"><option value="">加载中…</option></select>
             <button class="btn" id="shareRun" style="width:100%;">引用到我的成员</button>
           </div>
-        </div>
+          </div>
+        </details>
       </div>
-    </div>
-
-    <div class="card" id="compareCard" style="display:none;margin-top:16px;">
-      <h2>多用户对比（超管）</h2>
-      <div id="cmpUsers" style="margin-bottom:10px;"></div>
-      <button class="btn" id="cmpRun">生成对比曲线</button>
-      <canvas id="compareChart" data-fs-skip="1" style="max-height:340px;margin-top:14px;"></canvas>
     </div>
   </div>`;
   return renderPage({ title: '体重曲线', body, scripts: ['page-weight.js'], theme: user.theme });

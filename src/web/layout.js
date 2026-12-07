@@ -750,29 +750,30 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .devl-kick:hover:not(:active) { background: var(--danger-bg); border-color: var(--danger); }
 .devl-empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 13px; }
 .devl-more { width: 100%; margin-top: 10px; }
-/* 推送配置折叠卡: 低频设置默认收起, 不占页面主流程; 内部 id/class 全部保留, JS 零感知 */
-.card.push-card { padding: 0; overflow: hidden; }
+/* 通用 details 折叠卡: 低频区块默认收起, 不占页面主流程; 内部 id/class 全部保留, JS 零感知。
+   push-card=推送配置（含多选下拉溢出豁免）, collapse-card=其他低频工具/管理卡, 共用同一套摘要行样式 */
+.card.push-card, .card.collapse-card { padding: 0; overflow: hidden; }
 /* 多选下拉打开时放开裁切: 否则 .mp-menu 向下溢出卡片的部分（24 个小时选项的下半段）被
    overflow:hidden 切掉; 层叠顺序由上方 .card:has(.mp-menu.show){z-index:100} 保证 */
 .card.push-card:has(.mp-menu.show) { overflow: visible; }
-.push-card > summary {
+.push-card > summary, .collapse-card > summary {
   list-style: none; cursor: pointer; user-select: none;
   display: flex; align-items: center; gap: 10px;
   padding: 14px 20px; font-size: 15px; font-weight: 700; color: var(--text-strong);
 }
-.push-card > summary::-webkit-details-marker { display: none; }
-.push-card__icon {
+.push-card > summary::-webkit-details-marker, .collapse-card > summary::-webkit-details-marker { display: none; }
+.push-card__icon, .collapse-card__icon {
   width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
   background: var(--brand-tint); color: var(--brand-text);
   display: flex; align-items: center; justify-content: center;
 }
-.push-card__icon svg { width: 16px; height: 16px; }
-.push-card__chev { margin-left: auto; width: 17px; height: 17px; color: var(--faint); transition: transform .2s; flex-shrink: 0; }
-.push-card[open] .push-card__chev { transform: rotate(180deg); }
-.push-card__body { padding: 2px 20px 18px; border-top: 1px solid var(--border); }
+.push-card__icon svg, .collapse-card__icon svg { width: 16px; height: 16px; }
+.push-card__chev, .collapse-card__chev { margin-left: auto; width: 17px; height: 17px; color: var(--faint); transition: transform .2s; flex-shrink: 0; }
+.push-card[open] .push-card__chev, .collapse-card[open] .collapse-card__chev { transform: rotate(180deg); }
+.push-card__body, .collapse-card__body { padding: 2px 20px 18px; border-top: 1px solid var(--border); }
 @media (max-width: 640px) {
-  .push-card > summary { padding: 13px 15px; }
-  .push-card__body { padding: 2px 15px 15px; }
+  .push-card > summary, .collapse-card > summary { padding: 13px 15px; }
+  .push-card__body, .collapse-card__body { padding: 2px 15px 15px; }
 }
 /* 仅手机显示(桌面侧栏已含全部入口): 设置页"功能入口"卡 */
 .m-only { display: none; }
@@ -1252,6 +1253,15 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   /* 收紧双栏间距与智能分析留白 */
   .weight-layout { gap: 10px; }
   .weight-main, .weight-side { gap: 10px; }
+  /* 多用户对比卡移入左列后，手机端抹平双栏包裹让所有卡参与同一 order 序列，
+     把对比卡沉到最后（PC 双栏不在此媒体块，仍按左列 flex 紧贴曲线卡） */
+  .weight-main, .weight-side { display: contents; }
+  .weight-chart-card { order: 1; }
+  .pd-pane-weight-list { order: 2; }
+  .weight-race-card { order: 3; }
+  .weight-push-card { order: 4; }
+  #shareCard { order: 5; }
+  #compareCard { order: 6; }
   .weight-container .jn { margin-top: 8px; padding-top: 8px; }
   .weight-container .jn-hero { margin: 6px 0 4px; }
   .weight-container .jn-deltas { margin-top: 8px; }
