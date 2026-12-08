@@ -1789,6 +1789,15 @@ function initListPick(container, items, vals) {
   return { getValues: values, getString: function(){ return values().join(','); } };
 }
 
+// 推送摘要状态：配置加载和保存后同步到折叠标题；通用 data 属性避免各模块重复操作。
+function setPushSummary(enabled, root) {
+  var scope = root || document;
+  Array.prototype.forEach.call(scope.querySelectorAll('[data-push-summary], #pushSummary'), function(el){
+    el.textContent = enabled ? '已开启' : '未开启';
+    el.classList.toggle('is-on', !!enabled);
+  });
+}
+
 // 推送前校验：通知渠道多选必须至少选中一项，否则弹窗拦截并返回 false（保存推送配置/立即推送共用）
 function requirePushChannels(pick) {
   var ids = pick && pick.getValues ? pick.getValues() : [];
@@ -2924,7 +2933,7 @@ function openMarkdownViewer(title, md, opts) {
 
   // 4. 手机端低频分析卡整行折叠：品牌图标摘要行（与推送卡同语言），PC 端摘要行隐藏、内容常显。
   //    隐藏容器内初始化的 canvas 尺寸为 0，展开后对卡内 Chart 实例统一 resize 兜底。
-  function setupMobileCollapse(sel, title, iconSvg){
+  function setupMobileCollapse(sel, title, iconSvg, summaryId){
     var card = document.querySelector(sel);
     if (!card) return;
     card.classList.add('as-collapse-card', 'pd-m-collapsed');
@@ -2934,6 +2943,7 @@ function openMarkdownViewer(title, md, opts) {
     bar.innerHTML =
       '<span class="as-collapse-bar__ic">' + iconSvg + '</span>' +
       '<span class="as-collapse-bar__title">' + esc(title) + '</span>' +
+      (summaryId ? '<span class="as-collapse-bar__meta" id="' + summaryId + '"></span>' : '') +
       ICONS.chevron.replace('<svg ', '<svg class="as-collapse-bar__chev" ');
     bar.addEventListener('click', function(e){
       e.stopPropagation();
@@ -3098,22 +3108,7 @@ function openMarkdownViewer(title, md, opts) {
       });
     }
 
-    // 资产：年度目标详情折叠 + 双图表手机端切换
-    var asGoal = document.querySelector('.as-goal');
-    if (asGoal) {
-      asGoal.classList.add('pd-m-collapsed');
-      var gEdit = document.getElementById('goalEdit');
-      var gBtn = document.createElement('button');
-      gBtn.type = 'button';
-      gBtn.className = 'pd-toggle-btn';
-      gBtn.textContent = '目标详情 ▾';
-      gBtn.addEventListener('click', function(e){
-        e.stopPropagation();
-        var col = asGoal.classList.toggle('pd-m-collapsed');
-        gBtn.textContent = col ? '目标详情 ▾' : '收起详情 ▴';
-      });
-      if (gEdit && gEdit.parentNode) gEdit.parentNode.insertBefore(gBtn, gEdit.nextSibling);
-    }
+    // 资产：双图表手机端切换；年度目标保持完整展示，不再增加一层折叠
     var consumeCard = document.querySelector('.as-chart-card');
     var netCanvas = document.getElementById('netChart');
     var netCard = netCanvas && netCanvas.closest('.card');
@@ -3134,12 +3129,27 @@ function openMarkdownViewer(title, md, opts) {
     }
 
     // 资产：三张低频分析/明细表手机端默认折叠为精致摘要行（PC 端摘要行隐藏、内容常显）
+    // 手机端把环图并入类型卡，避免两个入口重复表达同一份类型金额
+    var asTypeCard = document.querySelector('.as-type-card');
+    var asCompCard = document.querySelector('.as-composition-card');
+    var asCompParent = asCompCard && asCompCard.parentNode;
+    function placeAssetComposition(){
+      if (!asTypeCard || !asCompCard || !asCompParent) return;
+      if (isMob()) {
+        if (asCompCard.parentNode !== asTypeCard) asTypeCard.appendChild(asCompCard);
+      } else if (asCompCard.parentNode !== asCompParent) {
+        asCompParent.appendChild(asCompCard);
+      }
+    }
+    placeAssetComposition();
+    window.addEventListener('resize', placeAssetComposition);
     setupMobileCollapse('.as-type-card', '钱都放在哪',
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>');
-    setupMobileCollapse('.as-composition-card', '最新月资产构成',
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>');
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>', 'asTypeSummary');
     setupMobileCollapse('.as-records-card', '月度明细',
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>');
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>', 'asRecordsSummary');
+    if (fullReport && fullReport.byTypeTotal) renderTypeTotal(fullReport.byTypeTotal);
+    var recordsSummaryNow = document.getElementById('asRecordsSummary');
+    if (recordsSummaryNow && fullRecords && fullRecords.length) recordsSummaryNow.textContent = fullRecords.length + ' 笔';
 
     // 定时任务 & 通知渠道：顶栏批量按钮收口
     setupTopbarMore('.mon-topbar__actions', ['runNow', 'chEnableAll', 'chDisableAll']);
@@ -6666,6 +6676,7 @@ async function loadReportConfig() {
   rcChannelPick = initListPick(document.getElementById('rcChannel'), items, cfg.channel_ids || []);
   document.getElementById('rcFormat').value = cfg.format || 'text';
   document.getElementById('rcEnabled').checked = !!cfg.enabled;
+  setPushSummary(!!cfg.enabled);
   rcHourPick = initMultiPick(document.getElementById('rcHour'), 0, 23, cfg.hours || [15], function(n){ return n + '点'; });
 }
 var rcHourPick = null;
@@ -6677,7 +6688,7 @@ document.getElementById('rcSave').addEventListener('click', async function(){
     hours: rcHourPick ? rcHourPick.getString() : '15',
     enabled: document.getElementById('rcEnabled').checked
   };
-  try { await api('/api/push/fund', { method:'PUT', body: payload }); alertModal('日报配置已保存'); }
+  try { await api('/api/push/fund', { method:'PUT', body: payload }); setPushSummary(payload.enabled); alertModal('日报配置已保存'); }
   catch(e){ alertModal(e.message, {ok:false}); }
 });
 document.getElementById('rcSend').addEventListener('click', async function(){
@@ -8572,6 +8583,7 @@ async function loadPush() {
   document.getElementById('pushFmt').value = d.config.format || 'text';
   wPushHourPick = initMultiPick(document.getElementById('pushHour'), 0, 23, d.config.hours || [10], function(n){ return n + '点'; });
   document.getElementById('pushEn').checked = !!d.config.enabled;
+  setPushSummary(!!d.config.enabled);
 }
 var pushSave = document.getElementById('pushSave');
 if (pushSave) pushSave.addEventListener('click', async function(){
@@ -8583,6 +8595,7 @@ if (pushSave) pushSave.addEventListener('click', async function(){
       hours: wPushHourPick ? wPushHourPick.getString() : '10',
       enabled: document.getElementById('pushEn').checked
     }});
+    setPushSummary(document.getElementById('pushEn').checked);
     alertModal('推送配置已保存');
   } catch(e){ alertModal(e.message, {ok:false}); }
 });
@@ -9101,6 +9114,23 @@ async function loadAll() {
   fullReport = d.report;
   fullRecords = d.records;
   renderWallets(d.wallets);
+  var asContainer = document.querySelector('.as-container');
+  if (asContainer) {
+    var wasEmpty = asContainer.classList.contains('as-is-empty');
+    var isEmpty = !fullReport || !fullReport.months || !fullReport.months.length;
+    asContainer.classList.toggle('as-is-empty', isEmpty);
+    if (wasEmpty && !isEmpty && window.Chart) {
+      setTimeout(function(){
+        asContainer.querySelectorAll('canvas').forEach(function(c){
+          try {
+            var inst = Chart.getChart(c);
+            if (inst && typeof inst.resize === 'function') inst.resize();
+          } catch(_) {}
+        });
+        window.dispatchEvent(new Event('resize'));
+      }, 60);
+    }
+  }
   renderSummary(d.report, d.goal, d.year);
   applyAssetFilter();
 }
@@ -9132,7 +9162,28 @@ function renderWallets(list) {
   var tag = document.getElementById('walletMonthTag');
   if (tag) tag.textContent = month ? '（本月金额统计：' + month + '）' : '';
   var walletCount = document.getElementById('walletCount');
-  // 「自动汇总」只数未封存钱包
+  var walletCard = document.querySelector('.as-wallet-card');
+  var onboarding = document.getElementById('assetOnboarding');
+  var onboardingTitle = document.getElementById('assetOnboardingTitle');
+  var onboardingText = document.getElementById('assetOnboardingText');
+  var onboardingBtn = document.getElementById('assetOnboardingBtn');
+  var activeWallets = list.filter(function(w){ return !w.archived; });
+  var hasRecords = !!(fullReport && fullReport.months && fullReport.months.length);
+  var onboardingMode = hasRecords ? '' : (activeWallets.length ? 'record' : 'wallet');
+  if (walletCard) walletCard.setAttribute('data-onboarding', onboardingMode);
+  if (onboarding) onboarding.hidden = !onboardingMode;
+  if (onboardingTitle && onboardingText && onboardingBtn) {
+    if (onboardingMode === 'record') {
+      onboardingTitle.textContent = '录入这个月的余额';
+      onboardingText.textContent = '钱包已建好。先给一个钱包录入本月金额，其他钱包可逐张录入。';
+      onboardingBtn.textContent = '去录入第一笔余额';
+    } else if (onboardingMode === 'wallet') {
+      onboardingTitle.textContent = '先新建一个钱包';
+      onboardingText.textContent = '先建银行卡、支付宝或信用支付，再录入每月余额，净资产会自动汇总。';
+      onboardingBtn.textContent = '新建第一个钱包';
+    }
+  }
+  if (onboardingBtn) onboardingBtn.setAttribute('data-mode', onboardingMode);
   if (walletCount) walletCount.textContent = list.filter(function(w){ return !w.archived; }).length;
 
   var typeOrder = function(t) {
@@ -9157,7 +9208,7 @@ function renderWallets(list) {
   var cardList = document.getElementById('walletCardList');
   if (cardList) {
     if (!sorted.length) {
-      cardList.innerHTML = '<div class="as-wallet-empty">还没有钱包，先新建一个开始记账吧</div>';
+      cardList.innerHTML = '';
     } else {
       cardList.innerHTML = sorted.map(function(w){
         var amt = curMap[w.id];
@@ -9368,6 +9419,18 @@ function renderTypeTotal(list) {
     '</div>';
   }).join('');
   box.innerHTML = cells;
+  var typeSummary = document.getElementById('asTypeSummary');
+  if (typeSummary) {
+    var topType = null;
+    TYPE_ORDER.forEach(function(type){
+      if (type === 'credit') return;
+      var value = Number(balanceMap[type] || 0);
+      if (value > 0 && (!topType || value > topType.value)) topType = { type: type, value: value };
+    });
+    typeSummary.textContent = topType && positiveTotal
+      ? (TYPE_LABEL[topType.type] + ' ' + (topType.value / positiveTotal * 100).toFixed(0) + '%')
+      : '';
+  }
   box.onclick = function(e){
     var cell = e.target.closest('.asset-type-cell');
     if (cell) selectType(cell.getAttribute('data-type'));
@@ -9533,6 +9596,8 @@ function renderMonthTable(wlist, records) {
     if (a.month !== b.month) return b.month < a.month ? -1 : 1;
     return (b.created_at||'').localeCompare(a.created_at||'');
   });
+  var recordsSummary = document.getElementById('asRecordsSummary');
+  if (recordsSummary) recordsSummary.textContent = sorted.length ? (sorted.length + ' 笔') : '';
   tb.innerHTML = sorted.map(function(r){
     return '<tr><td data-label="月份">' + r.month + '</td>' +
       '<td data-label="类型">' + (TYPE_LABEL[typeOf[r.wallet_id]] || '') + '</td>' +
@@ -9724,6 +9789,20 @@ function openWalletForm(){
   });
 }
 document.getElementById('walletAdd').addEventListener('click', openWalletForm);
+var walletFormulaHelp = document.getElementById('walletFormulaHelp');
+if (walletFormulaHelp) walletFormulaHelp.addEventListener('click', function(){
+  var formula = document.getElementById('walletFormula');
+  openModal('合计方式', '<div class="asset-notice">' + (formula ? formula.innerHTML : '普通钱包与投资钱包 − 信用支付负债 = 本月家庭净资产。') + '</div>' +
+    '<p class="asset-small" style="margin:12px 0 0;">投资钱包保留本金和持有收益；信用支付按负债扣减；封存钱包不计入统计。</p>');
+});
+var assetOnboardingBtn = document.getElementById('assetOnboardingBtn');
+if (assetOnboardingBtn) assetOnboardingBtn.addEventListener('click', function(){
+  if (assetOnboardingBtn.getAttribute('data-mode') === 'record') {
+    var first = wallets.filter(function(w){ return !w.archived; })[0];
+    if (first) { openRecModal(first.id, first.type, curMonth(), null); return; }
+  }
+  openWalletForm();
+});
 function openGoalModal() {
   var edit = document.getElementById('goalEdit');
   var goalYear = edit ? edit.dataset.year : '';
@@ -9805,6 +9884,8 @@ async function loadPush() {
   aPushDayPick = initMultiPick(document.getElementById('pushDay'), 1, 28, d.config.days || [15], function(n){ return n + '号'; });
   aPushHourPick = initMultiPick(document.getElementById('pushHour'), 0, 23, d.config.hours || [9], function(n){ return n + '点'; });
   document.getElementById('pushEn').checked = !!d.config.enabled;
+  setPushSummary(!!d.config.enabled);
+
 }
 document.getElementById('pushSave').addEventListener('click', async function(){
   if (!requirePushChannels(aPushChannelPick)) return;
@@ -9816,6 +9897,7 @@ document.getElementById('pushSave').addEventListener('click', async function(){
       hours: aPushHourPick ? aPushHourPick.getString() : '9',
       enabled: document.getElementById('pushEn').checked
     }});
+    setPushSummary(document.getElementById('pushEn').checked);
     alertModal('推送配置已保存');
   } catch(e){ alertModal(e.message, {ok:false}); }
 });
@@ -17600,6 +17682,7 @@ async function loadPush() {
   document.getElementById('pushFmt').value = d.config.format || 'text';
   tPushHourPick = initMultiPick(document.getElementById('pushHour'), 0, 23, d.config.hours || [9], function(n){ return n + '点'; });
   document.getElementById('pushEn').checked = !!d.config.enabled;
+  setPushSummary(!!d.config.enabled);
 }
 bindClickBusy(document.getElementById('pushSave'), async function(){
   if (!requirePushChannels(tPushChannelPick)) return;
@@ -17609,6 +17692,7 @@ bindClickBusy(document.getElementById('pushSave'), async function(){
     hours: tPushHourPick ? tPushHourPick.getString() : '9',
     enabled: document.getElementById('pushEn').checked
   }});
+  setPushSummary(document.getElementById('pushEn').checked);
   alertModal('推送配置已保存');
 });
 bindClickBusy(document.getElementById('pushSend'), async function(){

@@ -854,7 +854,7 @@ function fundPage(user) {
     </div>
 
     <details class="card push-card">
-      <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日报告推送<svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
+      <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日报告推送<span class="push-card__meta" data-push-summary></span><svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
       <div class="push-card__body">
       <div class="row">
         <div><label>通知渠道（可多选）</label><div id="rcChannel" class="multi-pick"></div></div>
@@ -1090,7 +1090,7 @@ function weightPage(user) {
         </div>
 
         <details class="card push-card weight-push-card">
-          <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日推送<svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
+          <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日推送<span class="push-card__meta" data-push-summary></span><svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
           <div class="push-card__body">
             <div class="row">
               <div><label>通知渠道（可多选）</label><div id="pushCh" class="multi-pick"></div></div>
@@ -1440,7 +1440,7 @@ function assetPage(user) {
         </div>
         <canvas id="consumeChart" class="asset-chart"></canvas>
       </section>
-      <section class="card">
+      <section class="card as-net-card">
         <div class="as-card-head"><h2>净资产趋势</h2></div>
         <canvas id="netChart" class="asset-chart"></canvas>
       </section>
@@ -1487,12 +1487,19 @@ function assetPage(user) {
       </div>
     </div>
 
-    <div class="card">
+    <div class="card as-wallet-card">
       <div class="as-card-head">
-        <h2>钱包 <span class="asset-small" id="walletMonthTag"></span></h2>
+        <h2>钱包 <span class="asset-small" id="walletMonthTag"></span><button type="button" class="rc-help as-formula-help" id="walletFormulaHelp" title="合计方式" aria-label="查看合计方式">?</button></h2>
         <button class="btn sm" id="walletAdd" type="button">＋ 新建钱包</button>
       </div>
-      <div class="asset-notice" id="walletFormula"><strong>合计方式：</strong>普通钱包与投资钱包 − 信用支付负债 = 本月家庭净资产。</div>
+      <div class="as-onboarding" id="assetOnboarding" hidden>
+        <div class="as-onboarding__body">
+          <b id="assetOnboardingTitle">先新建一个钱包</b>
+          <p id="assetOnboardingText">先建银行卡、支付宝或信用支付，再录入每月余额，净资产会自动汇总。</p>
+        </div>
+        <button class="btn sm" id="assetOnboardingBtn" type="button">新建第一个钱包</button>
+      </div>
+      <div class="asset-notice" id="walletFormula" hidden><strong>合计方式：</strong>普通钱包与投资钱包 − 信用支付负债 = 本月家庭净资产。</div>
       <div id="walletCardList" class="as-wallet-list"></div>
       <table hidden><tbody id="walletTbody"></tbody></table>
       <p class="asset-small" style="margin-top:8px;">投资钱包保留本金/持有收益；信用支付计为负债；每个钱包仍可单独录入、编辑、查看记录和生成免密链接。</p>
@@ -1522,7 +1529,7 @@ function assetPage(user) {
     </div>
 
     <details class="card push-card">
-      <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每月推送<svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
+      <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每月推送<span class="push-card__meta" id="pushSummary"></span><svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
       <div class="push-card__body">
       <div class="row">
         <div><label>通知渠道（可多选）</label><div id="pushCh" class="multi-pick"></div></div>
@@ -1703,7 +1710,7 @@ function todoPage(user) {
     </div>
 
     <details class="card push-card">
-      <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日推送<svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
+      <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日推送<span class="push-card__meta" data-push-summary></span><svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
       <div class="push-card__body">
       <div class="row">
         <div><label>通知渠道（可多选）</label><div id="pushCh" class="multi-pick"></div></div>

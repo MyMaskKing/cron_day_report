@@ -761,6 +761,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   display: flex; align-items: center; gap: 10px;
   padding: 14px 20px; font-size: 15px; font-weight: 700; color: var(--text-strong);
 }
+.push-card > summary { flex-wrap: nowrap; white-space: nowrap; }
 .push-card > summary::-webkit-details-marker, .collapse-card > summary::-webkit-details-marker { display: none; }
 .push-card__icon, .collapse-card__icon {
   width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
@@ -771,6 +772,12 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .push-card__chev, .collapse-card__chev { margin-left: auto; width: 17px; height: 17px; color: var(--faint); transition: transform .2s; flex-shrink: 0; }
 .push-card[open] .push-card__chev, .collapse-card[open] .collapse-card__chev { transform: rotate(180deg); }
 .push-card__body, .collapse-card__body { padding: 2px 20px 18px; border-top: 1px solid var(--border); }
+.push-card__meta {
+  margin-left: auto; flex: 0 0 auto; color: var(--muted);
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.push-card__meta.is-on { color: var(--ok-text); }
+.push-card__meta + .push-card__chev { margin-left: 4px; }
 @media (max-width: 640px) {
   .push-card > summary, .collapse-card > summary { padding: 13px 15px; }
   .push-card__body, .collapse-card__body { padding: 2px 15px 15px; }
@@ -1511,6 +1518,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-layout .card, .as-layout section.card { margin-bottom: 0; }
 .as-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .as-card-head h2 { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; color: var(--text-strong); margin: 0; white-space: nowrap; }
+.as-formula-help { margin-left: 6px; width: 20px; height: 20px; font-size: 12px; vertical-align: middle; }
+.as-wallet-card .as-card-head h2 { display: flex; align-items: center; gap: 6px; }
+.as-wallet-card #walletMonthTag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-card-head .btn { flex-shrink: 0; }
 .as-head-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: nowrap; }
 .as-chart-tools { display: block; margin-bottom: 10px; }
@@ -1602,6 +1612,16 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 
 /* 手机端低频分析卡整行折叠条：PC/平板隐藏，仅 ≤640 由 JS 注入后显形 */
 .as-collapse-bar { display: none; }
+.as-onboarding[hidden] { display: none; }
+.as-onboarding {
+  display: none; align-items: center; justify-content: space-between; gap: 14px;
+  margin: 4px 0 12px; padding: 14px; border-radius: var(--r-md);
+  background: var(--brand-tint); border: 1px solid var(--brand-border);
+}
+.as-onboarding__body { min-width: 0; }
+.as-onboarding__body b { display: block; color: var(--brand-text); font-size: 14px; margin-bottom: 4px; }
+.as-onboarding__body p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.as-onboarding .btn { flex: none; white-space: nowrap; }
 
 @media (max-width: 1023px) {
   .as-layout { grid-template-columns: 1fr; }
@@ -1679,6 +1699,50 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   /* 钱包卡标题行手机保持一行，按钮不被挤下 */
   .as-card-head { flex-wrap: nowrap; }
   .as-card-head .btn { white-space: nowrap; }
+  /* 手机端钱包优先：先看余额和录入，再看趋势与低频分析 */
+  .as-container { display: flex; flex-direction: column; gap: 10px; }
+  .as-container > .card,
+  .as-container > .as-topbar,
+  .as-container > .as-hero,
+  .as-container > .as-type-card,
+  .as-container > .as-layout { margin-bottom: 0; }
+  .as-topbar { order: 0; }
+  .as-hero { order: 1; }
+  .as-wallet-card { order: 2; }
+  .pd-view-bar--asset { order: 3; }
+  .as-chart-card, .as-net-card { order: 4; }
+  .as-insight-card { order: 5; }
+  .as-type-card { order: 6; }
+  .as-records-card { order: 7; }
+  .as-container > .push-card { order: 8; }
+  .as-layout, .as-main, .as-side { display: contents; }
+
+  /* 新用户没有任何月度记录时，不展示空图表、空分析和空折叠区 */
+  .as-container.as-is-empty .as-type-card,
+  .as-container.as-is-empty .pd-view-bar--asset,
+  .as-container.as-is-empty .as-layout,
+  .as-container.as-is-empty .as-records-card,
+  .as-container.as-is-empty > .push-card { display: none; }
+  .as-container.as-is-empty .as-goal { display: none; }
+  .as-wallet-card[data-onboarding]:not([data-onboarding=""]) #walletFormula,
+  .as-wallet-card[data-onboarding]:not([data-onboarding=""]) #walletFormula,
+.as-wallet-card[data-onboarding]:not([data-onboarding=""]) > .asset-small { display: none; }
+  .as-onboarding { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .as-onboarding .btn { width: 100%; }
+
+  /* 环图在手机端并入类型卡，不再产生第二张折叠卡 */
+  .as-type-card .as-composition-card {
+    margin: 12px 0 0; padding: 12px 0 0; border: 0; border-radius: 0;
+    background: transparent; box-shadow: none; border-top: 1px solid var(--th-border);
+  }
+  .as-type-card .as-composition-card .asset-desc { margin-bottom: 10px; }
+
+  /* 折叠栏右侧摘要：未展开也能判断是否有数据、推送是否开启 */
+  .as-collapse-bar__meta {
+    margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .as-collapse-bar__meta:not(:empty) + .as-collapse-bar__chev { margin-left: 4px; }
   /* 低频分析卡手机端折叠：品牌图标摘要行，视觉语言对齐推送卡 details */
   .as-collapse-bar {
     display: flex; align-items: center; gap: 10px;
@@ -5546,8 +5610,7 @@ html[data-bg]:not([data-bg=""]) .bg-sp-row.root { border-left-color: #8b5cf6; }
   /* 体重：Tab 位于曲线卡与历史卡之前，筛选行固定在 Tab 下方 */
   .pd-view-bar--weight { order: 0; }
 
-  /* 资产：年度目标详情按需展开；Tab 下方筛选对两张图共用 */
-  .as-goal.pd-m-collapsed .as-goal__grid { display: none; }
+  /* 资产：Tab 下方筛选对两张图共用 */
 
   /* 定时任务 / 通知渠道：KPI 三列紧凑一行，顶栏收口 */
   .mon-topbar { flex-direction: row; align-items: center; justify-content: space-between; }
