@@ -9222,11 +9222,25 @@ function renderWallets(list) {
         var amtText = amt != null ? assetMoney(amt) : '—';
         var diffText = diff == null ? '暂无对比' : signedMoney(diff) + diffTag;
         var diffCls = diff == null ? 'is-flat' : (diff > 0 ? 'is-up' : (diff < 0 ? 'is-down' : 'is-flat'));
-        var ops = '<button class="btn sm" onclick="wRec(' + w.id + ",'" + w.type + "'" + ')">录入</button>' +
-          '<button class="btn sm asset-btn--secondary" onclick="wEdit(' + w.id + ')">编辑</button>' +
-          '<button class="btn sm gray" onclick="wLogs(' + w.id + ')">记录</button>';
+        var ICO_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+        var ICO_DOTS = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>';
+        var ICO_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+        var ICO_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 13.5"/></svg>';
+        // 操作区：PC 维持「录入/编辑/记录」三文字按钮（新增的三点与图标默认隐藏）；手机端 CSS 切「加号 + 三点菜单」
+        var ops = '<button type="button" class="btn sm as-w-rec" title="录入" onclick="wRec(' + w.id + ",'" + w.type + "'" + ')">' +
+            '<span class="as-w-btn-ic">' + ICO_PLUS + '</span><span class="as-w-btn-tx">录入</span></button>' +
+          '<button type="button" class="btn sm asset-btn--secondary as-w-edit" onclick="wEdit(' + w.id + ')">编辑</button>' +
+          '<button type="button" class="btn sm gray as-w-logs" onclick="wLogs(' + w.id + ')">记录</button>' +
+          '<span class="dropdown as-w-more">' +
+            '<button type="button" class="btn sm gray as-w-more-btn" title="更多操作" aria-label="更多操作" onclick="toggleDropdown(this)">' +
+              '<span class="as-w-btn-ic">' + ICO_DOTS + '</span></button>' +
+            '<span class="dropdown-menu">' +
+              '<button type="button" onclick="wEdit(' + w.id + ')">' + ICO_EDIT + '编辑</button>' +
+              '<button type="button" onclick="wLogs(' + w.id + ')">' + ICO_CLOCK + '记录</button></span>' +
+          '</span>';
         return '<div class="as-wallet-row' + (w.archived ? ' is-archived' : '') + '">' +
           '<div class="as-wallet-main"><span class="as-wallet-dot" style="background:' + TYPE_COLOR[w.type] + '"></span>' +
+            '<span class="as-wallet-ic" style="background:' + TYPE_COLOR[w.type] + '">' + (TYPE_ICONS[w.type] || '') + '</span>' +
             '<span class="as-wallet-name">' + esc(w.name) + (w.archived ? ' <span class="tag">已封存</span>' : '') + '</span></div>' +
           '<div class="as-wallet-money">' + amtText + '</div>' +
           '<div class="as-wallet-delta ' + diffCls + '"><span class="as-wallet-chip">' + diffText + '</span></div>' +

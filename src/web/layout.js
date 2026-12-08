@@ -1602,6 +1602,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-wallet-row.is-archived .as-wallet-name, .as-wallet-row.is-archived .as-wallet-money { color: var(--muted); }
 .as-wallet-total { background: var(--brand-tint); font-weight: 800; }
 .as-wallet-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 22px 0; }
+/* 手机磁贴增强元素：PC 端一律隐藏，保持上面的原始行渲染不变（切换只在 ≤640 媒体查询内进行） */
+.as-wallet-ic, .as-w-more, .as-w-btn-ic { display: none; }
+.as-w-btn-tx { display: inline; }
 
 /* 低频表 Tab 合并卡 */
 .as-tabs { display: inline-flex; background: var(--surface-2); border-radius: 9px; padding: 3px; gap: 2px; margin-bottom: 12px; }
@@ -1689,12 +1692,63 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-custom-months.is-open { display: flex; flex-wrap: nowrap; gap: 5px; margin-bottom: 4px; }
   .as-custom-months label { flex: 1 1 0; gap: 4px; min-width: 0; }
   .as-custom-months input { width: 100%; min-width: 0; flex: 1 1 auto; padding: 0 6px; font-size: 11px; }
-  .as-wallet-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; padding: 10px 12px; }
-  .as-wallet-main { grid-column: 1; grid-row: 1; }
-  .as-wallet-money { grid-column: 2; grid-row: 1; text-align: right; }
-  .as-wallet-delta { grid-column: 1; grid-row: 2; text-align: left; }
-  .as-wallet-ops { grid-column: 2; grid-row: 2; }
-  .as-wallet-total .as-wallet-delta { text-align: left; }
+  /* 钱包：手机一行两个磁贴（仅本段生效，PC 规则不参与）；图标与名称同在 main 内 flex 紧挨 */
+  .as-wallet-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .as-wallet-list .as-wallet-row {
+    position: relative; display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "main main main"
+      "money money money"
+      "delta delta ops";
+    gap: 8px 7px; padding: 11px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+  }
+  .as-wallet-main { grid-area: main; gap: 7px; }
+  .as-wallet-dot { display: none; }
+  /* 与「钱都放在哪」类型卡 .asset-type-ic 同一套图标语言：TYPE_COLOR 彩底 + color:#fff 令 currentColor 描边变白；
+     尺寸对齐其手机规格 26px / svg 13px（≤360 同缩 24px），保证两处同名类型图标观感一致 */
+  .as-wallet-ic { display: grid; flex: none; width: 26px; height: 26px; border-radius: 8px; place-items: center; color: #fff; }
+  .as-wallet-ic svg { width: 13px; height: 13px; display: block; }
+  @media (max-width: 360px) {
+    .as-wallet-ic { width: 24px; height: 24px; }
+  }
+  .as-wallet-name { font-size: 12.5px; }
+  .as-wallet-name .tag { font-size: 10px; padding: 1px 5px; }
+  .as-wallet-money { grid-area: money; text-align: left; font-size: 17px; }
+  .as-wallet-delta { grid-area: delta; min-width: 0; text-align: left; }
+  .as-wallet-chip { background: transparent; padding: 0; border-radius: 0; font-size: 11.5px; line-height: 1.4; }
+  .as-wallet-ops { grid-area: ops; flex-wrap: nowrap; gap: 6px; }
+  /* 隐藏 PC 文字「编辑/记录」，启用三点菜单；录入转中性加号方块（无品牌色、不改尺寸）。
+     选择器提到 (0,3,0)：否则同特异性会被文件后段 .btn{display:inline-block} 按源顺序反杀 */
+  .as-wallet-list .as-wallet-row .as-w-edit,
+  .as-wallet-list .as-wallet-row .as-w-logs { display: none; }
+  .as-w-more { display: inline-block; }
+  .as-w-btn-ic { display: grid; place-items: center; }
+  .as-w-btn-tx { display: none; }
+  .as-wallet-list .as-wallet-row .as-w-rec,
+  .as-wallet-list .as-wallet-row .as-w-more-btn {
+    width: 28px; height: 28px; padding: 0; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--border); color: var(--label);
+    display: grid; place-items: center;
+  }
+  .as-wallet-list .as-wallet-row .as-w-btn-ic svg { width: 15px; height: 15px; display: block; }
+  .as-wallet-row.is-archived .as-w-rec,
+  .as-wallet-row.is-archived .as-w-more-btn { color: var(--muted); }
+  /* 三点菜单：右对齐向左展开，绝对定位不占布局，打开只提层级、不引起磁贴位移 */
+  .as-w-more .dropdown-menu { left: auto; right: 0; min-width: 104px; }
+  .as-w-more .dropdown-menu button { display: flex; align-items: center; gap: 8px; }
+  .as-w-more .dropdown-menu button svg { width: 15px; height: 15px; color: var(--label); }
+  .as-wallet-row:has(.dropdown-menu.show) { z-index: 40; }
+  /* 合计行横跨两列，恢复 flex 横排；隐藏「已汇总」占位 */
+  .as-wallet-row.as-wallet-total {
+    grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 11px 14px;
+  }
+  .as-wallet-total .as-wallet-main { flex: 1; min-width: 0; }
+  .as-wallet-total .as-wallet-money { font-size: 16.5px; text-align: right; }
+  .as-wallet-total .as-wallet-delta { min-width: 0; }
+  .as-wallet-total .as-wallet-ops .tag.ok { display: none; }
   .as-composition .asset-donut { width: 150px; height: 150px; }
   /* 钱包卡标题行手机保持一行，按钮不被挤下 */
   .as-card-head { flex-wrap: nowrap; }
