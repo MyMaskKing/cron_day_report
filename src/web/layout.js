@@ -1480,6 +1480,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-hero__chg.is-down { color: var(--danger); }
 .as-hero__chg.is-flat { color: var(--muted); }
 .as-hero__pills { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+/* 公共金额脱敏（MoneyMask）：.js-money-mask 脱敏态显示闭眼图标，em 尺寸随字号缩放、currentColor 跟随主题，点击全局切换 */
+.js-money-mask { cursor: pointer; }
+.js-money-mask .money-mask-ic { width: .82em; height: .82em; vertical-align: -.12em; color: var(--muted); }
 .as-pill { background: var(--surface-2); border-radius: var(--r-md); padding: 10px 14px; min-width: 120px; }
 .as-pill__l { font-size: 11.5px; color: var(--muted); }
 .as-pill__v { font-size: 16px; font-weight: 800; color: var(--text-strong); margin-top: 1px; font-variant-numeric: tabular-nums; }
@@ -1605,8 +1608,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 /* 手机磁贴增强元素：PC 端一律隐藏，保持上面的原始行渲染不变（切换只在 ≤640 媒体查询内进行） */
 .as-wallet-ic, .as-w-more, .as-w-btn-ic { display: none; }
 .as-w-btn-tx { display: inline; }
-/* 手机端专用：未录精简文案、问号弹窗内月份行，PC 默认隐藏（PC 仍显示全文/标题月份/恒精确） */
-.as-diff-short, .as-formula-month { display: none; }
+/* 手机端专用：问号弹窗内月份行，PC 默认隐藏（PC 标题仍显示月份） */
+.as-formula-month { display: none; }
 
 /* 低频表 Tab 合并卡 */
 .as-tabs { display: inline-flex; background: var(--surface-2); border-radius: 9px; padding: 3px; gap: 2px; margin-bottom: 12px; }
@@ -1640,17 +1643,22 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
     width: 100%; border-left: 0; border-top: 1px solid var(--th-border);
     padding-left: 0; padding-top: 12px;
     display: grid; grid-template-columns: 72px minmax(0, 1fr);
-    grid-template-rows: auto auto; column-gap: 14px; row-gap: 6px;
+    grid-template-rows: auto auto auto; column-gap: 14px; row-gap: 6px;
     align-items: center;
   }
-  .as-goal__ring { grid-column: 1; grid-row: 1 / 3; justify-self: center; }
+  /* 折叠态只剩标题+切换按钮两行，第三轨道塌陷，避免底部留 row-gap 空隙 */
+  .as-goal.pd-m-collapsed { grid-template-rows: auto auto; }
+  .as-goal__ring { grid-column: 1; grid-row: 1 / -1; justify-self: center; }
   .as-goal__ring, .as-goal__svg { width: 68px; height: 68px; }
   .as-goal__center b { font-size: 14px; }
   .as-goal__edit { grid-column: 2; grid-row: 1; justify-self: start; text-align: left; }
+  .as-goal .pd-toggle-btn { grid-column: 2; grid-row: 2; justify-self: start; }
   .as-goal__grid {
-    grid-column: 2; grid-row: 2; width: 100%; text-align: left;
+    grid-column: 2; grid-row: 3; width: 100%; text-align: left;
     grid-template-columns: 1fr; gap: 4px;
   }
+  /* 年度目标手机默认折叠：圆环与标题常显，右侧明细（目标/还差/最新月份）按需展开；PC 无此规则不受影响 */
+  .as-goal.pd-m-collapsed .as-goal__grid { display: none; }
   .as-goal__grid > div {
     display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
   }
@@ -1733,9 +1741,6 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-wallet-delta.is-up .as-wallet-chip,
   .as-wallet-delta.is-down .as-wallet-chip,
   .as-wallet-delta.is-flat .as-wallet-chip { background: transparent; }
-  /* 未录文案手机切精简版（· 未录），PC 全文（· 本月未录）隐藏 */
-  .as-diff-full { display: none; }
-  .as-diff-short { display: inline; }
   .as-wallet-ops { grid-area: ops; flex-wrap: nowrap; gap: 6px; }
   /* 手机端录入/编辑/记录文字钮全隐藏：录入进图标与三点菜单，编辑/记录进三点菜单。
      选择器提到 (0,3,0)：否则同特异性会被文件后段 .btn{display:inline-block} 按源顺序反杀 */

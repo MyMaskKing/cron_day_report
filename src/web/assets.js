@@ -3147,6 +3147,22 @@ function openMarkdownViewer(title, md, opts) {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>', 'asTypeSummary');
     setupMobileCollapse('.as-records-card', '月度明细',
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>', 'asRecordsSummary');
+    // 资产：年度目标手机端默认折叠（圆环常显，右侧目标/还差/最新月份按需展开）；折叠 CSS 仅在手机 MQ，PC 不受影响
+    var asGoal = document.querySelector('.as-goal');
+    if (asGoal) {
+      asGoal.classList.add('pd-m-collapsed');
+      var gEdit = document.getElementById('goalEdit');
+      var gBtn = document.createElement('button');
+      gBtn.type = 'button';
+      gBtn.className = 'pd-toggle-btn';
+      gBtn.textContent = '目标详情 ▾';
+      gBtn.addEventListener('click', function(e){
+        e.stopPropagation();
+        var col = asGoal.classList.toggle('pd-m-collapsed');
+        gBtn.textContent = col ? '目标详情 ▾' : '收起详情 ▴';
+      });
+      if (gEdit && gEdit.parentNode) gEdit.parentNode.insertBefore(gBtn, gEdit.nextSibling);
+    }
     if (fullReport && fullReport.byTypeTotal) renderTypeTotal(fullReport.byTypeTotal);
     var recordsSummaryNow = document.getElementById('asRecordsSummary');
     if (recordsSummaryNow && fullRecords && fullRecords.length) recordsSummaryNow.textContent = fullRecords.length + ' 笔';
@@ -3156,6 +3172,71 @@ function openMarkdownViewer(title, md, opts) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
+})();
+
+// ============ 公共金额脱敏 MoneyMask（全站共用一个开关） ============
+// 接入：静态金额加 class .js-money-mask 即自动接管；动态赋值用 MoneyMask.setText(el, 文本)。
+// 默认脱敏（闭眼图标占位），点任意挂载点全局切换显/隐，localStorage 记忆；真实值存 data-money，属前端视觉遮罩。
+(function () {
+  var KEY = 'moneyMaskVisible';
+  var CLS = 'js-money-mask';
+  var visible = false;
+  try { visible = localStorage.getItem(KEY) === '1'; } catch (e) { visible = false; }
+  // 脱敏占位：闭合眼（眼睑弧 + 睫毛，无禁止斜杠，比 eye-off 柔和），em 尺寸随字号、灰色由 CSS 控制
+  var ICO_OFF = '<svg class="money-mask-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-.722-3.25"/><path d="M2 8a10.645 10.645 0 0 0 20 0"/><path d="m20 15-1.726-2.05"/><path d="m4 15 1.726-2.05"/><path d="m9 18 .722-3.25"/></svg>';
+  function persist() { try { localStorage.setItem(KEY, visible ? '1' : '0'); } catch (e) {} }
+  function render(el) {
+    if (!el) return;
+    var real = el.getAttribute('data-money');
+    if (real == null) real = el.textContent;
+    if (visible) {
+      el.textContent = real;
+      el.classList.remove('is-masked');
+      el.setAttribute('title', '隐藏金额');
+      el.setAttribute('aria-label', '隐藏金额');
+    } else {
+      el.innerHTML = ICO_OFF;
+      el.classList.add('is-masked');
+      el.setAttribute('title', '显示金额');
+      el.setAttribute('aria-label', '显示金额');
+    }
+  }
+  function refreshAll() {
+    var nodes = document.querySelectorAll('.' + CLS);
+    for (var i = 0; i < nodes.length; i++) render(nodes[i]);
+  }
+  // 自动挂载：初始文本存入 data-money，再按当前状态渲染
+  function autoMount() {
+    var nodes = document.querySelectorAll('.' + CLS);
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.getAttribute('data-money') == null) el.setAttribute('data-money', el.textContent.trim());
+      render(el);
+    }
+  }
+  // 全局点击委托：点任意挂载点切换全局开关，动态重建的元素同样生效
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.closest && t.closest('.' + CLS)) {
+      visible = !visible;
+      persist();
+      refreshAll();
+    }
+  });
+  window.MoneyMask = {
+    isVisible: function () { return visible; },
+    // 动态金额赋值：写 data-money 并按当前脱敏状态渲染，重渲染不丢显/隐状态
+    setText: function (el, text) {
+      if (!el) return;
+      el.setAttribute('data-money', text == null ? '' : String(text));
+      render(el);
+    },
+    mount: autoMount,
+    refresh: refreshAll,
+    toggle: function () { visible = !visible; persist(); refreshAll(); }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoMount);
+  else autoMount();
 })();
 `;
 
@@ -9249,8 +9330,8 @@ function renderWallets(list) {
         }
         var amtText = amt != null ? walletMoney(amt) : '—';
         var diffMain = diff == null ? '暂无对比' : walletSigned(diff);
-        // 「本月未录」双态：PC 显示全文 .as-diff-full，手机精简 .as-diff-short，避免长文案盖住操作钮
-        var diffText = diffMain + (unrecorded ? '<span class="as-diff-full"> · 本月未录</span><span class="as-diff-short"> · 未录</span>' : '');
+        // 「本月未录」全文；第三行 chip 可横滑，长文案不再盖按钮，无需手机精简
+        var diffText = diffMain + (unrecorded ? ' · 本月未录' : '');
         var diffCls = diff == null ? 'is-flat' : (diff > 0 ? 'is-up' : (diff < 0 ? 'is-down' : 'is-flat'));
         var ICO_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
         var ICO_DOTS = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>';
@@ -9297,7 +9378,10 @@ function renderSummary(report, goal, year) {
   var latestDebt = Math.abs(Number(report.latest.debt) || 0);
   document.getElementById('sAssets').textContent = assetMoney(latestAssets);
   document.getElementById('sDebt').textContent = assetMoney(latestDebt);
-  document.getElementById('sNet').textContent = assetMoney(report.latest.netWorth);
+  var sNetEl = document.getElementById('sNet');
+  // 接入公共金额脱敏：有 MoneyMask 走 setText（保留显/隐状态），兜底直接写文本
+  if (window.MoneyMask) window.MoneyMask.setText(sNetEl, assetMoney(report.latest.netWorth));
+  else if (sNetEl) sNetEl.textContent = assetMoney(report.latest.netWorth);
   document.getElementById('sMonth').textContent = report.latestMonth || '—';
 
   var series = report.savingSeries || [];

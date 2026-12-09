@@ -1382,7 +1382,7 @@ function assetPage(user) {
       <div class="as-hero__main">
         <div class="as-hero__meta">净资产（元）· 资产合计 − 负债</div>
         <div class="as-hero__val">
-          <span class="as-hero__num" id="sNet">¥0</span>
+          <span class="as-hero__num js-money-mask" id="sNet">¥0</span>
           <span class="as-hero__change"><span id="sChange" data-base-class="as-hero__chg">+¥0</span><span class="as-hero__chg-label">本月</span></span>
         </div>
         <div class="as-hero__pills">
