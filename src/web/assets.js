@@ -3144,7 +3144,7 @@ function openMarkdownViewer(title, md, opts) {
     placeAssetComposition();
     window.addEventListener('resize', placeAssetComposition);
     setupMobileCollapse('.as-type-card', '钱都放在哪',
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>', 'asTypeSummary');
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>');
     setupMobileCollapse('.as-records-card', '月度明细',
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>', 'asRecordsSummary');
     // 资产：年度目标手机端默认折叠（圆环常显，右侧目标/还差/最新月份按需展开）；折叠 CSS 仅在手机 MQ，PC 不受影响
@@ -9230,6 +9230,18 @@ function setAssetText(id, text) {
   var el = document.getElementById(id);
   if (el) el.textContent = text;
 }
+// 年度目标金额脱敏：仅真实金额（目标额/差额）挂 MoneyMask 跟随资产模块眼睛；未设置/已达标等非金额文案保持明文
+function setGoalMoneyText(id, text, isMoney) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  if (isMoney && window.MoneyMask) {
+    el.classList.add('js-money-mask');
+    window.MoneyMask.setText(el, text);
+  } else {
+    el.classList.remove('js-money-mask', 'is-masked');
+    el.textContent = text;
+  }
+}
 function setGoalProgress(goal) {
   var raw = goal ? Number(goal.progress) : 0;
   var pct = Math.max(0, Math.min(100, isFinite(raw) ? raw : 0));
@@ -9539,9 +9551,9 @@ function renderSummary(report, goal, year) {
     goalEdit.dataset.target = goal ? goal.target : '';
     goalEdit.dataset.year = year || '';
   }
-  setAssetText('goalTarget', goal ? assetMoney(goal.target) : '未设置');
+  setGoalMoneyText('goalTarget', goal ? assetMoney(goal.target) : '未设置', !!goal);
   setAssetText('goalPercent', goal ? Number(goal.progress).toFixed(1) + '%' : '—');
-  setAssetText('goalLeft', goal ? (Number(goal.progress) >= 100 ? '已达标' : assetMoney(Math.max(0, goal.remaining))) : '—');
+  setGoalMoneyText('goalLeft', goal ? (Number(goal.progress) >= 100 ? '已达标' : assetMoney(Math.max(0, goal.remaining))) : '—', !!(goal && Number(goal.progress) < 100));
   setGoalProgress(goal);
   renderTypeTotal(report.byTypeTotal || []);
   renderComposition(report, report.byTypeTotal || []);
@@ -9600,18 +9612,6 @@ function renderTypeTotal(list) {
     '</div>';
   }).join('');
   box.innerHTML = cells;
-  var typeSummary = document.getElementById('asTypeSummary');
-  if (typeSummary) {
-    var topType = null;
-    TYPE_ORDER.forEach(function(type){
-      if (type === 'credit') return;
-      var value = Number(balanceMap[type] || 0);
-      if (value > 0 && (!topType || value > topType.value)) topType = { type: type, value: value };
-    });
-    typeSummary.textContent = topType && positiveTotal
-      ? (TYPE_LABEL[topType.type] + ' ' + (topType.value / positiveTotal * 100).toFixed(0) + '%')
-      : '';
-  }
   box.onclick = function(e){
     // 点金额：切换智能/精确单位（与钱包卡同一开关），不触发类型选中
     if (e.target.closest && e.target.closest('.asset-type-cell__v')) { window.toggleWalletUnit(); return; }
