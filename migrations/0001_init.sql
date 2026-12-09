@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_at        TEXT,
   last_public_at       TEXT,
   login_limit          TEXT NOT NULL DEFAULT 'multi',
+  money_mask_default   TEXT NOT NULL DEFAULT 'hidden',
   created_at           TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

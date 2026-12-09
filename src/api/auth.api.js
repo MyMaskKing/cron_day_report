@@ -87,6 +87,8 @@ function validateCredentials(username, password) {
 const THEMES = ['light', 'dark', 'eye'];
 // 默认首页合法值（手机浏览器 / App 登录落地页）；非法值回退 todo
 const DEFAULT_HOMES = ['todo', 'dashboard'];
+// 金额脱敏默认态合法值：hidden=进页面默认眼睛隐藏，shown=默认直接显示；非法回退 hidden
+const MASK_DEFAULTS = ['hidden', 'shown'];
 // 界面背景合法值（与 html data-bg 一致）：空串=默认；命名=渐变；solid-*=纯色；非法值回退空串
 const BG_THEMES = ['', 'aurora', 'dawn', 'matcha', 'sea', 'dusk',
   'solid-indigo','solid-steel','solid-teal','solid-green','solid-brown','solid-rose','solid-purple','solid-slate','solid-mint','solid-sky'];
@@ -352,6 +354,7 @@ async function getProfile({ request, env }) {
     // NULL=从未入库：前端据此把本机旧缓存选择首次上云，不用全默认冲掉老用户习惯
     todo_view_opts: u.todo_view_opts == null ? null : normalizeTodoViewOpts(u.todo_view_opts),
     default_home: DEFAULT_HOMES.includes(u.default_home) ? u.default_home : 'todo',
+    money_mask_default: MASK_DEFAULTS.includes(u.money_mask_default) ? u.money_mask_default : 'hidden',
     login_limit: LOGIN_LIMITS.includes(u.login_limit) ? u.login_limit : 'multi',
     motto: u.motto || '',
     motto_style: MOTTO_STYLES.includes(u.motto_style) ? u.motto_style : 'a',
@@ -920,6 +923,21 @@ async function updateDefaultHome({ request, env }) {
 }
 
 /**
+ * PUT /api/auth/money-mask  保存金额脱敏默认态  body: { mode: 'hidden'|'shown' }
+ * 只决定进入页面时的初始显隐；页面内点眼睛的临时切换仍由前端按模块独立控制
+ */
+async function updateMoneyMask({ request, env }) {
+  const token = getTokenFromRequest(request);
+  const session = await getSession(env, token);
+  if (!session) return error('未登录', 401);
+  const body = await request.json().catch(() => ({}));
+  if (!MASK_DEFAULTS.includes(body.mode)) return error('金额脱敏设置非法', 400);
+  const storage = getStorage(env);
+  await storage.users.updateMoneyMaskDefault(session.user_id, body.mode);
+  return json({ success: true, message: '金额隐私设置已保存' });
+}
+
+/**
  * PUT /api/auth/quicklogin-restrict  设置免密登录访问限制  body: { enabled }
  */
 async function updateQuickloginRestrict({ request, env }) {
@@ -951,7 +969,7 @@ export {
   sendEmailCode, bindEmail, forgotPassword, resetTokenStatus, passwordReset,
   updateQuickloginRestrict, updateShowQuickloginButton,
   updateTheme, updateBg, updateTodoAutoParent, updateTodoViewList, updateTodoViewOpts, updateMotto, markMottoSeen,
-  updateDefaultHome,
+  updateDefaultHome, updateMoneyMask,
   listSessions, kickSession, updateLoginLimit
 };
 // 免密页服务端直出主人偏好复用：背景合法值与视图循环归一化（勿在页面层另造字面量）

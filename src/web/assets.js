@@ -3174,22 +3174,39 @@ function openMarkdownViewer(title, md, opts) {
   else boot();
 })();
 
-// ============ 公共金额脱敏 MoneyMask（全站共用一个开关） ============
+// ============ 公共金额脱敏 MoneyMask（按画面模块独立开关） ============
 // 接入：静态金额加 class .js-money-mask 即自动接管；动态赋值用 MoneyMask.setText(el, 文本)。
-// 默认脱敏（闭眼图标占位），点任意挂载点全局切换显/隐，localStorage 记忆；真实值存 data-money，属前端视觉遮罩。
+// 模块边界由最近的 [data-mask-scope] 祖先决定：点模块内任一挂载点只切该模块，模块间互不影响。
+// 初始显隐跟随容器 data-mask-default（账号偏好，服务端直出）；页面内手动切换只存内存，刷新后回账号默认。
 (function () {
-  var KEY = 'moneyMaskVisible';
   var CLS = 'js-money-mask';
-  var visible = false;
-  try { visible = localStorage.getItem(KEY) === '1'; } catch (e) { visible = false; }
+  var SCOPE_ATTR = 'data-mask-scope';
+  var DEFAULT_SCOPE = '_default';
+  // 只记录用户在本页「手动覆盖」过的模块；未覆盖的模块跟随容器 data-mask-default 账号偏好
+  var state = Object.create(null);
   // 脱敏占位：闭合眼（眼睑弧 + 睫毛，无禁止斜杠，比 eye-off 柔和），em 尺寸随字号、灰色由 CSS 控制
   var ICO_OFF = '<svg class="money-mask-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-.722-3.25"/><path d="M2 8a10.645 10.645 0 0 0 20 0"/><path d="m20 15-1.726-2.05"/><path d="m4 15 1.726-2.05"/><path d="m9 18 .722-3.25"/></svg>';
-  function persist() { try { localStorage.setItem(KEY, visible ? '1' : '0'); } catch (e) {} }
+  function scopeOf(el) {
+    var holder = el && el.closest ? el.closest('[' + SCOPE_ATTR + ']') : null;
+    return holder ? holder.getAttribute(SCOPE_ATTR) : DEFAULT_SCOPE;
+  }
+  function scopeHolder(scope) {
+    return document.querySelector('[' + SCOPE_ATTR + '="' + scope + '"]');
+  }
+  // 账号偏好决定的初始态：容器 data-mask-default="shown" 才默认显示；无容器的孤立节点兜底隐藏
+  function scopeDefault(scope) {
+    var holder = scopeHolder(scope);
+    return !!(holder && holder.getAttribute('data-mask-default') === 'shown');
+  }
+  // 本页手动切换过 → 跟随内存覆盖；否则跟随账号默认偏好
+  function scopeVisible(scope) {
+    return (scope in state) ? state[scope] : scopeDefault(scope);
+  }
   function render(el) {
     if (!el) return;
     var real = el.getAttribute('data-money');
     if (real == null) real = el.textContent;
-    if (visible) {
+    if (scopeVisible(scopeOf(el))) {
       el.textContent = real;
       el.classList.remove('is-masked');
       el.setAttribute('title', '隐藏金额');
@@ -3201,11 +3218,11 @@ function openMarkdownViewer(title, md, opts) {
       el.setAttribute('aria-label', '显示金额');
     }
   }
-  function refreshAll() {
+  function refreshScope(scope) {
     var nodes = document.querySelectorAll('.' + CLS);
-    for (var i = 0; i < nodes.length; i++) render(nodes[i]);
+    for (var i = 0; i < nodes.length; i++) if (scopeOf(nodes[i]) === scope) render(nodes[i]);
   }
-  // 自动挂载：初始文本存入 data-money，再按当前状态渲染
+  // 自动挂载：初始文本存入 data-money，再按所属模块当前状态渲染
   function autoMount() {
     var nodes = document.querySelectorAll('.' + CLS);
     for (var i = 0; i < nodes.length; i++) {
@@ -3214,26 +3231,26 @@ function openMarkdownViewer(title, md, opts) {
       render(el);
     }
   }
-  // 全局点击委托：点任意挂载点切换全局开关，动态重建的元素同样生效
+  // 模块级点击委托：点挂载点只切换其所属模块，动态重建的元素同样生效
   document.addEventListener('click', function (e) {
     var t = e.target;
-    if (t && t.closest && t.closest('.' + CLS)) {
-      visible = !visible;
-      persist();
-      refreshAll();
-    }
+    var el = t && t.closest ? t.closest('.' + CLS) : null;
+    if (!el) return;
+    var scope = scopeOf(el);
+    state[scope] = !scopeVisible(scope);
+    refreshScope(scope);
   });
   window.MoneyMask = {
-    isVisible: function () { return visible; },
-    // 动态金额赋值：写 data-money 并按当前脱敏状态渲染，重渲染不丢显/隐状态
+    // 查询某挂载点所属模块当前是否显示
+    isVisible: function (el) { return el ? scopeVisible(scopeOf(el)) : false; },
+    // 动态金额赋值：写 data-money 并按所属模块状态渲染，重渲染不丢该模块显/隐状态
     setText: function (el, text) {
       if (!el) return;
       el.setAttribute('data-money', text == null ? '' : String(text));
       render(el);
     },
     mount: autoMount,
-    refresh: refreshAll,
-    toggle: function () { visible = !visible; persist(); refreshAll(); }
+    refresh: function (scope) { if (scope) refreshScope(scope); else autoMount(); }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoMount);
   else autoMount();
@@ -3957,6 +3974,8 @@ var showMsg = function(_el, text, ok){ showToast(text, ok); };
     if (tap) tap.checked = d.profile.todo_auto_parent !== 0;
     var dh = document.getElementById('defaultHome');
     if (dh) dh.value = d.profile.default_home;
+    var mmd = document.getElementById('moneyMaskDefault');
+    if (mmd) mmd.value = d.profile.money_mask_default === 'shown' ? 'shown' : 'hidden';
     var ll0 = document.getElementById('loginLimit');
     if (ll0) {
       ll0.value = ['multi', 'single', 'three'].indexOf(d.profile.login_limit) >= 0 ? d.profile.login_limit : 'multi';
@@ -4015,6 +4034,15 @@ if (dhEl) dhEl.addEventListener('change', async function(){
     showMsg(msg, err.message, false);
     dhEl.value = prev;
   }
+});
+// 金额隐私：切换默认显隐即保存（只决定下次进页面的初始态，当前页面临时切换不受影响）
+var mmdEl = document.getElementById('moneyMaskDefault');
+if (mmdEl) mmdEl.addEventListener('change', async function(){
+  var prevMode = mmdEl.value === 'shown' ? 'hidden' : 'shown';
+  try {
+    await api('/api/auth/money-mask', { method:'PUT', body:{ mode: mmdEl.value } });
+    showMsg(msg, '金额隐私设置已保存', true);
+  } catch(err){ showMsg(msg, err.message, false); mmdEl.value = prevMode; }
 });
 // 待办偏好：子任务全部完成后自动完成父任务，切换即保存
 var tapEl = document.getElementById('todoAutoParent');
@@ -6160,10 +6188,20 @@ async function loadReport() {
   // 防御性兜底: 微信 X5 内偶发 fetch 到非 JSON 响应时 data 会是 {}, totals/items 缺失导致 "cannot read properties of undefined (reading 'cost')"
   var t = data.totals || { cost: 0, value: 0, profit: 0, rate: 0 };
   var items = data.items || [];
-  document.getElementById('sumCost').textContent = fmtMoney(t.cost, {frac:2});
-  document.getElementById('sumValue').textContent = fmtMoney(t.value, {frac:2});
+  // Hero 三金额接入公共脱敏：setText 保留显/隐态；显示时元素自身 color 控涨红跌绿，隐藏时眼睛走灰色
+  var sumCostEl = document.getElementById('sumCost');
+  var sumValueEl = document.getElementById('sumValue');
+  if (window.MoneyMask) {
+    window.MoneyMask.setText(sumCostEl, fmtMoney(t.cost, {frac:2}));
+    window.MoneyMask.setText(sumValueEl, fmtMoney(t.value, {frac:2}));
+  } else {
+    if (sumCostEl) sumCostEl.textContent = fmtMoney(t.cost, {frac:2});
+    if (sumValueEl) sumValueEl.textContent = fmtMoney(t.value, {frac:2});
+  }
   var pe = document.getElementById('sumProfit');
-  pe.textContent = sign(t.profit); pe.style.color = colorOf(t.profit);
+  if (window.MoneyMask) window.MoneyMask.setText(pe, sign(t.profit));
+  else if (pe) pe.textContent = sign(t.profit);
+  if (pe) pe.style.color = colorOf(t.profit);
   var re = document.getElementById('sumRate');
   re.textContent = sign(t.rate) + '%'; re.style.color = colorOf(t.rate);
   var heroEl = document.getElementById('fundHero');
@@ -6211,15 +6249,17 @@ async function loadReport() {
         '</div>' +
       '</div>' +
       '<div class="fund-hold__row2">' +
-        '<div><div class="fund-hold__val" style="color:' + colorOf(it.profit) + '">' + sign(it.profit) + '</div>' +
+        '<div><div class="fund-hold__val js-money-mask" style="color:' + colorOf(it.profit) + '">' + sign(it.profit) + '</div>' +
         '<div class="fund-hold__sub">收益 ' + sign(it.rate) + '%</div></div>' +
-        '<div class="fund-hold__right"><div class="fund-hold__pv">' + fmtMoney(it.value, {frac:2}) + '</div>' +
+        '<div class="fund-hold__right"><div class="fund-hold__pv js-money-mask">' + fmtMoney(it.value, {frac:2}) + '</div>' +
         '<div class="fund-hold__sub">现值 · 现价 ' + it.current_nav + ' <span style="color:' + colorOf(it.gszzl) + '">(' + sign(it.gszzl) + '%)</span></div></div>' +
       '</div>' +
-      '<div class="fund-hold__row3">' + fmtMoney(it.shares) + ' 份 · 成本净值 ' + it.cost_nav + ' · 本金 ' + fmtMoney(it.cost, {frac:2}) + '</div>' +
+      '<div class="fund-hold__row3">' + fmtMoney(it.shares) + ' 份 · 成本净值 ' + it.cost_nav + ' · 本金 <span class="js-money-mask">' + fmtMoney(it.cost, {frac:2}) + '</span></div>' +
       (sharePct > 0 ? '<div class="fund-hold__bar-wrap"><span class="fund-hold__bar-lbl">占总持仓 <b>' + sharePct + '%</b></span><div class="fund-hold__bar"><div style="width:' + sharePct + '%"></div></div></div>' : '') +
     '</div>';
   }).join('') || '<p class="muted" style="margin:0;">暂无持仓</p>';
+  // 持仓列表动态重建，重新挂载脱敏节点（每行收益/现值/本金）；mount 幂等，Hero 已有 data-money 不被覆盖
+  if (window.MoneyMask) window.MoneyMask.mount();
   window._items = items;
 
   drawChart(data.items);

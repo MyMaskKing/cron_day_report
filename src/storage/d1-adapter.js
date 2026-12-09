@@ -146,6 +146,10 @@ function createD1Adapter(env) {
       async updateDefaultHome(id, home) {
         await db.prepare('UPDATE users SET default_home = ? WHERE id = ?').bind(home, id).run();
       },
+      // 金额脱敏默认态: mode ∈ hidden|shown，枚举由 api 层校验
+      async updateMoneyMaskDefault(id, mode) {
+        await db.prepare('UPDATE users SET money_mask_default = ? WHERE id = ?').bind(mode, id).run();
+      },
       // 每日勉励卡：motto 为空串即清空（不弹）；style/freqJson 由 api 层校验后传入
       async updateMotto(id, motto, style, freqJson) {
         await db.prepare('UPDATE users SET motto = ?, motto_style = ?, motto_freq = ? WHERE id = ?')

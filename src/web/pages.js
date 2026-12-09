@@ -764,7 +764,7 @@ function channelsPage(user) {
 
 /** 基金追踪页 */
 function fundPage(user) {
-  const body = renderTopbar(user, 'fund') + `<div class="container fund-container">
+  const body = renderTopbar(user, 'fund') + `<div class="container fund-container" data-mask-scope="fund" data-mask-default="${user.moneyMaskDefault || 'hidden'}">
     <!-- 1. 顶部操作条：动作收口，替代旧 float:right 按钮 -->
     <div class="card fund-topbar">
       <div class="fund-topbar__intro">
@@ -783,12 +783,12 @@ function fundPage(user) {
       <div class="fund-hero__main">
         <div class="fund-hero__meta">累计总收益（元）· 涨红跌绿</div>
         <div class="fund-hero__val">
-          <span class="fund-hero__num" id="sumProfit">0</span>
+          <span class="fund-hero__num js-money-mask" id="sumProfit">0</span>
           <span class="fund-hero__rate" id="sumRate">0%</span>
         </div>
         <div class="fund-hero__pills">
-          <div class="fund-pill"><div class="fund-pill__l">投入本金</div><div class="fund-pill__v" id="sumCost">0</div></div>
-          <div class="fund-pill"><div class="fund-pill__l">现在值多少钱（估）</div><div class="fund-pill__v" id="sumValue">0</div></div>
+          <div class="fund-pill"><div class="fund-pill__l">投入本金</div><div class="fund-pill__v js-money-mask" id="sumCost">0</div></div>
+          <div class="fund-pill"><div class="fund-pill__l">现在值多少钱（估）</div><div class="fund-pill__v js-money-mask" id="sumValue">0</div></div>
         </div>
         <div class="fund-hero__story" id="fundHeroStory">正在统计持仓盈亏…</div>
       </div>
@@ -1238,6 +1238,13 @@ function settingsPage(user) {
         </select>
         <p class="muted" style="font-size:12px;margin:4px 0 0;">登录后打开的第一个页面（手机浏览器 / App）；选仪表盘时，底部导航最左侧会出现「仪表盘」入口。</p>
         <hr style="margin:20px 0;border:none;border-top:1px solid var(--border);">
+        <h2 style="font-size:15px;">金额隐私</h2>
+        <select id="moneyMaskDefault" style="width:auto;margin-top:6px;">
+          <option value="hidden">默认眼睛隐藏</option>
+          <option value="shown">默认直接显示</option>
+        </select>
+        <p class="muted" style="font-size:12px;margin:4px 0 0;">控制资产、基金页面金额的初始状态；默认隐藏。页面内点眼睛仍可临时切换，刷新后回到此处设置。</p>
+        <hr style="margin:20px 0;border:none;border-top:1px solid var(--border);">
         <h2 style="font-size:15px;">免密登录安全</h2>
         <label style="display:flex;align-items:center;gap:8px;font-weight:normal;margin-top:8px;">
           <input type="checkbox" id="qlRestrict" style="width:auto;margin:0;"> 免密链接「用本人账号登录」后仅能访问对应模块页
@@ -1368,7 +1375,7 @@ function settingsPage(user) {
 
 /** 资产报表页 */
 function assetPage(user) {
-  const body = renderTopbar(user, 'asset') + `<div class="container as-container">
+  const body = renderTopbar(user, 'asset') + `<div class="container as-container" data-mask-scope="asset" data-mask-default="${user.moneyMaskDefault || 'hidden'}">
     <!-- 1. 顶部标题条：新建钱包按钮保留在下方钱包卡标题处（同一 id 不重复放置）-->
     <div class="card as-topbar">
       <div class="as-topbar__intro">

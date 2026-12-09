@@ -17,7 +17,7 @@ import { sendNotification } from './services/notify.service.js';
 import { getMailGateway } from './services/mail-gateway.service.js';
 
 // API handlers
-import { register, registerStatus, login, logout, me, bootstrap, setupStatus, getProfile, updateProfile, changePassword, selfChangePassword, quickLoginByToken, resolvePublicOwnerId, sendEmailCode, bindEmail, forgotPassword, resetTokenStatus, passwordReset, updateQuickloginRestrict, updateShowQuickloginButton, updateTheme, updateBg, updateTodoAutoParent, updateTodoViewList, updateTodoViewOpts, updateMotto, markMottoSeen, updateDefaultHome, listSessions, kickSession, updateLoginLimit, BG_THEMES, normalizeTodoViewList } from './api/auth.api.js';
+import { register, registerStatus, login, logout, me, bootstrap, setupStatus, getProfile, updateProfile, changePassword, selfChangePassword, quickLoginByToken, resolvePublicOwnerId, sendEmailCode, bindEmail, forgotPassword, resetTokenStatus, passwordReset, updateQuickloginRestrict, updateShowQuickloginButton, updateTheme, updateBg, updateTodoAutoParent, updateTodoViewList, updateTodoViewOpts, updateMotto, markMottoSeen, updateDefaultHome, updateMoneyMask, listSessions, kickSession, updateLoginLimit, BG_THEMES, normalizeTodoViewList } from './api/auth.api.js';
 import {
   listUsers, getUserDetail, updateUserRole, updateUserStatus,
   createUser, resetPassword, impersonateUser, stopImpersonateUser, updateUserNickname, deleteUser,
@@ -124,6 +124,7 @@ router.put('/api/auth/profile', updateProfile);
 router.put('/api/auth/theme', updateTheme);
 router.put('/api/auth/bg', updateBg);
 router.put('/api/auth/default-home', updateDefaultHome);
+router.put('/api/auth/money-mask', updateMoneyMask);
 router.put('/api/auth/password', changePassword);
 router.post('/api/auth/reset-password', selfChangePassword);
 router.post('/api/auth/email-code', sendEmailCode);
@@ -589,6 +590,8 @@ async function handlePages(request, env) {
 
     // 默认首页（账号级偏好，窄屏/ App 生效）：登录落地页与底部「仪表盘」Tab 显隐据此
     user.defaultHome = (_me && ['todo', 'dashboard'].includes(_me.default_home)) ? _me.default_home : 'todo';
+    // 金额脱敏默认态（账号级偏好）：服务端直出到基金/资产页容器，决定进页面时眼睛初始显隐；非法/缺失回退 hidden
+    user.moneyMaskDefault = (_me && ['hidden', 'shown'].includes(_me.money_mask_default)) ? _me.money_mask_default : 'hidden';
     // 根路径按偏好落地（否则 pageMap 把 '/' 固定渲染为仪表盘）；受限免密会话已在上方重定向，不会到此
     if (path === '/') {
       return new Response(null, { status: 302, headers: {

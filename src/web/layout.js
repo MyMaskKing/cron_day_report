@@ -1480,7 +1480,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-hero__chg.is-down { color: var(--danger); }
 .as-hero__chg.is-flat { color: var(--muted); }
 .as-hero__pills { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-/* 公共金额脱敏（MoneyMask）：.js-money-mask 脱敏态显示闭眼图标，em 尺寸随字号缩放、currentColor 跟随主题，点击全局切换 */
+/* 公共金额脱敏（MoneyMask）：.js-money-mask 脱敏态显示闭眼图标，em 尺寸随字号缩放、currentColor 跟随主题；初始显隐跟随容器 data-mask-default 账号偏好，点击按 data-mask-scope 模块独立切换 */
 .js-money-mask { cursor: pointer; }
 .js-money-mask .money-mask-ic { width: .82em; height: .82em; vertical-align: -.12em; color: var(--muted); }
 .as-pill { background: var(--surface-2); border-radius: var(--r-md); padding: 10px 14px; min-width: 120px; }
