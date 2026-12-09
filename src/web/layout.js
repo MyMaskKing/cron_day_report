@@ -1730,7 +1730,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   @media (max-width: 360px) {
     .as-wallet-ic { width: 24px; height: 24px; }
   }
-  .as-wallet-name { font-size: 12.5px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .as-wallet-name { font-size: 12.5px; overflow-x: auto; overflow-y: hidden; text-overflow: clip; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .as-wallet-name::-webkit-scrollbar { display: none; }
   .as-wallet-name .tag { font-size: 10px; padding: 1px 5px; }
   .as-wallet-money { grid-area: money; text-align: left; font-size: 17px; cursor: pointer; }
