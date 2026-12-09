@@ -9074,6 +9074,32 @@ function signedMoney(v) {
   var sign = v >= 0 ? '+¥' : '-¥';
   return sign + fmtMoney(Math.abs(v), {frac:2});
 }
+// 钱包卡金额单位：手机端默认智能单位（≥1万显示 x.xx万，<1万保留精确元值），可点切换为原始精确值，localStorage 记忆；PC 恒为原始精确值
+var walletUnitRaw = false;
+try { walletUnitRaw = localStorage.getItem('assetWalletUnit') === 'raw'; } catch (e) { walletUnitRaw = false; }
+function walletIsMobile() {
+  try { return !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches); } catch (e) { return false; }
+}
+function walletUseWan(v) {
+  return walletIsMobile() && !walletUnitRaw && isFinite(v) && Math.abs(v) >= 10000;
+}
+// 钱包卡余额（仅用于钱包卡，替代该处 assetMoney）：大额转「万」自表单位不带 ¥，小额仍走 assetMoney 精确元
+function walletMoney(v) {
+  if (v == null || !isFinite(Number(v))) return assetMoney(v);
+  if (walletUseWan(Number(v))) return (Number(v) / 10000).toFixed(2) + '万';
+  return assetMoney(v);
+}
+// 钱包卡环比（仅用于钱包卡，替代该处 signedMoney）：大额转万并保留正负号，小额仍走 signedMoney
+function walletSigned(v) {
+  if (v == null || !isFinite(v)) return '—';
+  if (walletUseWan(v)) return (v < 0 ? '-' : '+') + (Math.abs(v) / 10000).toFixed(2) + '万';
+  return signedMoney(v);
+}
+window.toggleWalletUnit = function () {
+  walletUnitRaw = !walletUnitRaw;
+  try { localStorage.setItem('assetWalletUnit', walletUnitRaw ? 'raw' : 'smart'); } catch (e) {}
+  renderWallets(wallets);
+};
 function setTrendNum(id, v) {
   var el = document.getElementById(id);
   if (!el) return;
@@ -9221,8 +9247,8 @@ function renderWallets(list) {
           diff = Math.round(((amt || 0) - (prev || 0)) * sgn * 100) / 100;
           if (amt == null && prev != null) unrecorded = true;
         }
-        var amtText = amt != null ? assetMoney(amt) : '—';
-        var diffMain = diff == null ? '暂无对比' : signedMoney(diff);
+        var amtText = amt != null ? walletMoney(amt) : '—';
+        var diffMain = diff == null ? '暂无对比' : walletSigned(diff);
         // 「本月未录」双态：PC 显示全文 .as-diff-full，手机精简 .as-diff-short，避免长文案盖住操作钮
         var diffText = diffMain + (unrecorded ? '<span class="as-diff-full"> · 本月未录</span><span class="as-diff-short"> · 未录</span>' : '');
         var diffCls = diff == null ? 'is-flat' : (diff > 0 ? 'is-up' : (diff < 0 ? 'is-down' : 'is-flat'));
@@ -9258,8 +9284,8 @@ function renderWallets(list) {
       if (fullReport) {
         cardList.innerHTML += '<div class="as-wallet-row as-wallet-total">' +
           '<div class="as-wallet-main"><span class="as-wallet-name">自动合计 · 净资产</span></div>' +
-          '<div class="as-wallet-money">' + assetMoney(fullReport.latest.netWorth) + '</div>' +
-          '<div class="as-wallet-delta ' + (fullReport.netWorthChange > 0 ? 'is-up' : fullReport.netWorthChange < 0 ? 'is-down' : 'is-flat') + '">' + signedMoney(fullReport.netWorthChange) + '</div>' +
+          '<div class="as-wallet-money">' + walletMoney(fullReport.latest.netWorth) + '</div>' +
+          '<div class="as-wallet-delta ' + (fullReport.netWorthChange > 0 ? 'is-up' : fullReport.netWorthChange < 0 ? 'is-down' : 'is-flat') + '">' + walletSigned(fullReport.netWorthChange) + '</div>' +
           '<div class="as-wallet-ops"><span class="tag ok">已汇总</span></div></div>';
       }
     }
@@ -9812,6 +9838,19 @@ function openWalletForm(){
   });
 }
 document.getElementById('walletAdd').addEventListener('click', openWalletForm);
+// 钱包卡金额点击切换单位（事件委托，renderWallets 重建节点后仍生效）；三点按钮在独立 ops 区不会误触
+var walletCardListEl = document.getElementById('walletCardList');
+if (walletCardListEl) walletCardListEl.addEventListener('click', function (e) {
+  var t = e.target;
+  if (t && t.closest && t.closest('.as-wallet-money, .as-wallet-delta')) window.toggleWalletUnit();
+});
+// 跨越 640 断点时按新视口单位重渲染（手机窗口固定不触发，桌面拖动窗口保持 PC 精确/手机智能正确）
+var walletMq = (typeof window.matchMedia === 'function') ? window.matchMedia('(max-width: 640px)') : null;
+if (walletMq) {
+  var onWalletMq = function () { if (typeof wallets !== 'undefined') renderWallets(wallets); };
+  if (walletMq.addEventListener) walletMq.addEventListener('change', onWalletMq);
+  else if (walletMq.addListener) walletMq.addListener(onWalletMq);
+}
 var walletFormulaHelp = document.getElementById('walletFormulaHelp');
 if (walletFormulaHelp) walletFormulaHelp.addEventListener('click', function(){
   var formula = document.getElementById('walletFormula');

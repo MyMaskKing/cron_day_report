@@ -1605,7 +1605,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 /* 手机磁贴增强元素：PC 端一律隐藏，保持上面的原始行渲染不变（切换只在 ≤640 媒体查询内进行） */
 .as-wallet-ic, .as-w-more, .as-w-btn-ic { display: none; }
 .as-w-btn-tx { display: inline; }
-/* 手机端专用：未录精简文案、问号弹窗内月份行，PC 默认隐藏（PC 仍显示「本月未录」全文与标题月份） */
+/* 手机端专用：未录精简文案、问号弹窗内月份行，PC 默认隐藏（PC 仍显示全文/标题月份/恒精确） */
 .as-diff-short, .as-formula-month { display: none; }
 
 /* 低频表 Tab 合并卡 */
@@ -1724,9 +1724,15 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   }
   .as-wallet-name { font-size: 12.5px; }
   .as-wallet-name .tag { font-size: 10px; padding: 1px 5px; }
-  .as-wallet-money { grid-area: money; text-align: left; font-size: 17px; }
-  .as-wallet-delta { grid-area: delta; min-width: 0; text-align: left; }
-  .as-wallet-chip { display: block; min-width: 0; background: transparent; padding: 0; border-radius: 0; font-size: 11.5px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .as-wallet-money { grid-area: money; text-align: left; font-size: 17px; cursor: pointer; }
+  .as-wallet-delta { grid-area: delta; min-width: 0; text-align: left; cursor: pointer; }
+  /* 第三行：不省略、超长在文字区内手势横滑（滚动条隐藏），与右侧三点钮分属不同 grid 列不会盖按钮 */
+  .as-wallet-chip { display: block; min-width: 0; padding: 0; border-radius: 0; font-size: 11.5px; line-height: 1.4; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .as-wallet-chip::-webkit-scrollbar { display: none; }
+  /* 去色块只留语义文字：选择器提 (0,2,0) 压过基础 .is-up/.is-down/.is-flat .chip 的淡彩底，文字色仍继承父级 */
+  .as-wallet-delta.is-up .as-wallet-chip,
+  .as-wallet-delta.is-down .as-wallet-chip,
+  .as-wallet-delta.is-flat .as-wallet-chip { background: transparent; }
   /* 未录文案手机切精简版（· 未录），PC 全文（· 本月未录）隐藏 */
   .as-diff-full { display: none; }
   .as-diff-short { display: inline; }
@@ -1752,19 +1758,21 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-w-more .dropdown-menu button { display: flex; align-items: center; gap: 8px; }
   .as-w-more .dropdown-menu button svg { width: 15px; height: 15px; color: var(--label); }
   .as-wallet-row:has(.dropdown-menu.show) { z-index: 40; }
-  /* 合计行横跨两列，可收缩 grid 三列：名称(1fr) / 净资产金额 / 环比，一行排开不重叠；
-     子项的 grid-area 来自普通磁贴模板，这里重置 auto 按 DOM 顺序归位，空 ops 整块隐藏 */
+  /* 合计行横跨两列，可收缩 grid 三列：名称(1fr) / 净资产金额 / 环比，一行排开不重叠。
+     grid-template-areas:none 清掉普通卡继承的三行命名区域，否则空轨道+row-gap 撑出底部空白行；
+     子项 grid-area:auto 按 DOM 顺序归位，空 ops 整块隐藏 */
   .as-wallet-row.as-wallet-total {
     grid-column: 1 / -1; display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: none;
     align-items: center; gap: 10px; padding: 11px 14px;
   }
   .as-wallet-total .as-wallet-main,
   .as-wallet-total .as-wallet-money,
   .as-wallet-total .as-wallet-delta { grid-area: auto; min-width: 0; }
-  .as-wallet-total .as-wallet-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .as-wallet-total .as-wallet-money { font-size: 16.5px; white-space: nowrap; }
-  .as-wallet-total .as-wallet-delta { white-space: nowrap; }
+  .as-wallet-total .as-wallet-name { white-space: nowrap; }
+  .as-wallet-total .as-wallet-money { font-size: 16.5px; white-space: nowrap; cursor: pointer; }
+  .as-wallet-total .as-wallet-delta { white-space: nowrap; cursor: pointer; }
   .as-wallet-total .as-wallet-ops { display: none; }
   .as-composition .asset-donut { width: 150px; height: 150px; }
   /* 钱包卡标题行手机保持一行，按钮不被挤下 */
