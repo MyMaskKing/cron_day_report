@@ -1386,8 +1386,8 @@ function assetPage(user) {
           <span class="as-hero__change"><span id="sChange" data-base-class="as-hero__chg">+¥0</span><span class="as-hero__chg-label">本月</span></span>
         </div>
         <div class="as-hero__pills">
-          <div class="as-pill"><div class="as-pill__l">资产合计</div><div class="as-pill__v as-pill__v--assets" id="sAssets">¥0</div></div>
-          <div class="as-pill"><div class="as-pill__l">负债（信用支付）</div><div class="as-pill__v as-pill__v--debt" id="sDebt">¥0</div></div>
+          <div class="as-pill"><div class="as-pill__l">资产合计</div><div class="as-pill__v as-pill__v--assets js-money-mask" id="sAssets">¥0</div></div>
+          <div class="as-pill"><div class="as-pill__l">负债（信用支付）</div><div class="as-pill__v as-pill__v--debt js-money-mask" id="sDebt">¥0</div></div>
         </div>
       </div>
       <div class="as-goal asset-metric--goal">

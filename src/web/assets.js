@@ -9363,19 +9363,29 @@ function renderWallets(list) {
       if (fullReport) {
         cardList.innerHTML += '<div class="as-wallet-row as-wallet-total">' +
           '<div class="as-wallet-main"><span class="as-wallet-name">自动合计 · 净资产</span></div>' +
-          '<div class="as-wallet-money">' + walletMoney(fullReport.latest.netWorth) + '</div>' +
+          '<div class="as-wallet-money js-money-mask">' + walletMoney(fullReport.latest.netWorth) + '</div>' +
           '<div class="as-wallet-delta ' + (fullReport.netWorthChange > 0 ? 'is-up' : fullReport.netWorthChange < 0 ? 'is-down' : 'is-flat') + '">' + walletSigned(fullReport.netWorthChange) + '</div>' +
           '<div class="as-wallet-ops"><span class="tag ok">已汇总</span></div></div>';
       }
     }
   }
 
+  // 动态重建后重新挂载脱敏节点（合计行 .js-money-mask）；autoMount 幂等，不覆盖 Hero 已有 data-money
+  if (window.MoneyMask) window.MoneyMask.mount();
 }
 function renderSummary(report, goal, year) {
   var latestAssets = Number(report.latest.assets) || 0;
   var latestDebt = Math.abs(Number(report.latest.debt) || 0);
-  document.getElementById('sAssets').textContent = assetMoney(latestAssets);
-  document.getElementById('sDebt').textContent = assetMoney(latestDebt);
+  var sAssetsEl = document.getElementById('sAssets');
+  var sDebtEl = document.getElementById('sDebt');
+  // 接入公共金额脱敏：有 MoneyMask 走 setText（保留显/隐状态），兜底直接写文本
+  if (window.MoneyMask) {
+    window.MoneyMask.setText(sAssetsEl, assetMoney(latestAssets));
+    window.MoneyMask.setText(sDebtEl, assetMoney(latestDebt));
+  } else {
+    if (sAssetsEl) sAssetsEl.textContent = assetMoney(latestAssets);
+    if (sDebtEl) sDebtEl.textContent = assetMoney(latestDebt);
+  }
   var sNetEl = document.getElementById('sNet');
   // 接入公共金额脱敏：有 MoneyMask 走 setText（保留显/隐状态），兜底直接写文本
   if (window.MoneyMask) window.MoneyMask.setText(sNetEl, assetMoney(report.latest.netWorth));
@@ -9926,7 +9936,10 @@ document.getElementById('walletAdd').addEventListener('click', openWalletForm);
 var walletCardListEl = document.getElementById('walletCardList');
 if (walletCardListEl) walletCardListEl.addEventListener('click', function (e) {
   var t = e.target;
-  if (t && t.closest && t.closest('.as-wallet-money, .as-wallet-delta')) window.toggleWalletUnit();
+  if (!t || !t.closest) return;
+  // 脱敏金额（合计净资产）交给 MoneyMask 控制显隐，不触发智能/精确单位切换
+  if (t.closest('.js-money-mask')) return;
+  if (t.closest('.as-wallet-money, .as-wallet-delta')) window.toggleWalletUnit();
 });
 var walletFormulaHelp = document.getElementById('walletFormulaHelp');
 if (walletFormulaHelp) walletFormulaHelp.addEventListener('click', function(){
