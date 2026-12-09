@@ -9199,7 +9199,9 @@ function renderWallets(list) {
   if (formula) {
     var assetNames = sorted.filter(function(w){ return w.type !== 'credit' && !w.archived; }).map(function(w){ return esc(w.name); });
     var creditNames = sorted.filter(function(w){ return w.type === 'credit' && !w.archived; }).map(function(w){ return esc(w.name); });
-    formula.innerHTML = '<strong>合计方式：</strong>' +
+    // 本月口径收进问号弹窗：手机端标题不显示月份（.as-formula-month 仅 ≤640 可见，PC 隐藏保持原样）
+    var monthLine = month ? '<div class="as-formula-month">本月金额统计：' + month + '</div>' : '';
+    formula.innerHTML = monthLine + '<strong>合计方式：</strong>' +
       (assetNames.length ? assetNames.join(' + ') : '普通钱包与投资钱包') + ' − ' +
       (creditNames.length ? creditNames.join(' + ') : '信用支付负债') + ' = 本月家庭净资产。';
   }
@@ -9213,20 +9215,27 @@ function renderWallets(list) {
       cardList.innerHTML = sorted.map(function(w){
         var amt = curMap[w.id];
         var prev = prevMap[w.id];
-        var diff = null, diffTag = '';
+        var diff = null, unrecorded = false;
         if (amt != null || prev != null) {
           var sgn = w.type === 'credit' ? -1 : 1;
           diff = Math.round(((amt || 0) - (prev || 0)) * sgn * 100) / 100;
-          if (amt == null && prev != null) diffTag = ' · 本月未录';
+          if (amt == null && prev != null) unrecorded = true;
         }
         var amtText = amt != null ? assetMoney(amt) : '—';
-        var diffText = diff == null ? '暂无对比' : signedMoney(diff) + diffTag;
+        var diffMain = diff == null ? '暂无对比' : signedMoney(diff);
+        // 「本月未录」双态：PC 显示全文 .as-diff-full，手机精简 .as-diff-short，避免长文案盖住操作钮
+        var diffText = diffMain + (unrecorded ? '<span class="as-diff-full"> · 本月未录</span><span class="as-diff-short"> · 未录</span>' : '');
         var diffCls = diff == null ? 'is-flat' : (diff > 0 ? 'is-up' : (diff < 0 ? 'is-down' : 'is-flat'));
         var ICO_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
         var ICO_DOTS = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>';
         var ICO_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
         var ICO_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 13.5"/></svg>';
-        // 操作区：PC 维持「录入/编辑/记录」三文字按钮（新增的三点与图标默认隐藏）；手机端 CSS 切「加号 + 三点菜单」
+        // 图标即录入入口（封存钱包禁点且灰化）；录入同时收进三点菜单，封存钱包菜单不出现录入项
+        var icCls = 'as-wallet-ic' + (w.archived ? ' as-wallet-ic--off' : ' as-wallet-ic--tap');
+        var icClick = w.archived ? '' : ' onclick="wRec(' + w.id + ",'" + w.type + "'" + ')"';
+        var menuRec = w.archived ? '' :
+          '<button type="button" onclick="wRec(' + w.id + ",'" + w.type + "'" + ')">' + ICO_PLUS + '录入</button>';
+        // 操作区：PC 维持「录入/编辑/记录」三文字按钮（手机增强元素默认隐藏）；手机端 CSS 只留三点菜单
         var ops = '<button type="button" class="btn sm as-w-rec" title="录入" onclick="wRec(' + w.id + ",'" + w.type + "'" + ')">' +
             '<span class="as-w-btn-ic">' + ICO_PLUS + '</span><span class="as-w-btn-tx">录入</span></button>' +
           '<button type="button" class="btn sm asset-btn--secondary as-w-edit" onclick="wEdit(' + w.id + ')">编辑</button>' +
@@ -9234,13 +9243,13 @@ function renderWallets(list) {
           '<span class="dropdown as-w-more">' +
             '<button type="button" class="btn sm gray as-w-more-btn" title="更多操作" aria-label="更多操作" onclick="toggleDropdown(this)">' +
               '<span class="as-w-btn-ic">' + ICO_DOTS + '</span></button>' +
-            '<span class="dropdown-menu">' +
+            '<span class="dropdown-menu">' + menuRec +
               '<button type="button" onclick="wEdit(' + w.id + ')">' + ICO_EDIT + '编辑</button>' +
               '<button type="button" onclick="wLogs(' + w.id + ')">' + ICO_CLOCK + '记录</button></span>' +
           '</span>';
         return '<div class="as-wallet-row' + (w.archived ? ' is-archived' : '') + '">' +
           '<div class="as-wallet-main"><span class="as-wallet-dot" style="background:' + TYPE_COLOR[w.type] + '"></span>' +
-            '<span class="as-wallet-ic" style="background:' + TYPE_COLOR[w.type] + '">' + (TYPE_ICONS[w.type] || '') + '</span>' +
+            '<span class="' + icCls + '" style="background:' + TYPE_COLOR[w.type] + '"' + icClick + '>' + (TYPE_ICONS[w.type] || '') + '</span>' +
             '<span class="as-wallet-name">' + esc(w.name) + (w.archived ? ' <span class="tag">已封存</span>' : '') + '</span></div>' +
           '<div class="as-wallet-money">' + amtText + '</div>' +
           '<div class="as-wallet-delta ' + diffCls + '"><span class="as-wallet-chip">' + diffText + '</span></div>' +
