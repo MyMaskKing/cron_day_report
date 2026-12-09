@@ -1591,8 +1591,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-wallet-main { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .as-wallet-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .as-wallet-name { font-size: 13.5px; font-weight: 700; color: var(--text-strong); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.as-wallet-money { font-size: 13.5px; font-weight: 800; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.as-wallet-delta { font-size: 12px; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.as-wallet-money { font-size: 13.5px; font-weight: 800; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.as-wallet-delta { font-size: 12px; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .as-wallet-delta.is-up { color: var(--ok-text); }
 .as-wallet-delta.is-down { color: var(--danger); }
 .as-wallet-delta.is-flat { color: var(--muted); }
