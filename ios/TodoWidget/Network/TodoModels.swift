@@ -4,7 +4,7 @@ import Foundation
 
 /// 后端 `/api/todo-widget` 与 `/api/public/todo-widget/:token` 响应。
 /// 字段对齐 Android `Models.kt#WidgetResponse`；解码统一用 convertFromSnakeCase。
-struct TodoWidgetResponse: Decodable {
+struct TodoWidgetResponse: Codable {
     @DefaultFalse var success: Bool = false
     var ownerName: String?
     var today: String?
@@ -14,7 +14,7 @@ struct TodoWidgetResponse: Decodable {
     @DefaultArray var tomorrowGroups: [WidgetGroup] = []
 }
 
-struct WidgetStats: Decodable {
+struct WidgetStats: Codable {
     @DefaultInt var total: Int = 0
     @DefaultInt var done: Int = 0
     @DefaultInt var pending: Int = 0
@@ -29,7 +29,7 @@ extension WidgetStats: DecodableDefaultSource {
     static var defaultValue: WidgetStats { WidgetStats() }
 }
 
-struct WidgetGroup: Decodable {
+struct WidgetGroup: Codable {
     let id: Int64
     @DefaultString var title: String = ""
     @DefaultString var dueLabel: String = ""
@@ -44,7 +44,7 @@ struct WidgetGroup: Decodable {
     @DefaultArray var children: [WidgetItem] = []
 }
 
-struct WidgetItem: Decodable {
+struct WidgetItem: Codable {
     let id: Int64
     @DefaultString var title: String = ""
     /// 祖先标题链（不含顶层分组、不含自身）

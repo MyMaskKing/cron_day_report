@@ -108,10 +108,14 @@ final class ThemeManager: ObservableObject {
     @Published private(set) var themeKey: String
     private let store: SharedStoring
 
-    // nonisolated：SwiftUI App.init 为非隔离上下文，需在此构造 ThemeManager（StateObject）
+    // nonisolated：SwiftUI App.init 为非隔离上下文，需在此构造 ThemeManager（StateObject）。
+    // @Published 存储属性不允许在非隔离 init 直接变更（SE-0327 仅放行普通属性，且 Swift 6 也将收紧），
+    // App.init 实际运行于主线程，故用 assumeIsolated 进入 MainActor 隔离域完成初始化，同 JSBridge WK 回调模式。
     nonisolated init(store: SharedStoring) {
-        self.store = store
-        self.themeKey = store.string(SharedKey.appTheme) ?? "light"
+        MainActor.assumeIsolated {
+            self.store = store
+            self.themeKey = store.string(SharedKey.appTheme) ?? "light"
+        }
     }
 
     var colors: AppColors { AppColors.colors(for: themeKey) }

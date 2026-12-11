@@ -23,7 +23,8 @@ struct DecodableDefault<Source: DecodableDefaultSource>: Decodable {
     }
 }
 
-extension DecodableDefault: Encodable {
+// 条件遵守：仅当包装值本身可编码时该 wrapper 才可编码（纯解码模型不被拖累）
+extension DecodableDefault: Encodable where Source.Value: Encodable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(wrappedValue)
