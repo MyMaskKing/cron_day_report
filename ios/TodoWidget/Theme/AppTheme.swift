@@ -106,7 +106,8 @@ extension EnvironmentValues {
 @MainActor
 final class ThemeManager: ObservableObject {
     @Published private(set) var themeKey: String
-    private let store: SharedStoring
+    // var 而非 let：下方 assumeIsolated 闭包内赋值，Swift 确定初始化分析不穿透闭包，let 会报 cannot assign
+    private var store: SharedStoring
 
     // nonisolated：SwiftUI App.init 为非隔离上下文，需在此构造 ThemeManager（StateObject）。
     // @Published 存储属性不允许在非隔离 init 直接变更（SE-0327 仅放行普通属性，且 Swift 6 也将收紧），
