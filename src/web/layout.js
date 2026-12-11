@@ -2110,22 +2110,31 @@ th { color: var(--label); font-weight: 600; background: var(--th-bg); }
 /* ===== 登录页：浅底左右分栏（颜色全走主题变量，三主题自适应；窄屏单列、日报卡折叠） ===== */
 .auth-stage {
   min-height: 100vh; min-height: 100dvh;
+  max-width: 1440px; margin: 0 auto;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+  gap: clamp(32px, 4vw, 64px);
   background:
     radial-gradient(720px 460px at 6% -8%, rgba(124, 92, 255, .08), transparent 60%),
     radial-gradient(640px 440px at 104% 4%, rgba(56, 189, 248, .07), transparent 58%),
     var(--bg);
 }
 .auth-hero {
-  padding: 44px clamp(28px, 5vw, 88px) 40px;
-  display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0;
+  padding: 44px 0 40px clamp(28px, 4vw, 64px);
+  display: flex; flex-direction: column; justify-content: center; min-width: 0;
 }
-/* 左栏内容聚成固定宽度一团并在栏内居中，超宽屏两侧对称留白，不向右散出大空隙 */
-.auth-hero > * { width: 100%; max-width: 680px; }
 .auth-panel {
+  position: relative;
   background: var(--surface); border-left: 1px solid var(--border);
   padding: 40px 36px; display: flex; flex-direction: column; justify-content: center; min-width: 0;
 }
+/* 白栏向右铺满到视口右缘：stage 限宽居中后，panel 本体止于 1440 容器边，
+   伪元素把同色表面延伸到屏幕外，大屏下白栏依旧顶天立地贴右，避免小卡片浮在灰地中 */
+.auth-panel::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw;
+  background: var(--surface);
+}
+/* 伪元素向右溢出视口，仅登录页收掉横向滚动条 */
+body:has(.auth-stage) { overflow-x: hidden; }
 /* 品牌行 */
 .auth-brandrow { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: var(--text-strong); }
 .auth-badge { font-size: 11.5px; font-weight: 600; color: var(--brand-text); background: var(--brand-tint); border: 1px solid var(--brand-border); padding: 2px 9px; border-radius: 999px; }
@@ -2133,7 +2142,7 @@ th { color: var(--label); font-weight: 600; background: var(--th-bg); }
 .auth-headline { margin: 26px 0 0; font-size: 32px; line-height: 1.25; letter-spacing: -.5px; font-weight: 800; color: var(--text-strong); }
 .auth-sub { margin: 14px 0 0; font-size: 14.5px; line-height: 1.75; color: var(--label); max-width: 46ch; }
 /* 今日生活日报样卡：details 纯 CSS 折叠，零 JS */
-.auth-report-wrap { margin-top: 30px; max-width: 600px; }
+.auth-report-wrap { margin-top: 30px; }
 .auth-report-wrap > summary { list-style: none; cursor: pointer; }
 .auth-report-wrap > summary::-webkit-details-marker { display: none; }
 .auth-mini { display: none; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px 14px; font-size: 13px; color: var(--label); box-shadow: 0 4px 16px rgba(23, 18, 70, .07); }
@@ -2201,6 +2210,7 @@ th { color: var(--label); font-weight: 600; background: var(--th-bg); }
   .auth-report { padding: 16px; margin-top: 10px; box-shadow: none; }
   .auth-rline { padding: 10px 0; }
   .auth-panel { border-left: 0; border: 1px solid var(--border); border-radius: var(--r-lg); margin: 0 14px 18px; padding: 24px 20px; box-shadow: 0 4px 16px rgba(23, 18, 70, .07); }
+  .auth-panel::after { display: none; }
 }
 .msg { padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; display: none; }
 .msg.err { background: var(--danger-bg); color: var(--danger); display: block; }
