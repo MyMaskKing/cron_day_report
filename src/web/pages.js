@@ -116,75 +116,132 @@ function setupPage() {
 
 /** 登录 / 注册页 */
 function loginPage() {
-  // 斜对角全屏流动词墙：三行不同速度/方向的功能关键词，铺满背景做氛围
-  // 每行内容渲染两遍以实现 translateX(-50%) 无缝循环
-  const rowA = ['🖥️ 网站监控', '📈 基金持仓日报', '⏰ 定时自动推送', '⚖️ 体重曲线', '💰 资产月报', '📝 待办日报'];
-  const rowB = ['📢 企业微信', '🔗 免密公开链接', 'Webhook', '📧 邮件推送', '👥 多用户 · 超管'];
-  const rowC = ['✍️ 家人免登填写', '🎯 年度目标进度', '📊 持仓分析', '🕐 到点即达', '📉 净值追踪'];
-  const mkRow = (arr, cls, hotIdx) => {
-    const chips = arr.map((t, i) => {
-      const k = i % 3 === hotIdx ? ' hot' : (i % 4 === 2 ? ' glow' : '');
-      return `<span class="lg-chip${k}">${t}</span>`;
-    }).join('');
-    return `<div class="lg-row ${cls}">${chips}${chips}</div>`;
-  };
-  const field = `<div class="lg-field">
-    ${mkRow(rowA, 'a', 0)}
-    ${mkRow(rowB, 'b', 1)}
-    ${mkRow(rowC, 'c', 2)}
-    ${mkRow(rowA, 'b', 1)}
-    ${mkRow(rowB, 'a', 0)}
-  </div>`;
+  // 日报样卡内联图标：ICO_* 常量 14px 尺寸写死且带 inline style，不适合 34px 图标盒，故按同一 stroke 风格内联
+  const ric = (inner) => '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+  const eyeSvg = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
 
-  const brand = `<div class="lg-brand">
-    <span class="lg-logo">${ICO_BRAND_SM} 生活清单 · 协作 · 定时推送</span>
-    <div class="lg-title">你的数据<br>到点<em>自动送达</em></div>
-    <div class="lg-title">和家人朋友<br><em>协作管理生活</em></div>
-    <p class="lg-sub">网站监控、基金、体重、资产，一处管理；和家人朋友一起协作，到点自动推送到微信、Webhook 与邮件。</p>
-  </div>`;
-
-  const panel = `<div class="lg-panel">
-    <h2>${ICO_BRAND_LG}欢迎</h2>
-    <div class="lg-hint">登录或注册，开始搭建你的自动推送</div>
-    <div id="msg" class="msg"></div>
-    <div class="lg-tabs">
-      <button id="tabLogin" class="btn">登录</button>
-      <button id="tabReg" class="btn gray">注册</button>
-    </div>
-    <div id="regLimitMsg" style="display:none;margin:12px 0;padding:10px 12px;border:1px solid var(--border-strong);background:var(--surface-2);border-radius:8px;"></div>
-    <form id="loginForm">
-      <label for="lu">用户名或邮箱</label>
-      <input id="lu" autocomplete="username" placeholder="用户名 / 注册邮箱" required>
-      <label for="lp">密码</label>
-      <input id="lp" type="password" autocomplete="current-password" required>
-      <button class="btn" style="width:100%;" type="submit">登录</button>
-      <a href="/change-password" class="lg-dl-link">${ICO_KEY}修改密码</a>
-      <a href="/download" class="lg-dl-link">${ICO_SMARTPHONE}下载 Android App</a>
-      <a href="#" id="lgPreviewBtn" class="lg-dl-link">${ICO_BAR_CHART}先看看界面与日报效果</a>
-    </form>
-    <form id="regForm" style="display:none;">
-      <label for="ru">用户名 (3-32位，登录用)</label>
-      <input id="ru" required>
-      <label for="rn">昵称 (显示用，可选)</label>
-      <input id="rn" placeholder="留空则同用户名">
-      <label for="rem">邮箱 (选填，用于找回密码)</label>
-      <input id="rem" type="email" autocomplete="email" placeholder="选填；填写后需邮箱验证码验证">
-      <div id="regCodeBox" style="display:none;">
-        <label for="rec">邮箱验证码</label>
-        <div class="row">
-          <input id="rec" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code">
-          <button type="button" class="btn gray" id="regSendCode" style="white-space:nowrap;">发送验证码</button>
-        </div>
+  // 今日生活日报样卡：登录页营销主角，静态演示数据，不接任何账号真实数据。
+  // details 原生折叠：默认 open 保证宽屏与无 JS 环境可见；窄屏由 LOGIN_JS 启动时移除 open 折叠为摘要条
+  const report = `<details class="auth-report-wrap" open>
+      <summary class="auth-mini">
+        <strong>今日生活日报</strong>
+        <span class="auth-mini-text">3 件待办 · 体重 64.2kg · 基金 +128.40</span>
+        <span class="auth-mini-more"></span>
+      </summary>
+      <div class="auth-report-stack">
+        <div class="auth-card-back" aria-hidden="true"></div>
+        <article class="auth-report" aria-label="今日生活日报示例">
+          <div class="auth-report-head">
+            <div class="auth-report-title">${ric('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 10h8M8 14h5"/>')}今日生活日报</div>
+            <span class="auth-report-sample">示例数据</span>
+          </div>
+          <div class="auth-rline">
+            <span class="auth-ric">${ric('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>')}</span>
+            <span class="auth-rmain">
+              <span class="auth-rlabel">待办</span>
+              <span class="auth-rval">今天 3 件 · 已完成 2 件</span>
+              <span class="auth-progress" role="img" aria-label="完成进度 67%"><i style="width:67%"></i></span>
+            </span>
+          </div>
+          <div class="auth-rline">
+            <span class="auth-ric">${ric('<path d="M12 3v18M5 7h14M7 21h10"/>')}</span>
+            <span class="auth-rmain">
+              <span class="auth-rlabel">体重</span>
+              <span class="auth-rval">64.2 kg</span>
+            </span>
+            <span class="auth-rsub auth-down">▼ 0.2 较昨日</span>
+          </div>
+          <div class="auth-rline">
+            <span class="auth-ric">${ric('<path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/>')}</span>
+            <span class="auth-rmain">
+              <span class="auth-rlabel">基金持仓</span>
+              <span class="auth-rval">+128.40 元</span>
+            </span>
+            <span class="auth-rsub auth-up">▲ +1.12%</span>
+          </div>
+          <div class="auth-rline">
+            <span class="auth-ric">${ric('<path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1H3z"/><path d="M3 8v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8"/><path d="M12 12v5"/>')}</span>
+            <span class="auth-rmain">
+              <span class="auth-rlabel">净资产 · 年度目标</span>
+              <span class="auth-rval">¥128,430</span>
+              <span class="auth-progress" role="img" aria-label="年度目标完成 64%"><i style="width:64%"></i></span>
+            </span>
+            <span class="auth-rsub">64%</span>
+          </div>
+          <div class="auth-report-foot">
+            <span class="auth-chip auth-chip--time">每天 09:00 自动送达</span>
+            <span class="auth-chip">企业微信</span>
+            <span class="auth-chip">邮件</span>
+            <span class="auth-chip">Webhook</span>
+          </div>
+        </article>
       </div>
-      <label for="rp">密码 (至少6位)</label>
-      <input id="rp" type="password" autocomplete="new-password" required>
-      <label for="rp2">确认密码</label>
-      <input id="rp2" type="password" autocomplete="new-password" required>
-      <button class="btn" style="width:100%;" type="submit">注册</button>
-    </form>
-  </div>`;
+    </details>`;
 
-  const body = `<main class="lg-fs" id="mainContent" tabindex="-1">${field}${brand}${panel}</main>`;
+  const hero = `<aside class="auth-hero">
+      <div class="auth-brandrow">
+        <span class="auth-logo">${ICO_BRAND_SM}</span>
+        <span class="auth-word">生活清单</span>
+        <span class="auth-badge">协作 · 定时推送</span>
+      </div>
+      <h1 class="auth-headline">你的生活日报，到点自动送达</h1>
+      <p class="auth-sub">待办、体重、基金、资产和网站监控汇成一份简报，准时推送到企业微信、邮件或 Webhook；家人凭免密链接一起填写，数据始终留在你自己的实例里。</p>
+      ${report}
+    </aside>`;
+
+  // 单主按钮：任何时刻面板上只有一个实心提交按钮，登录/注册切换走底部文字链接，避免两个"登录"按钮撞样式
+  const panel = `<section class="auth-panel">
+      <h2 class="auth-panel-title" id="authModeTitle">欢迎回来</h2>
+      <p class="auth-panel-hint" id="authModeHint">登录后继续管理你的生活清单</p>
+      <div id="regLimitMsg" style="display:none;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border-strong);background:var(--surface-2);border-radius:var(--r-md);"></div>
+      <div id="msg" class="msg"></div>
+      <form id="loginForm">
+        <label for="lu">用户名或邮箱</label>
+        <input id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="用户名 / 注册邮箱" required>
+        <label for="lp">密码</label>
+        <div class="auth-pw">
+          <input id="lp" type="password" autocomplete="current-password" enterkeyhint="done" required>
+          <button type="button" class="auth-eye" id="eyeLogin" aria-pressed="false" aria-label="显示密码">${eyeSvg}</button>
+        </div>
+        <button class="btn auth-submit" type="submit">登录</button>
+        <div class="auth-formlinks">
+          <a href="/forgot-password">忘记密码？</a>
+          <a href="/change-password">凭原密码修改密码</a>
+        </div>
+        <p class="auth-switch">还没有账号？<a href="#" id="goReg">立即注册</a></p>
+      </form>
+      <form id="regForm" style="display:none;">
+        <label for="ru">用户名 (3-32位，登录用)</label>
+        <input id="ru" required autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
+        <label for="rn">昵称 (显示用，可选)</label>
+        <input id="rn" placeholder="留空则同用户名" enterkeyhint="next">
+        <label for="rem">邮箱 (选填，用于找回密码)</label>
+        <input id="rem" type="email" autocomplete="email" placeholder="选填；填写后需邮箱验证码验证" enterkeyhint="next">
+        <div id="regCodeBox" style="display:none;">
+          <label for="rec">邮箱验证码</label>
+          <div class="row">
+            <input id="rec" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" enterkeyhint="next">
+            <button type="button" class="btn gray" id="regSendCode" style="white-space:nowrap;">发送验证码</button>
+          </div>
+        </div>
+        <label for="rp">密码 (至少6位)</label>
+        <div class="auth-pw">
+          <input id="rp" type="password" autocomplete="new-password" required enterkeyhint="next">
+          <button type="button" class="auth-eye" id="eyeReg" aria-pressed="false" aria-label="显示密码">${eyeSvg}</button>
+        </div>
+        <label for="rp2">确认密码</label>
+        <input id="rp2" type="password" autocomplete="new-password" required enterkeyhint="done">
+        <button class="btn auth-submit" type="submit">注册</button>
+        <p class="auth-switch">已有账号？<a href="#" id="goLogin">返回登录</a></p>
+      </form>
+      <div class="auth-divider">其他入口</div>
+      <nav class="auth-foot" aria-label="辅助入口">
+        <a href="/download">${ICO_SMARTPHONE}下载 Android App</a>
+        <a href="#" id="lgPreviewBtn">${ICO_BAR_CHART}先看看界面与日报效果</a>
+      </nav>
+    </section>`;
+
+  const body = `<main class="auth-stage" id="mainContent" tabindex="-1">${hero}${panel}</main>`;
   return renderPage({ title: '登录', body, scripts: ['page-login.js'] });
 }
 
