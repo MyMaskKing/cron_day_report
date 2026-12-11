@@ -106,17 +106,13 @@ extension EnvironmentValues {
 @MainActor
 final class ThemeManager: ObservableObject {
     @Published private(set) var themeKey: String
-    // var 而非 let：下方 assumeIsolated 闭包内赋值，Swift 确定初始化分析不穿透闭包，let 会报 cannot assign
-    private var store: SharedStoring
+    private let store: SharedStoring
 
-    // nonisolated：SwiftUI App.init 为非隔离上下文，需在此构造 ThemeManager（StateObject）。
-    // @Published 存储属性不允许在非隔离 init 直接变更（SE-0327 仅放行普通属性，且 Swift 6 也将收紧），
-    // App.init 实际运行于主线程，故用 assumeIsolated 进入 MainActor 隔离域完成初始化，同 JSBridge WK 回调模式。
-    nonisolated init(store: SharedStoring) {
-        MainActor.assumeIsolated {
-            self.store = store
-            self.themeKey = store.string(SharedKey.appTheme) ?? "light"
-        }
+    // 类标注 @MainActor，init 隐式 MainActor 隔离、可直接初始化 @Published 与 let 属性；
+    // nonisolated 的 App.init 不能直接调，需在调用点经 MainActor.assumeIsolated 构造（见 TodoWidgetApp）
+    init(store: SharedStoring) {
+        self.store = store
+        self.themeKey = store.string(SharedKey.appTheme) ?? "light"
     }
 
     var colors: AppColors { AppColors.colors(for: themeKey) }
