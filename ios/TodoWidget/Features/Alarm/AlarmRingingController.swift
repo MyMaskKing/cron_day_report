@@ -28,9 +28,9 @@ final class AlarmRingingController: ObservableObject {
     /// 按钮路径（stop/snooze/complete）内部 dismiss 经 getter 变化驱动关闭，不会触发此 setter。
     var coverBinding: Binding<StoredTaskAlarm?> {
         Binding(
-            get: { currentAlarm },
+            get: { self.currentAlarm },
             set: { newValue in
-                if newValue == nil { stop() }
+                if newValue == nil { self.stop() }
             }
         )
     }
