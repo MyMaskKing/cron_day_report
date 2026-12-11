@@ -54,7 +54,14 @@ final class TodoWidgetLoader {
                 }
                 lastMessage = "后端返回 success=false"
             } catch let error as APIError {
-                lastMessage = error.errorDescription ?? "连接失败"
+                // 统一前置 HTTP 状态码：WidgetErrorText.friendly 靠 "HTTP <code>" 识别 401/403/404，
+                // 而 errorDescription 在后端 message 非空时只返回消息、丢状态码，会使登录失效提示退化成兜底文案
+                if case let .http(status, message, _, _) = error {
+                    let detail = message ?? error.errorDescription ?? "连接失败"
+                    lastMessage = "HTTP \(status) \(detail)"
+                } else {
+                    lastMessage = error.errorDescription ?? "连接失败"
+                }
                 if Self.isFatal(error: error) {
                     break
                 }

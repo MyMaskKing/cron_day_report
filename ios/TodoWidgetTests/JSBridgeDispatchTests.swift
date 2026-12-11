@@ -106,7 +106,8 @@ final class JSBridgeDispatchTests: XCTestCase {
         }
     }
 
-    @MainActor
+    // 非隔离：Debouncer.schedule 收普通 () -> Void 闭包，累加器不能标 @MainActor，
+    // 否则闭包内 increment() 变成跨隔离 async 调用；测试用例仅单线程访问，无并发问题。
     private final class Counter {
         var value = 0
         func increment() { value += 1 }

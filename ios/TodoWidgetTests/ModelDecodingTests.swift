@@ -44,9 +44,9 @@ final class ModelDecodingTests: XCTestCase {
         let resp = try JSONCoders.apiDecoder.decode(TodoWidgetResponse.self, from: Data("{}".utf8))
         XCTAssertFalse(resp.success)
         XCTAssertNil(resp.ownerName)
-        XCTAssertEqual(resp.groups, [])
+        XCTAssertTrue(resp.groups.isEmpty)
         XCTAssertEqual(resp.stats.total, 0)
-        XCTAssertEqual(resp.tomorrowGroups, [])
+        XCTAssertTrue(resp.tomorrowGroups.isEmpty)
     }
 
     /// 后端新增未知字段时旧版 App 忽略不崩。
@@ -56,7 +56,7 @@ final class ModelDecodingTests: XCTestCase {
         """.data(using: .utf8)!
         let resp = try JSONCoders.apiDecoder.decode(TodoWidgetResponse.self, from: json)
         XCTAssertTrue(resp.success)
-        XCTAssertEqual(resp.groups, [])
+        XCTAssertTrue(resp.groups.isEmpty)
     }
 
     // MARK: - 体重
@@ -73,10 +73,11 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(resp.series.count, 2)
         XCTAssertEqual(resp.series[0].points.count, 2)
         XCTAssertEqual(resp.series[0].points[1].weight, 70.2, accuracy: 0.0001)
-        XCTAssertEqual(resp.series[0].delta, -0.3, accuracy: 0.0001)
+        let delta = try XCTUnwrap(resp.series[0].delta)
+        XCTAssertEqual(delta, -0.3, accuracy: 0.0001)
         // 无记录成员的可选值为 nil、点集为空
         XCTAssertNil(resp.series[1].latestWeight)
-        XCTAssertEqual(resp.series[1].points, [])
+        XCTAssertTrue(resp.series[1].points.isEmpty)
     }
 
     // MARK: - 基金
@@ -84,7 +85,8 @@ final class ModelDecodingTests: XCTestCase {
     func testDecodeFundFixture() throws {
         let resp = try JSONCoders.apiDecoder.decode(FundWidgetResponse.self, from: loadFixture("fund"))
         XCTAssertEqual(resp.totals.value, 10800.5, accuracy: 0.0001)
-        XCTAssertEqual(resp.profitDelta, 120.25, accuracy: 0.0001)
+        let profitDelta = try XCTUnwrap(resp.profitDelta)
+        XCTAssertEqual(profitDelta, 120.25, accuracy: 0.0001)
         XCTAssertEqual(resp.holdings.count, 1)
         let h = resp.holdings[0]
         XCTAssertEqual(h.code, "000001")
@@ -100,8 +102,10 @@ final class ModelDecodingTests: XCTestCase {
         let resp = try JSONCoders.apiDecoder.decode(AssetWidgetResponse.self, from: loadFixture("asset"))
         XCTAssertEqual(resp.month, "2026-12")
         XCTAssertEqual(resp.latest.netWorth, 48000.0, accuracy: 0.0001)
-        XCTAssertEqual(resp.netWorthChange, 1500.0, accuracy: 0.0001)
-        XCTAssertEqual(resp.goal?.progress, 48.0, accuracy: 0.0001)
+        let netWorthChange = try XCTUnwrap(resp.netWorthChange)
+        XCTAssertEqual(netWorthChange, 1500.0, accuracy: 0.0001)
+        let progress = try XCTUnwrap(resp.goal?.progress)
+        XCTAssertEqual(progress, 48.0, accuracy: 0.0001)
         XCTAssertEqual(resp.typeTotals.count, 2)
         XCTAssertEqual(resp.typeTotals[0].type, "bank")
     }
@@ -113,7 +117,7 @@ final class ModelDecodingTests: XCTestCase {
         let resp = try JSONCoders.apiDecoder.decode(AssetWidgetResponse.self, from: json)
         XCTAssertNil(resp.goal)
         XCTAssertEqual(resp.latest.assets, 0)
-        XCTAssertEqual(resp.netSeries, [])
+        XCTAssertTrue(resp.netSeries.isEmpty)
     }
 
     // MARK: - 模块枚举
