@@ -44,7 +44,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget
-        PRODUCT_NAME: 定时Post
+        # 不显式设 PRODUCT_NAME：默认取 target 名 TodoWidget，使产物为 TodoWidget.app，
+        # 与单元测试 target 自动生成的 TEST_HOST（.../TodoWidget.app/TodoWidget）一致；
+        # 桌面展示名由 Info.plist 的 CFBundleDisplayName=定时 Post 独立控制，品牌不受影响。
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
     dependencies:
