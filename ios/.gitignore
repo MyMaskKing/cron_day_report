@@ -1,0 +1,11 @@
+# XcodeGen 生成工程（CI 与本地均从 project.yml 重新生成，不入库）
+TodoWidget.xcodeproj/
+
+# Xcode 用户态与构建产物
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+
+# macOS
+.DS_Store

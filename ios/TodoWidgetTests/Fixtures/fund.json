@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "open_path": "/fund",
+  "add_path": "/fund?add=1",
+  "totals": { "cost": 10000.0, "value": 10800.5, "profit": 800.5, "rate": 8.005 },
+  "profit_delta": 120.25,
+  "profit_series": [
+    { "date": "2026-12-10", "profit": 680.25 },
+    { "date": "2026-12-11", "profit": 800.5 }
+  ],
+  "holding_count": 1,
+  "holdings": [
+    {
+      "id": 9,
+      "code": "000001",
+      "name": "示例基金",
+      "value": 10800.5,
+      "profit": 800.5,
+      "rate": 8.005,
+      "gszzl": 1.23,
+      "current_nav": 1.0801,
+      "nav_stale": false,
+      "weight_pct": 100.0
+    }
+  ],
+  "signal": "可加仓"
+}

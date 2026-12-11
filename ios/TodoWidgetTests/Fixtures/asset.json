@@ -1,0 +1,18 @@
+{
+  "success": true,
+  "month": "2026-12",
+  "open_path": "/asset",
+  "add_path": "/asset?add=1",
+  "latest": { "assets": 50000.0, "debt": 2000.0, "net_worth": 48000.0 },
+  "net_worth_change": 1500.0,
+  "prev_month": "2026-11",
+  "net_series": [
+    { "month": "2026-11", "net": 46500.0 },
+    { "month": "2026-12", "net": 48000.0 }
+  ],
+  "goal": { "target": 100000.0, "current": 48000.0, "remaining": 52000.0, "progress": 48.0 },
+  "type_totals": [
+    { "type": "bank", "balance": 30000.0 },
+    { "type": "alipay", "balance": 20000.0 }
+  ]
+}

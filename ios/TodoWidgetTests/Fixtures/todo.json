@@ -1,0 +1,57 @@
+{
+  "success": true,
+  "owner_name": "小明",
+  "today": "2026-12-11",
+  "stats": { "total": 5, "done": 1, "pending": 4, "overdue": 1, "memo": 0, "today": 2, "tomorrow": 1 },
+  "groups": [
+    {
+      "id": 100,
+      "title": "季度报告",
+      "due_label": "今天 18:00",
+      "overdue": false,
+      "recurring": false,
+      "collapsible": true,
+      "shared": true,
+      "ghost": false,
+      "own_due_label": "",
+      "children": [
+        {
+          "id": 101,
+          "title": "收集数据",
+          "path": ["季度报告"],
+          "due_label": "今天 18:00",
+          "own_due_label": "今天 18:00",
+          "overdue": false,
+          "shared": true
+        },
+        {
+          "id": 102,
+          "title": "写总结",
+          "path": ["季度报告"],
+          "due_label": "逾期 1 天",
+          "own_due_label": "",
+          "overdue": true,
+          "shared": false
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "title": "无子任务的主任务回退行",
+      "due_label": "",
+      "children": [
+        { "id": 103, "title": "无子任务的主任务回退行", "path": [], "due_label": "", "own_due_label": "", "overdue": false, "shared": false }
+      ]
+    }
+  ],
+  "tomorrow_groups": [
+    {
+      "id": 200,
+      "title": "明日任务",
+      "collapsible": false,
+      "children": [
+        { "id": 201, "title": "预约体检", "path": [], "due_label": "明天", "own_due_label": "明天", "overdue": false, "shared": false }
+      ]
+    }
+  ]
+}

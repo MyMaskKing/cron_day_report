@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.xyz.a10023456.todowidget</string>
+	</array>
+	<!-- 预留（当前不启用）：Critical Alerts 可让闹钟声穿透静音/勿扰，
+	     需向苹果单独申请授权后才能加入 com.apple.developer.usernotifications.critical-alerts，
+	     未授权账号声明该 entitlement 会导致签名失败，故仅在此记录设计意图 -->
+</dict>
+</plist>

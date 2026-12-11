@@ -1,0 +1,25 @@
+{
+  "success": true,
+  "today": "2026-12-11",
+  "unit": "jin",
+  "open_path": "/weight",
+  "add_path": "/w/abc123",
+  "members": [
+    { "id": 1, "name": "我", "is_self": true, "filled_today": true, "add_path": "/w/abc123" },
+    { "id": 2, "name": "家人", "is_self": false, "filled_today": false, "add_path": null }
+  ],
+  "series": [
+    {
+      "member_id": 1,
+      "points": [
+        { "date": "12-10", "weight": 70.5 },
+        { "date": "12-11", "weight": 70.2 }
+      ],
+      "latest_weight": 70.2,
+      "latest_date": "12-11",
+      "delta": -0.3,
+      "avg": 70.35
+    },
+    { "member_id": 2, "points": [], "latest_weight": null, "latest_date": null, "delta": null, "avg": null }
+  ]
+}

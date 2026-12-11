@@ -1,0 +1,99 @@
+# XcodeGen 工程定义：无 Mac 环境下不手维护 .xcodeproj，CI 上 `xcodegen generate` 生成
+# 文档：https://github.com/yonaskolb/XcodeGen
+name: TodoWidget
+
+options:
+  bundleIdPrefix: xyz.a10023456
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "17.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # 本期无开发者账号：CI 以 CODE_SIGNING_ALLOWED=NO 编译，签名方式待账号到位后配置
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+targets:
+  # ─────────── 主 App：WKWebView 壳 + 原生「我的」+ 通知/闹钟调度 ───────────
+  TodoWidget:
+    type: application
+    platform: iOS
+    sources:
+      - path: TodoWidget
+        excludes:
+          - "TodoWidget.entitlements"
+          - "Resources/Info.plist"
+      # Widget 数据层双 target 共享（配置/loader/桥接，无 WidgetKit UI 依赖，可进单元测试）
+      - path: WidgetCore
+    resources:
+      - path: TodoWidget/Resources/Assets.xcassets
+        optional: true
+      # 内置闹钟铃声（线性 PCM caf，UNNotificationSound 与 AVAudioPlayer 共用）
+      - path: TodoWidget/Resources/Sounds
+    info:
+      path: TodoWidget/Resources/Info.plist
+    entitlements:
+      path: TodoWidget/TodoWidget.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget
+        PRODUCT_NAME: 定时Post
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+    dependencies:
+      # Widget Extension 随主 App 内嵌
+      - target: TodoWidgetWidgets
+        embed: true
+
+  # ─────────── Widget Extension：待办/体重/基金/资产四个桌面小组件 ───────────
+  TodoWidgetWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TodoWidgetWidgets
+        excludes:
+          - "TodoWidgetWidgets.entitlements"
+          - "Info.plist"
+      # 双 target 共享：网络/模型/存储/主题色（同一份源编译进两个模块）
+      - path: TodoWidget/Network
+      - path: TodoWidget/Storage
+      - path: TodoWidget/Theme
+      # Widget 数据层（与 App、Tests 共享）
+      - path: WidgetCore
+    info:
+      path: TodoWidgetWidgets/Info.plist
+    entitlements:
+      path: TodoWidgetWidgets/TodoWidgetWidgets.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget.widgets
+        PRODUCT_NAME: TodoWidgetWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+
+  # ─────────── 逻辑单元测试：XCTest，无三方依赖，纯逻辑可在模拟器离线跑 ───────────
+  TodoWidgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TodoWidgetTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: TodoWidget
+
+schemes:
+  TodoWidget:
+    build:
+      targets:
+        TodoWidget: all
+        TodoWidgetWidgets: all
+    test:
+      targets:
+        - TodoWidgetTests
+      gatherCoverageData: false
