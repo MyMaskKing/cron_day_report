@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UserNotifications
 import WidgetKit
 
@@ -21,6 +22,18 @@ final class AlarmRingingController: ObservableObject {
     private static let testRequestCode = 29999
 
     @Published private(set) var currentAlarm: StoredTaskAlarm?
+
+    /// 供 SwiftUI fullScreenCover(item:) 使用的绑定。currentAlarm 保持 private(set) 封装，
+    /// 外部经绑定置 nil（手势/编程关闭）统一走 stop() 完整停铃清场，避免绕过音频生命周期；
+    /// 按钮路径（stop/snooze/complete）内部 dismiss 经 getter 变化驱动关闭，不会触发此 setter。
+    var coverBinding: Binding<StoredTaskAlarm?> {
+        Binding(
+            get: { currentAlarm },
+            set: { newValue in
+                if newValue == nil { stop() }
+            }
+        )
+    }
 
     private var firedKey: String?
     private let audio = AlarmAudioPlayer()

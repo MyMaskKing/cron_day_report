@@ -83,7 +83,7 @@ struct AppRootView: View {
         .sheet(isPresented: $showAlarmManager) {
             AlarmManagerView()
         }
-        .fullScreenCover(item: $ringing.currentAlarm) { alarm in
+        .fullScreenCover(item: ringing.coverBinding) { alarm in
             AlarmRingingView(alarm: alarm, controller: ringing)
         }
     }

@@ -136,17 +136,8 @@ struct AlarmRingingView: View {
     @ViewBuilder
     private var childrenSection: some View {
         if !alarm.children.isEmpty {
-            let pending = alarm.children.filter { !$0.done }
-            let doneCount = alarm.children.count - pending.count
-            let viewList: [TaskAlarmChild]
-            let head: String
-            if alarm.childDue {
-                viewList = Array(sortedByDue(pending).prefix(1))
-                head = "最近到期" + (alarm.children.count > 1 ? "  共 \(alarm.children.count) 项，只显示最近到期 1 项" : "")
-            } else {
-                viewList = pending
-                head = "子任务  \(pending.count) 项待办" + (doneCount > 0 ? " · \(doneCount) 项已完成" : "")
-            }
+            // ViewBuilder 内只能放视图表达式与 let 声明，命令式 if/else 赋值移到 childrenSectionData()
+            let (viewList, head) = childrenSectionData()
             VStack(alignment: .leading, spacing: 8) {
                 Text(head)
                     .font(.system(size: 12, weight: .semibold))
@@ -161,6 +152,20 @@ struct AlarmRingingView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// 子任务区块的数据准备：各自截止只取最近到期 1 项，否则展示全部待办；同步生成标题文案。
+    private func childrenSectionData() -> (viewList: [TaskAlarmChild], head: String) {
+        let pending = alarm.children.filter { !$0.done }
+        let doneCount = alarm.children.count - pending.count
+        if alarm.childDue {
+            let viewList = Array(sortedByDue(pending).prefix(1))
+            let head = "最近到期" + (alarm.children.count > 1 ? "  共 \(alarm.children.count) 项，只显示最近到期 1 项" : "")
+            return (viewList, head)
+        } else {
+            let head = "子任务  \(pending.count) 项待办" + (doneCount > 0 ? " · \(doneCount) 项已完成" : "")
+            return (pending, head)
         }
     }
 
