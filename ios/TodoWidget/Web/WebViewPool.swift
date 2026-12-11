@@ -108,6 +108,8 @@ final class WebViewNavigationManager: NSObject, WKNavigationDelegate {
     }
 
     private var bindings: [ObjectIdentifier: Binding] = [:]
+    // WKHTTPCookieStore 对 observer 为 weak 持有，必须在此强引用，否则 sid 监听静默失效
+    private var cookieObservers: [SidCookieObserver] = []
 
     func attach(webView: WKWebView, slot: String, pool: WebViewPool, environment: AppEnvironment, dataStore: WKWebsiteDataStore) {
         bindings[ObjectIdentifier(webView)] = Binding(
@@ -136,7 +138,9 @@ final class WebViewNavigationManager: NSObject, WKNavigationDelegate {
             Task {
                 await WebHeaderConfig.installShellCookie(dataStore: binding.dataStore, baseURL: baseURL)
             }
-            CookieSync.observeSid(dataStore: binding.dataStore, store: binding.environment.store)
+            cookieObservers.append(
+                CookieSync.observeSid(dataStore: binding.dataStore, store: binding.environment.store)
+            )
         }
         refreshAccountIfNeeded(binding: binding)
     }
