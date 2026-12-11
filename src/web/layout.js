@@ -37,13 +37,13 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 10
 // 界面背景合法值（与 auth.api.js BG_THEMES 同口径）：空串=默认；命名=渐变；solid-*=纯色
 const SOLID_BG = ['indigo','steel','teal','green','brown','rose','purple','slate','mint','sky'];
 const BG_ATTRS = ['', 'aurora', 'dawn', 'matcha', 'sea', 'dusk']
-  .concat(SOLID_BG.map(n => 'solid-' + n));
+    .concat(SOLID_BG.map(n => 'solid-' + n));
 
 function renderPage({ title = '控制台', body = '', script = '', scripts = [], theme = 'light', bg = '' }) {
   const jsLinks = [assetUrl('common.js')]
-    .concat(scripts.map(s => assetUrl(s)))
-    .map(src => `<script src="${src}"></script>`)
-    .join('\n');
+      .concat(scripts.map(s => assetUrl(s)))
+      .map(src => `<script src="${src}"></script>`)
+      .join('\n');
   // data-theme 服务端直出: 登录态页按用户偏好(light/dark/eye)首屏即正确配色, 无 JS 闪白;
   // 免密/登录页固定 light（含待办三免密页：背景跟随主人但主题不跟随，背景呈浅色版）
   const themeAttr = ['light', 'dark', 'eye'].includes(theme) ? theme : 'light';
@@ -5792,7 +5792,7 @@ html[data-bg]:not([data-bg=""]) .bg-sp-row.root { border-left-color: #8b5cf6; }
 // 每轮只替换一处、多轮收敛，支持标记互相嵌套（如 **++又粗又大++**）。
 function mottoInlineMd(text) {
   const escHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   let h = escHtml(text);
   const rules = [
     [/\*\*([^*\n]+)\*\*/, '<span class="mi-b">$1</span>'],
@@ -5821,8 +5821,8 @@ function renderMottoCard(user) {
   const style = ['a', 'c', 'h1', 'h2'].includes(user.mottoStyle) ? user.mottoStyle : 'a';
   // 字号分档按去除标记符号后的纯文本长度，避免 ** 等控制符把句子顶到大一档
   const plainLen = Array.from(motto
-    .replace(/\*\*|~~|__|\+\+|\[f:y\]|\[\/f\]|~/g, '')
-    .trim()).length;
+      .replace(/\*\*|~~|__|\+\+|\[f:y\]|\[\/f\]|~/g, '')
+      .trim()).length;
 
   // 按用户时区(tz_offset)直出今日日期，避免前端时区偏差
   const d = new Date(Date.now() + (Number.isFinite(user.tzOffset) ? user.tzOffset : 8) * 3600 * 1000);
@@ -6008,55 +6008,55 @@ function renderTopbar(user, active = '') {
   if (user.appShell) {
     // App 壳: 不渲染侧栏/网页底栏(原生 Tab 提供导航), 但待办页仍渲染悬浮新建钮(全屏态由它代理 #tAddFs)
     const appFab = active === 'todo'
-      ? `<button type="button" class="m-fab" aria-label="新建任务">${SIDE_ICONS.plus}</button>`
-      : '';
+        ? `<button type="button" class="m-fab" aria-label="新建任务">${SIDE_ICONS.plus}</button>`
+        : '';
     return `<style>.container{margin-top:0 !important;}body,a,button,label,[role="button"]{-webkit-tap-highlight-color:transparent;}body *:not(input):not(textarea):not([contenteditable="true"]){-webkit-touch-callout:none;}</style>` + appFab +
-      `<script>window.__ROLE__=${JSON.stringify(user.role)};
+        `<script>window.__ROLE__=${JSON.stringify(user.role)};
 window.__USER_ID__=${JSON.stringify(user.id)};
 document.addEventListener('click',function(e){
   var fab=e.target.closest&&e.target.closest('.m-fab');
   if(fab){var id=document.body.classList.contains('todo-fs-on')?'tAddFs':'tAdd';
     var t=document.getElementById(id);if(t)t.click();}
 });<\/script>` +
-      (user.impersonating ? `<div class="impersonate-banner">
+        (user.impersonating ? `<div class="impersonate-banner">
       ⚠️ 你（超管 ${user.admin_username || ''}）正在以 <b>${user.username}</b> 的身份浏览
       <a href="#" id="stopImpersonateBtn">点此退出</a>
     </div>` : '') +
-      renderMottoCard(user);
+        renderMottoCard(user);
   }
 
   // 受限免密会话：导航只保留对应模块，隐藏设置入口（与旧顶栏行为一致）
   const restricted = !!user.quickloginModule;
   const sideGroups = [
     { grp: '概览', items: [
-      { key: 'dashboard', href: '/dashboard', text: '仪表盘' }
-    ]},
+        { key: 'dashboard', href: '/dashboard', text: '仪表盘' }
+      ]},
     { grp: '生活', items: [
-      { key: 'todo', href: '/todo', text: '待办清单' },
-      { key: 'fund', href: '/fund', text: '基金追踪' },
-      { key: 'weight', href: '/weight', text: '体重曲线' },
-      { key: 'asset', href: '/asset', text: '资产报表' }
-    ]},
+        { key: 'todo', href: '/todo', text: '待办清单' },
+        { key: 'fund', href: '/fund', text: '基金追踪' },
+        { key: 'weight', href: '/weight', text: '体重曲线' },
+        { key: 'asset', href: '/asset', text: '资产报表' }
+      ]},
     { grp: '自动化', items: [
-      { key: 'monitor', href: '/monitor', text: '定时任务' },
-      { key: 'channels', href: '/channels', text: '通知渠道' }
-    ]}
+        { key: 'monitor', href: '/monitor', text: '定时任务' },
+        { key: 'channels', href: '/channels', text: '通知渠道' }
+      ]}
   ];
   if (user.role === 'admin') {
     sideGroups.push({ grp: '管理', items: [
-      { key: 'admin', href: '/admin', text: '用户管理' },
-      { key: 'storage', href: '/storage', text: '附件存储' }
-    ]});
+        { key: 'admin', href: '/admin', text: '用户管理' },
+        { key: 'storage', href: '/storage', text: '附件存储' }
+      ]});
   }
   const groups = restricted
-    ? [{ grp: '', items: sideGroups.flatMap(g => g.items).filter(l => l.key === user.quickloginModule) }]
-    : sideGroups;
+      ? [{ grp: '', items: sideGroups.flatMap(g => g.items).filter(l => l.key === user.quickloginModule) }]
+      : sideGroups;
 
   const sideNavHtml = groups.map(g =>
-    (g.grp ? `<div class="app-side__grp">${g.grp}</div>` : '') +
-    g.items.map(l =>
-      `<a href="${l.href}" class="app-side__item ${active === l.key ? 'active' : ''}">${SIDE_ICONS[l.key] || ''}<span class="as-label">${l.text}</span></a>`
-    ).join('')
+      (g.grp ? `<div class="app-side__grp">${g.grp}</div>` : '') +
+      g.items.map(l =>
+          `<a href="${l.href}" class="app-side__item ${active === l.key ? 'active' : ''}">${SIDE_ICONS[l.key] || ''}<span class="as-label">${l.text}</span></a>`
+      ).join('')
   ).join('');
 
   // 手机底部 Tab: 4 个生活模块 + 我的（仪表盘入口在「我的」内）; 受限会话只保留对应模块 + 登出入口
@@ -6072,17 +6072,17 @@ document.addEventListener('click',function(e){
   const myPages = Object.assign({}, MY_TAB_PAGES);
   const tabOn = k => (k === 'settings' ? !!myPages[active] : active === k);
   const tabHtml = restricted
-    ? tabDefs.filter(t => t.key === user.quickloginModule)
-        .map(t => `<a href="${t.href}" class="${tabOn(t.key) ? 'on' : ''}">${SIDE_ICONS[t.key]}${t.text}</a>`).join('')
+      ? tabDefs.filter(t => t.key === user.quickloginModule)
+          .map(t => `<a href="${t.href}" class="${tabOn(t.key) ? 'on' : ''}">${SIDE_ICONS[t.key]}${t.text}</a>`).join('')
       + `<a href="#" data-logout="1" aria-label="登出">${SIDE_ICONS.logout}登出</a>`
-    : tabDefs.map(t =>
-        `<a href="${t.href}" class="${tabOn(t.key) ? 'on' : ''}">${SIDE_ICONS[t.key]}${t.text}</a>`
+      : tabDefs.map(t =>
+          `<a href="${t.href}" class="${tabOn(t.key) ? 'on' : ''}">${SIDE_ICONS[t.key]}${t.text}</a>`
       ).join('');
 
   const displayName = user.nickname || user.username;
   const fabHtml = active === 'todo'
-    ? `<button type="button" class="m-fab" aria-label="新建任务">${SIDE_ICONS.plus}</button>`
-    : '';
+      ? `<button type="button" class="m-fab" aria-label="新建任务">${SIDE_ICONS.plus}</button>`
+      : '';
 
   return `<aside class="app-side">
     <a class="app-side__brand" href="/dashboard">
@@ -6106,8 +6106,8 @@ document.addEventListener('click',function(e){
     ⚠️ 你（超管 ${user.admin_username || ''}）正在以 <b>${user.username}</b> 的身份浏览
     <a href="#" id="stopImpersonateBtn">点此退出</a>
   </div>` : '') +
-  // 时钟按配置时区(app_settings.tz_offset)显示; FAB/移动登出为视觉代理, 委托到页内真实按钮
-  `<script>window.__TZ_OFFSET__=${Number.isFinite(user.tzOffset) ? user.tzOffset : 8};
+      // 时钟按配置时区(app_settings.tz_offset)显示; FAB/移动登出为视觉代理, 委托到页内真实按钮
+      `<script>window.__TZ_OFFSET__=${Number.isFinite(user.tzOffset) ? user.tzOffset : 8};
 window.__ROLE__=${JSON.stringify(user.role)};
 window.__USER_ID__=${JSON.stringify(user.id)};
 document.addEventListener('click', function(e){
