@@ -6,7 +6,7 @@ struct WeightWidget: Widget {
     let kind: String = "WeightWidget"
 
     var body: some WidgetConfiguration {
-        IntentConfiguration(
+        AppIntentConfiguration(
             kind: kind,
             intent: ModuleWidgetConfigurationIntent.self,
             provider: ModuleTimelineProvider(module: .weight)

@@ -43,7 +43,8 @@ struct ModuleTimelineEntry: TimelineEntry {
 }
 
 /// 模块时间线提供者，module 在 Widget 构造时固定。
-struct ModuleTimelineProvider: IntentTimelineProvider {
+/// AppIntents 配置（非 INIntent）必须用 AppIntentTimelineProvider，iOS 17+。
+struct ModuleTimelineProvider: AppIntentTimelineProvider {
     typealias Entry = ModuleTimelineEntry
     typealias Intent = ModuleWidgetConfigurationIntent
 

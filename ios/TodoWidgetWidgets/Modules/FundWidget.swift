@@ -6,7 +6,7 @@ struct FundWidget: Widget {
     let kind: String = "FundWidget"
 
     var body: some WidgetConfiguration {
-        IntentConfiguration(
+        AppIntentConfiguration(
             kind: kind,
             intent: ModuleWidgetConfigurationIntent.self,
             provider: ModuleTimelineProvider(module: .fund)

@@ -6,7 +6,7 @@ struct TodoWidget: Widget {
     let kind: String = "TodoWidget"
 
     var body: some WidgetConfiguration {
-        IntentConfiguration(
+        AppIntentConfiguration(
             kind: kind,
             intent: TodoWidgetConfigurationIntent.self,
             provider: TodoTimelineProvider()

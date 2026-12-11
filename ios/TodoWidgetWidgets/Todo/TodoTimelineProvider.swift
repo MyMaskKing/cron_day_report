@@ -33,7 +33,8 @@ struct TodoTimelineEntry: TimelineEntry {
 }
 
 /// 待办小组件时间线提供者。15 分钟仅为建议值，实际刷新受系统预算约束。
-struct TodoTimelineProvider: IntentTimelineProvider {
+/// AppIntents 配置（非 INIntent）必须用 AppIntentTimelineProvider，iOS 17+。
+struct TodoTimelineProvider: AppIntentTimelineProvider {
     typealias Entry = TodoTimelineEntry
     typealias Intent = TodoWidgetConfigurationIntent
 
