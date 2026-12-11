@@ -8,12 +8,14 @@ enum CookieSync {
     /// 注册 cookie 变更监听：sid 写入/更新落库，sid 删除（空值）清库。
     /// WKHTTPCookieStore 只提供 observer 协议模式且对 observer 为 weak 持有，
     /// 故返回的 observer 必须由调用方强持有，否则回调会静默失效。
+    /// @MainActor：cookieStore.add(_:) 为 MainActor 隔离方法，调用点在 MainActor 导航回调中。
+    @MainActor
     @discardableResult
     static func observeSid(dataStore: WKWebsiteDataStore, store: SharedStoring) -> SidCookieObserver {
         let observer = SidCookieObserver(store: store)
-        // 注册方法 Swift 导入名为 addObserver(_:)（ObjC addObserver:）；单参数仅匹配本类方法，
-        // 不会撞 NSObject 的多参数 KVO/通知同名方法。cookieStore 对 observer 为 weak 持有
-        dataStore.httpCookieStore.addObserver(observer)
+        // Swift 3+ 现行名是 add(_:)（ObjC addObserver: 已 obsoleted，编译器 fix-it 实证）；
+        // 单参数仅匹配本类方法，不会撞 NSObject 的多参数 KVO/通知同名方法。cookieStore 对 observer 为 weak 持有
+        dataStore.httpCookieStore.add(observer)
         return observer
     }
 
