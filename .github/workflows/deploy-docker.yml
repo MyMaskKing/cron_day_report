@@ -4,12 +4,34 @@ name: Deploy Docker
 # git pull --ff-only + docker compose up -d --build，并用本机 HTTP 探测做健康检查。
 # 也支持 Actions 页面手动 Run workflow 兜底重部署。
 #
-# 需在仓库 Settings → Secrets and variables → Actions 配置：
-#   SSH_HOST        服务器地址（IP 或域名）
-#   SSH_PORT        SSH 端口（一般 22）
-#   SSH_USER        登录用户（需在 docker 组内）
-#   SSH_PRIVATE_KEY 对应用户的 SSH 私钥（公钥已加入服务器 ~/.ssh/authorized_keys）
-#   DEPLOY_PATH     服务器上本项目的绝对路径（git clone 目录，含 docker-compose.yml）
+# ┌─ Secrets 配置位置 ────────────────────────────────────────────────
+# │ 仓库 Settings → Secrets and variables → Actions → New repository secret
+# │ 共 5 个，全部为 repository secret（不要建到 environment secret）
+# └──────────────────────────────────────────────────────────────────
+#
+# 一次性准备（SSH 登录到部署服务器，以部署用户执行；密钥必须空密码，runner 无法交互）：
+#   ssh-keygen -t ed25519 -f ~/.ssh/gh_actions_deploy -C "github-actions-deploy" -N ""
+#   cat ~/.ssh/gh_actions_deploy.pub >> ~/.ssh/authorized_keys
+#   chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys
+#
+# 5 个 Secret 的取值方式：
+#   SSH_HOST        服务器公网 IP 或域名（SSH 连接目标）
+#   SSH_PORT        SSH 端口，默认 22；改过端口用 grep ^Port /etc/ssh/sshd_config 查
+#   SSH_USER        登录用户名，服务器执行 whoami 的输出
+#   SSH_PRIVATE_KEY 私钥全文：cat ~/.ssh/gh_actions_deploy，含首尾 ----- 行整段原样粘贴
+#   DEPLOY_PATH     项目绝对路径：在 git clone 目录内执行 pwd，该目录须含 docker-compose.yml
+#
+# 服务器前置条件（缺一则部署失败，日志会给出对应 ::error:: 提示）：
+#   1. SSH_USER 在 docker 组：groups 能看到 docker；
+#      没有则 sudo usermod -aG docker $USER 后重新登录生效
+#   2. 已安装 curl（健康检查用）：apt install curl 或 yum install curl
+#   3. 项目 remote 为公开 https 地址（公开仓库 pull 免凭证）：
+#      git -C <DEPLOY_PATH> remote -v 查看；若是 git@github.com 形式则改：
+#      git -C <DEPLOY_PATH> remote set-url origin \
+#        https://github.com/MyMaskKing/cron_day_report.git
+#
+# 本机连通性自检（可选，把私钥拷到本机后执行）：
+#   ssh -i gh_actions_deploy -p <SSH_PORT> <SSH_USER>@<SSH_HOST>
 on:
   workflow_dispatch:
   push:
