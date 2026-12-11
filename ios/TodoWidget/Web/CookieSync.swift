@@ -11,7 +11,8 @@ enum CookieSync {
     @discardableResult
     static func observeSid(dataStore: WKWebsiteDataStore, store: SharedStoring) -> SidCookieObserver {
         let observer = SidCookieObserver(store: store)
-        dataStore.httpCookieStore.observe(observer)
+        // 注意 Swift 导入名是 observeCookieStore(withObserver:)，不存在 observe(_:)（会误撞 NSObject KVO）
+        dataStore.httpCookieStore.observeCookieStore(withObserver: observer)
         return observer
     }
 
@@ -51,9 +52,9 @@ final class SidCookieObserver: NSObject, WKHTTPCookieStoreObserver {
             // 无 sid cookie 时不动存储，避免其他 cookie 变更把登录态误删
             guard let sidCookie = cookies.first(where: { $0.name == "sid" }) else { return }
             if sidCookie.value.isEmpty {
-                store.remove(SharedKey.sid)
+                self.store.remove(SharedKey.sid)
             } else {
-                store.set(sidCookie.value, for: SharedKey.sid)
+                self.store.set(sidCookie.value, for: SharedKey.sid)
             }
             // 登录态变化立即驱动小组件刷新（登录后出数据、退出后回未登录态）
             WidgetCenter.shared.reloadAllTimelines()
