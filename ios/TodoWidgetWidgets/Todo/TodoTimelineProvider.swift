@@ -42,14 +42,15 @@ struct TodoTimelineProvider: AppIntentTimelineProvider {
         TodoTimelineEntry.placeholder()
     }
 
-    func getSnapshot(for intent: Intent, in context: Context) async -> Entry {
+    // AppIntentTimelineProvider 要求的方法基础名为 snapshot/timeline（旧 IntentTimelineProvider 带 get 前缀）
+    func snapshot(for intent: Intent, in context: Context) async -> Entry {
         if context.isPreview {
             return TodoTimelineEntry.placeholder()
         }
         return await makeEntry(intent: intent)
     }
 
-    func getTimeline(for intent: Intent, in context: Context) async -> Timeline<Entry> {
+    func timeline(for intent: Intent, in context: Context) async -> Timeline<Entry> {
         let entry = await makeEntry(intent: intent)
         // 对齐 Android 15 分钟周期；系统预算可能拉长实际间隔，不保证准点
         let nextRefresh = Date().addingTimeInterval(15 * 60)
