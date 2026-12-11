@@ -34,14 +34,35 @@ jobs:
       - name: Show available simulators
         run: xcrun simctl list devices available
 
-      # 动态取版本号最高的可用 iPhone 模拟器，避免镜像升级后固定机型名失效
+      # 钉在与 Xcode 同代的 iOS 18 runtime：iOS 26 模拟器的安装服务（CoreSimulator 26）
+      # 拒绝 Xcode 16.4（SDK 18.5）产出的 Widget appex，报
+      # "extensionDictionary must be set in placeholder attributes"，test runner 装不上。
+      # 取最高的 iOS 18.x 段内首个 iPhone，并显式带 OS 消歧；镜像移除 18.x 时回退全局最高机型。
       - name: Resolve simulator destination
         id: sim
         run: |
-          SIM_NAME=$(xcrun simctl list devices available \
-            | grep -oE 'iPhone [0-9]+' | sort -Vu | tail -1)
-          echo "name=$SIM_NAME" >> "$GITHUB_OUTPUT"
-          echo "选用模拟器: $SIM_NAME"
+          PAIR=$(xcrun simctl list devices available \
+            | awk '
+                /^-- iOS 18\./ { inOs=1; got=0; ver=$3; next }
+                /^-- / { inOs=0 }
+                inOs && /iPhone/ && !got {
+                  line=$0
+                  sub(/^[[:space:]]+/, "", line)
+                  sub(/ \([0-9A-F-]+\).*$/, "", line)
+                  print ver "|" line
+                  got=1
+                }')
+          LATEST=$(echo "$PAIR" | tail -1)
+          SIM_OS=$(echo "$LATEST" | cut -d'|' -f1)
+          SIM_NAME=$(echo "$LATEST" | cut -d'|' -f2)
+          if [ -z "$SIM_NAME" ]; then
+            SIM_NAME=$(xcrun simctl list devices available \
+              | grep -oE 'iPhone [0-9]+' | sort -Vu | tail -1)
+          fi
+          DEST="platform=iOS Simulator,name=$SIM_NAME"
+          [ -n "$SIM_OS" ] && DEST="$DEST,OS=$SIM_OS"
+          echo "destination=$DEST" >> "$GITHUB_OUTPUT"
+          echo "选用模拟器: $DEST"
 
       - name: Build (no code signing)
         working-directory: ios
@@ -49,7 +70,7 @@ jobs:
           xcodebuild build \
             -project TodoWidget.xcodeproj \
             -scheme TodoWidget \
-            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            -destination "${{ steps.sim.outputs.destination }}" \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO
 
@@ -59,6 +80,6 @@ jobs:
           xcodebuild test \
             -project TodoWidget.xcodeproj \
             -scheme TodoWidget \
-            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            -destination "${{ steps.sim.outputs.destination }}" \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO
