@@ -2110,16 +2110,18 @@ th { color: var(--label); font-weight: 600; background: var(--th-bg); }
 /* ===== 登录页：浅底左右分栏（颜色全走主题变量，三主题自适应；窄屏单列、日报卡折叠） ===== */
 .auth-stage {
   min-height: 100vh; min-height: 100dvh;
-  max-width: 1280px; margin: 0 auto;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
-  gap: clamp(36px, 4.5vw, 72px);
-  padding: 0 clamp(20px, 4vw, 48px);
   background:
     radial-gradient(720px 460px at 6% -8%, rgba(124, 92, 255, .08), transparent 60%),
     radial-gradient(640px 440px at 104% 4%, rgba(56, 189, 248, .07), transparent 58%),
     var(--bg);
 }
-.auth-hero { padding: 44px 0 40px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.auth-hero {
+  padding: 44px clamp(28px, 5vw, 88px) 40px;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0;
+}
+/* 左栏内容聚成固定宽度一团并在栏内居中，超宽屏两侧对称留白，不向右散出大空隙 */
+.auth-hero > * { width: 100%; max-width: 680px; }
 .auth-panel {
   background: var(--surface); border-left: 1px solid var(--border);
   padding: 40px 36px; display: flex; flex-direction: column; justify-content: center; min-width: 0;
