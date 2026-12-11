@@ -34,10 +34,9 @@ jobs:
       - name: Show available simulators
         run: xcrun simctl list devices available
 
-      # 钉在与 Xcode 同代的 iOS 18 runtime：iOS 26 模拟器的安装服务（CoreSimulator 26）
-      # 拒绝 Xcode 16.4（SDK 18.5）产出的 Widget appex，报
-      # "extensionDictionary must be set in placeholder attributes"，test runner 装不上。
-      # 取最高的 iOS 18.x 段内首个 iPhone，并显式带 OS 消歧；镜像移除 18.x 时回退全局最高机型。
+      # 钉在与 Xcode 同代的 iOS 18 runtime，避免 SDK/runtime 跨大版本；取最高 iOS 18.x 段内
+      # 首个 iPhone 并显式带 OS 消歧，镜像移除 18.x 时回退全局最高机型。
+      # 注意：appex 安装报错在 18.6 与 26.2 均复现，与 runtime 版本无关，根因另查（见诊断步骤）。
       - name: Resolve simulator destination
         id: sim
         run: |
@@ -73,6 +72,29 @@ jobs:
             -destination "${{ steps.sim.outputs.destination }}" \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO
+
+      # 诊断探针：appex 在模拟器安装时报
+      # "extensionDictionary must be set in placeholder attributes"，18.6 与 26.2 均复现，
+      # 与 runtime 版本无关。直接打印构建产物，区分「产物 plist 丢 NSExtension」与「零签名被拒」。
+      - name: Diagnose appex bundle
+        working-directory: ios
+        run: |
+          set +e
+          APP=$(find "$HOME/Library/Developer/Xcode/DerivedData" -name "TodoWidget.app" -type d | head -1)
+          APPEX="$APP/PlugIns/TodoWidgetWidgets.appex"
+          echo "APP=$APP"
+          echo "=== app/PlugIns 列表 ==="
+          ls -la "$APP/PlugIns"
+          echo "=== appex Info.plist 完整内容 ==="
+          plutil -p "$APPEX/Info.plist"
+          echo "=== appex NSExtension 键直读 ==="
+          /usr/libexec/PlistBuddy -c "Print :NSExtension" "$APPEX/Info.plist"
+          echo "=== appex 签名状态 ==="
+          codesign -dvv "$APPEX" 2>&1
+          echo "=== app 本体签名状态 ==="
+          codesign -dvv "$APP" 2>&1
+          echo "=== 生成工程的 Info.plist 相关 build settings ==="
+          grep -nE "INFOPLIST_FILE|GENERATE_INFOPLIST_FILE" TodoWidget.xcodeproj/project.pbxproj | head -30
 
       - name: Run logic tests
         working-directory: ios
