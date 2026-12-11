@@ -11,13 +11,16 @@ enum CookieSync {
     @discardableResult
     static func observeSid(dataStore: WKWebsiteDataStore, store: SharedStoring) -> SidCookieObserver {
         let observer = SidCookieObserver(store: store)
-        // 注意 Swift 导入名是 observeCookieStore(withObserver:)，不存在 observe(_:)（会误撞 NSObject KVO）
-        dataStore.httpCookieStore.observeCookieStore(withObserver: observer)
+        // 注册方法 Swift 导入名为 addObserver(_:)（ObjC addObserver:）；单参数仅匹配本类方法，
+        // 不会撞 NSObject 的多参数 KVO/通知同名方法。cookieStore 对 observer 为 weak 持有
+        dataStore.httpCookieStore.addObserver(observer)
         return observer
     }
 
     /// 清空网站数据（Cookie/缓存/本地存储），并清掉端上会话相关键。
     /// 换服务器或退出登录后调用，要求重新登录。
+    /// @MainActor：WKWebsiteDataStore 的 fetch/remove 为 MainActor 隔离方法，调用点均在 View 的 MainActor 任务中。
+    @MainActor
     static func resetWebsiteData(dataStore: WKWebsiteDataStore, store: SharedStoring) async {
         let allTypes = WKWebsiteDataStore.allWebsiteDataTypes()
         // fetch/remove 在本 SDK 仅有 completionHandler 形态、无 async 重载，用 continuation 桥接
