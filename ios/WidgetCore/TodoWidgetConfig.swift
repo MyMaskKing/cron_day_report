@@ -8,6 +8,8 @@ enum WidgetScopeOption: String, AppEnum {
     case overdue
     case all
 
+    // AppEnum 同时要求 TypeDisplayRepresentable 与 CaseDisplayRepresentable，两个静态属性缺一不可
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "数据范围")
     static var caseDisplayRepresentations: [WidgetScopeOption: DisplayRepresentation] = [
         .cur: "当前",
         .today: "今日",
@@ -25,6 +27,7 @@ enum WidgetThemeOption: String, AppEnum {
     case light
     case dark
 
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "小组件主题")
     static var caseDisplayRepresentations: [WidgetThemeOption: DisplayRepresentation] = [
         .light: "浅色",
         .dark: "深色"
@@ -37,6 +40,7 @@ enum WidgetFontScaleOption: Int, AppEnum {
     case medium = 1
     case large = 2
 
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "字号")
     static var caseDisplayRepresentations: [WidgetFontScaleOption: DisplayRepresentation] = [
         .small: "小",
         .medium: "中",

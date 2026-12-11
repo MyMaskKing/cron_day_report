@@ -108,7 +108,8 @@ final class ThemeManager: ObservableObject {
     @Published private(set) var themeKey: String
     private let store: SharedStoring
 
-    init(store: SharedStoring) {
+    // nonisolated：SwiftUI App.init 为非隔离上下文，需在此构造 ThemeManager（StateObject）
+    nonisolated init(store: SharedStoring) {
         self.store = store
         self.themeKey = store.string(SharedKey.appTheme) ?? "light"
     }
