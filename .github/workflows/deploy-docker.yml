@@ -1,0 +1,104 @@
+name: Deploy Docker
+
+# 推送到 main 且改动涉及 Docker 部署内容时，经 SSH 登录服务器执行
+# git pull --ff-only + docker compose up -d --build，并用本机 HTTP 探测做健康检查。
+# 也支持 Actions 页面手动 Run workflow 兜底重部署。
+#
+# 需在仓库 Settings → Secrets and variables → Actions 配置：
+#   SSH_HOST        服务器地址（IP 或域名）
+#   SSH_PORT        SSH 端口（一般 22）
+#   SSH_USER        登录用户（需在 docker 组内）
+#   SSH_PRIVATE_KEY 对应用户的 SSH 私钥（公钥已加入服务器 ~/.ssh/authorized_keys）
+#   DEPLOY_PATH     服务器上本项目的绝对路径（git clone 目录，含 docker-compose.yml）
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # 与 Docker 服务端无关的改动不触发部署
+    paths-ignore:
+      - 'android/**'
+      - 'demo/**'
+      - '*.md'
+      - '**/*.md'
+      - '.github/workflows/build-android.yml'
+
+# 连续 push 串行排队，禁止两次部署同时踩同一台服务器
+concurrency:
+  group: deploy-docker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 校验部署 Secrets
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          for v in SSH_HOST SSH_PORT SSH_USER SSH_PRIVATE_KEY DEPLOY_PATH; do
+            if [ -z "${!v}" ]; then
+              echo "::error::缺少 Secret: $v（仓库 Settings → Secrets and variables → Actions）"
+              exit 1
+            fi
+          done
+
+      - name: 配置 SSH 客户端
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${{ secrets.SSH_PORT }}" -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: SSH 远程拉取代码并重建容器
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${{ secrets.SSH_PORT }}" -o IdentitiesOnly=yes \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" 'bash -s' -- "${{ secrets.DEPLOY_PATH }}" <<'REMOTE'
+          set -euo pipefail
+          DEPLOY_PATH="$1"
+
+          echo "==> 进入部署目录: $DEPLOY_PATH"
+          cd "$DEPLOY_PATH"
+
+          echo "==> 拉取最新代码（仅允许快进，本地有分叉直接失败，不破坏现场）"
+          git pull --ff-only
+
+          if docker compose version >/dev/null 2>&1; then
+            DC="docker compose"
+          elif command -v docker-compose >/dev/null 2>&1; then
+            DC="docker-compose"
+          else
+            echo "::error::服务器未找到 docker compose / docker-compose"
+            exit 1
+          fi
+
+          echo "==> 构建镜像并替换容器（构建失败时旧容器继续服务）"
+          $DC up -d --build
+
+          echo "==> 健康检查（本机 127.0.0.1:8787，最多等待 30s）"
+          if ! command -v curl >/dev/null 2>&1; then
+            echo "::error::服务器缺少 curl，无法执行健康检查（apt install curl / yum install curl）"
+            exit 1
+          fi
+          ok=0
+          for i in $(seq 1 15); do
+            if curl -fsS --max-time 5 http://127.0.0.1:8787/ >/dev/null 2>&1; then
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::健康检查失败，输出容器最近日志辅助排障"
+            $DC logs --tail=100
+            exit 1
+          fi
+
+          echo "==> 部署完成，服务健康"
+          REMOTE
