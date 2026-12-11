@@ -3328,8 +3328,8 @@ const LOGIN_JS = `
 var loginForm = document.getElementById('loginForm');
 var regForm = document.getElementById('regForm');
 var msg = document.getElementById('msg');
-var tabLogin = document.getElementById('tabLogin');
-var tabReg = document.getElementById('tabReg');
+var authModeTitle = document.getElementById('authModeTitle');
+var authModeHint = document.getElementById('authModeHint');
 // 登录回跳：?next=/weight?wlink=... 等受保护页被拦下时带来；仅放行同站相对路径，防开放重定向
 function loginNext() {
   var n = '';
@@ -3337,7 +3337,7 @@ function loginNext() {
   if (/^\\/[a-zA-Z0-9/?=&_.:%-]*$/.test(n) && n.slice(0, 2) !== '//') return n;
   return '';
 }
-// 登录提交：表单底部"登录"按钮与顶部"登录"标签（已在登录页时）共用
+// 登录提交：表单底部唯一实心主按钮
 async function doLogin() {
   clearMsg();
   try {
@@ -3352,22 +3352,40 @@ async function doLogin() {
 loginForm.addEventListener('submit', function(e) { e.preventDefault(); doLogin(); });
 // 清空共用提示条（登录/注册两个表单共用 #msg，切 tab 或重新提交时清掉旧错误）
 function clearMsg(){ msg.textContent = ''; msg.className = 'msg'; }
+// 登录/注册切换：单主按钮模式，由底部文字链接触发，面板标题与提示同步切换
 function switchToLogin(clear) {
-  tabLogin.className = 'btn'; tabReg.className = 'btn gray';
   loginForm.style.display = 'block'; regForm.style.display = 'none';
+  authModeTitle.textContent = '欢迎回来';
+  authModeHint.textContent = '登录后继续管理你的生活清单';
   if (clear) clearMsg();
 }
 function switchToReg() {
-  tabReg.className = 'btn'; tabLogin.className = 'btn gray';
   regForm.style.display = 'block'; loginForm.style.display = 'none';
+  authModeTitle.textContent = '创建你的账号';
+  authModeHint.textContent = '注册人数可能受管理员上限限制';
   clearMsg();
 }
-// 顶部"登录"标签：已在登录页时点击直接提交登录；在注册页时点击切回登录表单并清空旧提示
-tabLogin.addEventListener('click', function() {
-  if (loginForm.style.display !== 'none') { doLogin(); return; }
-  switchToLogin(true);
-});
-tabReg.addEventListener('click', switchToReg);
+document.getElementById('goReg').addEventListener('click', function(e) { e.preventDefault(); switchToReg(); });
+document.getElementById('goLogin').addEventListener('click', function(e) { e.preventDefault(); switchToLogin(true); });
+// 密码显隐：眼睛按钮切换 input type，aria-pressed/aria-label 同步给读屏
+function bindEye(btnId) {
+  var btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.addEventListener('click', function() {
+    var input = btn.parentNode.querySelector('input');
+    var show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+  });
+}
+bindEye('eyeLogin');
+bindEye('eyeReg');
+// 窄屏：日报样卡默认折叠为摘要条；宽屏保持 details 自带 open 展开。JS 失效时降级为全显
+if (window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
+  var authReport = document.querySelector('.auth-report-wrap');
+  if (authReport) authReport.removeAttribute('open');
+}
 // 注册邮箱（选填）：非空才显示验证码行
 var regEmail = document.getElementById('rem');
 var regCodeBox = document.getElementById('regCodeBox');
@@ -3409,7 +3427,8 @@ async function applyRegLimit() {
   try {
     var st = await api('/api/auth/register-status');
     if (st && st.limited) {
-      tabReg.style.display = 'none';
+      var goRegEl = document.getElementById('goReg');
+      if (goRegEl) goRegEl.style.display = 'none';
       if (regForm.style.display !== 'none') switchToLogin(false);
       var box = document.getElementById('regLimitMsg');
       if (box) { box.innerHTML = renderMd(st.msg || '注册人数已满'); box.style.display = 'block'; }
@@ -3443,7 +3462,7 @@ if (lgPreviewBtn) {
           '<strong style="color:var(--brand-text);">⏰ 每日定时推送示例（微信 / 邮件 / Webhook）</strong>' +
           '<pre style="margin:6px 0 0;font-family:inherit;white-space:pre-wrap;font-size:12px;color:var(--text);">【今日生活日报】\\n• 待办：还差 2 件小事（交水电费、取快递）\\n• 体重：64.2 kg（较昨日 -0.2）\\n• 基金：今日预估 +128.40 元（+1.12%）</pre>' +
         '</div>' +
-        '<div style="text-align:right;margin-top:4px;"><button type="button" class="btn sm" onclick="closeModal();var r=document.getElementById(\\'tabReg\\');if(r&&r.style.display!==\\'none\\')r.click();">去注册体验</button></div>' +
+        '<div style="text-align:right;margin-top:4px;"><button type="button" class="btn sm" onclick="closeModal();var r=document.getElementById(\\'goReg\\');if(r&&r.style.display!==\\'none\\')r.click();">去注册体验</button></div>' +
       '</div>', null, true);
   });
 }
