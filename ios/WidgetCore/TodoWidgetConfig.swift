@@ -8,8 +8,12 @@ enum WidgetScopeOption: String, AppEnum {
     case overdue
     case all
 
-    static var typeDisplayName: LocalizedStringResource = "数据范围"
-    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "数据范围")
+    static var caseDisplayRepresentations: [WidgetScopeOption: DisplayRepresentation] = [
+        .cur: "当前",
+        .today: "今日",
+        .overdue: "逾期",
+        .all: "全部"
+    ]
 
     var scope: TodoScope {
         TodoScope(rawValue: rawValue) ?? .cur
@@ -21,8 +25,10 @@ enum WidgetThemeOption: String, AppEnum {
     case light
     case dark
 
-    static var typeDisplayName: LocalizedStringResource = "小组件主题"
-    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "小组件主题")
+    static var caseDisplayRepresentations: [WidgetThemeOption: DisplayRepresentation] = [
+        .light: "浅色",
+        .dark: "深色"
+    ]
 }
 
 /// 字号档位：0=小 1=中 2=大
@@ -31,8 +37,11 @@ enum WidgetFontScaleOption: Int, AppEnum {
     case medium = 1
     case large = 2
 
-    static var typeDisplayName: LocalizedStringResource = "字号"
-    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "字号")
+    static var caseDisplayRepresentations: [WidgetFontScaleOption: DisplayRepresentation] = [
+        .small: "小",
+        .medium: "中",
+        .large: "大"
+    ]
 }
 
 /// 桌面编辑面板的配置 Intent。已登录且 App Group 可用时 token 可留空（自动走 sid）。

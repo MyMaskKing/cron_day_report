@@ -83,21 +83,22 @@ struct SwitchWeightMemberIntent: AppIntent {
     static var title: LocalizedStringResource = "切换体重成员"
     static var openAppWhenRun: Bool = false
 
+    // AppIntents 的 @Parameter 仅支持 Int，存储键仍按 Int64 语义，落库时直接用 Int
     @Parameter(title: "成员 ID")
-    var memberID: Int64
+    var memberID: Int
 
     @Parameter(title: "缓存身份")
     var identifier: String
 
     init() {}
 
-    init(memberID: Int64, identifier: String) {
+    init(memberID: Int, identifier: String) {
         self.memberID = memberID
         self.identifier = identifier
     }
 
     func perform() async throws -> some IntentResult {
-        SharedStore().set(Int(memberID),
+        SharedStore().set(memberID,
                           for: WidgetCacheKey.moduleMember(module: .weight, identifier: identifier))
         WidgetCenter.shared.reloadAllTimelines()
         return .result()

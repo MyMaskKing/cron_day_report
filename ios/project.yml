@@ -27,6 +27,9 @@ targets:
         excludes:
           - "TodoWidget.entitlements"
           - "Resources/Info.plist"
+          # 资源只走下方显式 resources 段，避免与 sources 自动资源识别重复注册（Multiple commands produce）
+          - "Resources/Assets.xcassets"
+          - "Resources/Sounds"
       # Widget 数据层双 target 共享（配置/loader/桥接，无 WidgetKit UI 依赖，可进单元测试）
       - path: WidgetCore
     resources:
@@ -61,6 +64,10 @@ targets:
       # 双 target 共享：网络/模型/存储/主题色（同一份源编译进两个模块）
       - path: TodoWidget/Network
       - path: TodoWidget/Storage
+        excludes:
+          # 补偿队列仅主 App 使用，且其协议（ReminderRetryQueuing/AlarmCompleteQueuing）
+          # 定义在主 App 独有的 Features/，Extension 编译不到，排除避免找不到类型
+          - "RetryQueue.swift"
       - path: TodoWidget/Theme
       # Widget 数据层（与 App、Tests 共享）
       - path: WidgetCore

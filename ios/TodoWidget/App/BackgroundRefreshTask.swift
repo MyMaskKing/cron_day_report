@@ -11,8 +11,8 @@ enum BackgroundRefreshTask {
     /// 建议最早触发间隔（秒），系统仅作提示
     private static let earliestInterval: TimeInterval = 15 * 60
 
-    /// App 启动早期注册（SwiftUI App.init 调用，早于场景建立）
-    @MainActor
+    /// App 启动早期注册（SwiftUI App.init 调用，早于场景建立）。
+    /// 保持 nonisolated：注册 API 与 scheduleNext 均不要求主线程，且 App.init 为 nonisolated 上下文。
     static func register() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
             guard let refreshTask = task as? BGAppRefreshTask else {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// 「我的」原生页，对齐 Android `MeScreen` 菜单结构（权限说明按 iOS 平台改写）。
 struct MeView: View {

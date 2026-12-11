@@ -197,7 +197,7 @@ private struct WeightMemberRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 6) {
             Button(intent: SwitchWeightMemberIntent(
-                memberID: member.id, identifier: config.cacheIdentifier
+                memberID: Int(member.id), identifier: config.cacheIdentifier
             )) {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
@@ -303,7 +303,7 @@ struct WeightMemberSegRow: View {
             ForEach(data.members, id: \.id) { member in
                 let selected = member.id == selectedID
                 Button(intent: SwitchWeightMemberIntent(
-                    memberID: member.id, identifier: config.cacheIdentifier
+                    memberID: Int(member.id), identifier: config.cacheIdentifier
                 )) {
                     HStack(spacing: 3) {
                         Text(member.name)

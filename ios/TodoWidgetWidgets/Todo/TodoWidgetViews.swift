@@ -202,7 +202,7 @@ private struct GroupTitleRow: View {
             if group.collapsible {
                 Button(intent: ToggleCollapseIntent(
                     identifier: identifier,
-                    rootID: group.id,
+                    rootID: Int(group.id),
                     collapsed: SharedStore().bool(
                         WidgetCacheKey.todoCollapsed(identifier: identifier, rootID: group.id)
                     )
@@ -248,7 +248,7 @@ struct ChildRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Button(intent: ToggleDoneIntent(todoID: item.id, token: config.token)) {
+            Button(intent: ToggleDoneIntent(todoID: Int(item.id), token: config.token)) {
                 Circle()
                     .stroke(palette.brand, lineWidth: 1.8)
                     .frame(width: WidgetMetrics.checkCircleSize, height: WidgetMetrics.checkCircleSize)

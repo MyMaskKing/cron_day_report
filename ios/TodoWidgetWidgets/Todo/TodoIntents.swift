@@ -6,15 +6,16 @@ struct ToggleDoneIntent: AppIntent {
     static var title: LocalizedStringResource = "完成待办"
     static var openAppWhenRun: Bool = false
 
+    // AppIntents 的 @Parameter 仅支持 Int（Int64 不 conform _IntentValue），调用网络层时再转 Int64
     @Parameter(title: "任务 ID")
-    var todoID: Int64
+    var todoID: Int
 
     @Parameter(title: "免密 Token", default: "")
     var token: String
 
     init() {}
 
-    init(todoID: Int64, token: String) {
+    init(todoID: Int, token: String) {
         self.todoID = todoID
         self.token = token
     }
@@ -27,7 +28,7 @@ struct ToggleDoneIntent: AppIntent {
             baseURL: AppConfig.getBaseURL(store: store),
             sid: sid,
             token: token,
-            todoID: todoID
+            todoID: Int64(todoID)
         )
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
@@ -43,14 +44,14 @@ struct ToggleCollapseIntent: AppIntent {
     var identifier: String
 
     @Parameter(title: "分组 ID")
-    var rootID: Int64
+    var rootID: Int
 
     @Parameter(title: "当前已折叠", default: false)
     var collapsed: Bool
 
     init() {}
 
-    init(identifier: String, rootID: Int64, collapsed: Bool) {
+    init(identifier: String, rootID: Int, collapsed: Bool) {
         self.identifier = identifier
         self.rootID = rootID
         self.collapsed = collapsed
@@ -58,7 +59,7 @@ struct ToggleCollapseIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         let store = SharedStore()
-        store.set(!collapsed, for: WidgetCacheKey.todoCollapsed(identifier: identifier, rootID: rootID))
+        store.set(!collapsed, for: WidgetCacheKey.todoCollapsed(identifier: identifier, rootID: Int64(rootID)))
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }

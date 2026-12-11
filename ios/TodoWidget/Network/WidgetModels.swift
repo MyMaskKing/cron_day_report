@@ -104,7 +104,7 @@ struct FundWidgetResponse: Decodable {
     @DefaultFalse var success: Bool = false
     var openPath: String?
     var addPath: String?
-    @DecodableDefault(wrappedValue: FundTotals()) var totals: FundTotals
+    @DecodableDefault<FundTotals> var totals: FundTotals = FundTotals()
     /// 今日总收益较昨日差额，无昨日快照为 nil
     var profitDelta: Double?
     @DefaultArray var profitSeries: [FundProfitPoint] = []
@@ -119,6 +119,11 @@ struct FundTotals: Decodable {
     @DefaultDouble var value: Double = 0
     @DefaultDouble var profit: Double = 0
     @DefaultDouble var rate: Double = 0
+}
+
+/// 缺键时回退零值汇总
+extension FundTotals: DecodableDefaultSource {
+    static var defaultValue: FundTotals { FundTotals() }
 }
 
 struct FundProfitPoint: Decodable {
@@ -151,7 +156,7 @@ struct AssetWidgetResponse: Decodable {
     var month: String?
     var openPath: String?
     var addPath: String?
-    @DecodableDefault(wrappedValue: AssetLatest()) var latest: AssetLatest
+    @DecodableDefault<AssetLatest> var latest: AssetLatest = AssetLatest()
     /// 净资产较上月差额，无上月为 nil
     var netWorthChange: Double?
     var prevMonth: String?
@@ -165,6 +170,11 @@ struct AssetLatest: Decodable {
     /// 信用支付负债（正数）
     @DefaultDouble var debt: Double = 0
     @DefaultDouble var netWorth: Double = 0
+}
+
+/// 缺键时回退零值最新快照
+extension AssetLatest: DecodableDefaultSource {
+    static var defaultValue: AssetLatest { AssetLatest() }
 }
 
 struct AssetNetPoint: Decodable {

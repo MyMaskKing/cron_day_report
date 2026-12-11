@@ -8,7 +8,7 @@ struct TodoWidgetResponse: Decodable {
     @DefaultFalse var success: Bool = false
     var ownerName: String?
     var today: String?
-    @DecodableDefault(wrappedValue: WidgetStats()) var stats: WidgetStats
+    @DecodableDefault<WidgetStats> var stats: WidgetStats = WidgetStats()
     @DefaultArray var groups: [WidgetGroup] = []
     /// 明日到期分组（晚档提醒明细）；旧后端不下发时为空数组
     @DefaultArray var tomorrowGroups: [WidgetGroup] = []
@@ -22,6 +22,11 @@ struct WidgetStats: Decodable {
     @DefaultInt var memo: Int = 0
     @DefaultInt var today: Int = 0
     @DefaultInt var tomorrow: Int = 0
+}
+
+/// 缺键时回退空统计（DecodableDefault 的泛型 Source，必须显式声明，wrappedValue 形式无法推断 Source）
+extension WidgetStats: DecodableDefaultSource {
+    static var defaultValue: WidgetStats { WidgetStats() }
 }
 
 struct WidgetGroup: Decodable {
