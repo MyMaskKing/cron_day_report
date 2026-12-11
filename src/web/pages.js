@@ -93,24 +93,24 @@ function todoOwnerPrefsScript(prefs) {
 
 /** 初始化超管页 */
 function setupPage() {
-  const body = `<div class="login-wrap">
+  const body = `<main class="login-wrap" id="mainContent" tabindex="-1">
     <div class="card">
       <h1>${ICO_WRENCH}系统初始化</h1>
       <p class="muted" style="text-align:center;margin-bottom:16px;">创建第一个超级管理员账号</p>
       <div id="msg" class="msg"></div>
       <form id="setupForm">
-        <label>超管用户名 (3-32位)</label>
+        <label for="su">超管用户名 (3-32位)</label>
         <input id="su" autocomplete="username" required>
-        <label>密码 (至少6位)</label>
+        <label for="sp">密码 (至少6位)</label>
         <input id="sp" type="password" autocomplete="new-password" required>
         <div id="tokenField" style="display:none;">
-          <label>初始化令牌 (ADMIN_BOOTSTRAP_TOKEN)</label>
+          <label for="st">初始化令牌 (ADMIN_BOOTSTRAP_TOKEN)</label>
           <input id="st" autocomplete="off">
         </div>
         <button class="btn" style="width:100%;" type="submit">创建超管</button>
       </form>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '系统初始化', body, scripts: ['page-setup.js'] });
 }
 
@@ -153,9 +153,9 @@ function loginPage() {
     </div>
     <div id="regLimitMsg" style="display:none;margin:12px 0;padding:10px 12px;border:1px solid var(--border-strong);background:var(--surface-2);border-radius:8px;"></div>
     <form id="loginForm">
-      <label>用户名或邮箱</label>
+      <label for="lu">用户名或邮箱</label>
       <input id="lu" autocomplete="username" placeholder="用户名 / 注册邮箱" required>
-      <label>密码</label>
+      <label for="lp">密码</label>
       <input id="lp" type="password" autocomplete="current-password" required>
       <button class="btn" style="width:100%;" type="submit">登录</button>
       <a href="/change-password" class="lg-dl-link">${ICO_KEY}修改密码</a>
@@ -163,77 +163,77 @@ function loginPage() {
       <a href="#" id="lgPreviewBtn" class="lg-dl-link">${ICO_BAR_CHART}先看看界面与日报效果</a>
     </form>
     <form id="regForm" style="display:none;">
-      <label>用户名 (3-32位，登录用)</label>
+      <label for="ru">用户名 (3-32位，登录用)</label>
       <input id="ru" required>
-      <label>昵称 (显示用，可选)</label>
+      <label for="rn">昵称 (显示用，可选)</label>
       <input id="rn" placeholder="留空则同用户名">
-      <label>邮箱 (选填，用于找回密码)</label>
+      <label for="rem">邮箱 (选填，用于找回密码)</label>
       <input id="rem" type="email" autocomplete="email" placeholder="选填；填写后需邮箱验证码验证">
       <div id="regCodeBox" style="display:none;">
-        <label>邮箱验证码</label>
+        <label for="rec">邮箱验证码</label>
         <div class="row">
           <input id="rec" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code">
           <button type="button" class="btn gray" id="regSendCode" style="white-space:nowrap;">发送验证码</button>
         </div>
       </div>
-      <label>密码 (至少6位)</label>
+      <label for="rp">密码 (至少6位)</label>
       <input id="rp" type="password" autocomplete="new-password" required>
-      <label>确认密码</label>
+      <label for="rp2">确认密码</label>
       <input id="rp2" type="password" autocomplete="new-password" required>
       <button class="btn" style="width:100%;" type="submit">注册</button>
     </form>
   </div>`;
 
-  const body = `<div class="lg-fs">${field}${brand}${panel}</div>`;
+  const body = `<main class="lg-fs" id="mainContent" tabindex="-1">${field}${brand}${panel}</main>`;
   return renderPage({ title: '登录', body, scripts: ['page-login.js'] });
 }
 
 /** 免登录修改密码页（凭原密码，成功后回登录页） */
 function changePasswordPage() {
-  const body = `<div class="login-wrap">
+  const body = `<main class="login-wrap" id="mainContent" tabindex="-1">
     <div class="card">
       <h1>${ICO_KEY}修改密码</h1>
       <p class="muted" style="text-align:center;margin-bottom:16px;">凭原密码设置新密码，修改成功后请重新登录</p>
       <div id="cpMsg" class="msg"></div>
       <form id="cpForm">
-        <label>用户名</label>
+        <label for="cu">用户名</label>
         <input id="cu" autocomplete="username" required>
-        <label>原密码</label>
+        <label for="cop">原密码</label>
         <input id="cop" type="password" autocomplete="current-password" required>
-        <label>新密码 (至少6位)</label>
+        <label for="cnp">新密码 (至少6位)</label>
         <input id="cnp" type="password" autocomplete="new-password" required>
-        <label>确认新密码</label>
+        <label for="cnp2">确认新密码</label>
         <input id="cnp2" type="password" autocomplete="new-password" required>
         <button class="btn" style="width:100%;" type="submit">确认修改</button>
         <div style="text-align:center;margin-top:12px;"><a href="/login" class="muted">← 返回登录</a></div>
         <div style="text-align:center;margin-top:8px;"><a href="/forgot-password" class="muted">忘记密码？通过邮箱找回</a></div>
       </form>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '修改密码', body, scripts: ['page-change-password.js'] });
 }
 
 /** 忘记密码页：输入注册邮箱发送账号名 + 重置链接邮件 */
 function forgotPasswordPage() {
-  const body = `<div class="login-wrap">
+  const body = `<main class="login-wrap" id="mainContent" tabindex="-1">
     <div class="card">
       <h1>${ICO_KEY}找回密码</h1>
       <p class="muted" style="text-align:center;margin-bottom:16px;">输入注册时填写的邮箱，我们将把登录账号与重置密码链接发送给你</p>
       <div id="fpMsg" class="msg"></div>
       <form id="fpForm">
-        <label>注册邮箱</label>
+        <label for="fpe">注册邮箱</label>
         <input id="fpe" type="email" autocomplete="email" required>
         <button class="btn" style="width:100%;" type="submit">发送重置邮件</button>
         <div style="text-align:center;margin-top:12px;"><a href="/change-password" class="muted">← 返回修改密码</a></div>
       </form>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '找回密码', body, scripts: ['page-forgot-password.js'] });
 }
 
 /** 重置密码落地页：从邮件链接进入，token 有效时设置新密码 */
 function resetPasswordPage() {
-  const body = `<div class="login-wrap">
+  const body = `<main class="login-wrap" id="mainContent" tabindex="-1">
     <div class="card">
       <h1>${ICO_KEY}设置新密码</h1>
       <div id="rpMsg" class="msg"></div>
@@ -243,14 +243,14 @@ function resetPasswordPage() {
         <div style="text-align:center;margin-top:12px;"><a class="btn" href="/forgot-password">重新申请重置邮件</a></div>
       </div>
       <form id="rpForm" style="display:none;">
-        <label>新密码 (至少6位)</label>
+        <label for="rnp">新密码 (至少6位)</label>
         <input id="rnp" type="password" autocomplete="new-password" required>
-        <label>确认新密码</label>
+        <label for="rnp2">确认新密码</label>
         <input id="rnp2" type="password" autocomplete="new-password" required>
         <button class="btn" style="width:100%;" type="submit">确认重置</button>
       </form>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '设置新密码', body, scripts: ['page-reset-password.js'] });
 }
 
@@ -264,7 +264,7 @@ function dashboardPage(user) {
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
     admin:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
   };
-  const body = renderTopbar(user, 'dashboard') + `<div class="container">
+  const body = renderTopbar(user, 'dashboard') + `<main class="container" id="mainContent" tabindex="-1">
     <div class="card dash-hero dash-story">
       <div class="dash-story__main">
         <div class="dash-story__top">
@@ -373,13 +373,13 @@ function dashboardPage(user) {
         </div>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '仪表盘', body, scripts: ['todo-core.js', 'page-dashboard.js'], theme: user.theme });
 }
 
 /** 超管用户管理页 */
 function adminPage(user) {
-  const body = renderTopbar(user, 'admin') + `<div class="container" data-admin-panes>
+  const body = renderTopbar(user, 'admin') + `<main class="container" data-admin-panes id="mainContent" tabindex="-1">
     <div class="adm-tabs" role="tablist">
       <button class="adm-tab is-on" data-pane="system" type="button" role="tab">系统</button>
       <button class="adm-tab" data-pane="backup" type="button" role="tab">备份</button>
@@ -390,28 +390,28 @@ function adminPage(user) {
       <h2>系统设置</h2>
       <div id="stMsg" class="msg"></div>
       <div class="row">
-        <div><label>全局时区（UTC 偏移小时，中国为 8）</label>
+        <div><label for="tzInput">全局时区（UTC 偏移小时，中国为 8）</label>
           <input id="tzInput" type="number" min="-12" max="14" step="1">
         </div>
         <div style="display:flex;align-items:flex-end;margin-bottom:12px;"><button class="btn" id="tzSave">保存时区</button></div>
       </div>
       <p class="muted">影响所有推送内容与报告中的时间显示。当前部署在 Cloudflare（UTC），设为 8 即中国时间。</p>
       <div class="row">
-        <div><label>待办附件大小上限（MB，1–50，默认 5）</label>
+        <div><label for="attachMaxMbInput">待办附件大小上限（MB，1–50，默认 5）</label>
           <input id="attachMaxMbInput" type="number" min="1" max="50" step="1">
         </div>
         <div style="display:flex;align-items:flex-end;margin-bottom:12px;"><button class="btn" id="attachMaxMbSave">保存上限</button></div>
       </div>
       <p class="muted">待办任务单个附件（图片或任意文件）允许的最大体积；超限前端拦截、服务端 413 拒绝。</p>
       <div class="row">
-        <div style="flex:1;"><label>站点公开地址（用于推送内免密链接，如 https://xxx.workers.dev）</label>
+        <div style="flex:1;"><label for="baseUrlInput">站点公开地址（用于推送内免密链接，如 https://xxx.workers.dev）</label>
           <input id="baseUrlInput" type="text" placeholder="留空则回退配置文件 / 请求来源">
         </div>
         <div style="display:flex;align-items:flex-end;margin-bottom:12px;"><button class="btn" id="baseUrlSave">保存地址</button></div>
       </div>
       <p class="muted">优先级：此处设置 &gt; 配置文件 PUBLIC_BASE_URL &gt; 请求来源。留空即清空本项设置。</p>
       <div class="row">
-        <div><label>注册人数上限（0 表示不限制）</label>
+        <div><label for="regLimitInput">注册人数上限（0 表示不限制）</label>
           <input id="regLimitInput" type="number" min="0" step="1" placeholder="0 = 不限制">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;margin-bottom:12px;">
@@ -421,15 +421,15 @@ function adminPage(user) {
       </div>
       <p class="muted">达到上限后，登录页隐藏注册入口并向访客展示满员提示词（支持 markdown）。提示词留空则使用默认文案。</p>
       <div class="row">
-        <div style="flex:1;"><label>系统邮件网关地址（HTTP→SMTP 转发服务，如 mailrelay 的 /send）</label>
+        <div style="flex:1;"><label for="mgUrl">系统邮件网关地址（HTTP→SMTP 转发服务，如 mailrelay 的 /send）</label>
           <input id="mgUrl" type="text" placeholder="http://主机:8080/send，留空=停用邮箱功能">
         </div>
-        <div style="flex:1;"><label>调用 Token</label>
+        <div style="flex:1;"><label for="mgToken">调用 Token</label>
           <input id="mgToken" type="password" autocomplete="new-password" placeholder="已配置时留空=不修改">
         </div>
       </div>
       <div class="row">
-        <div style="flex:1;"><label>测试收件人</label>
+        <div style="flex:1;"><label for="mgTestTo">测试收件人</label>
           <input id="mgTestTo" type="email" placeholder="保存后先发一封测试邮件">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;margin-bottom:12px;">
@@ -440,7 +440,7 @@ function adminPage(user) {
       <p class="muted">用于发送注册/换绑邮箱验证码与找回密码邮件；未配置时这两项功能不可用。</p>
       <div class="row">
         <div style="flex:1;">
-          <label>全站公告</label>
+          <label for="annEditBtn">全站公告</label>
           <p class="muted" id="annMeta" style="font-size:12px;margin-top:4px;">加载中…</p>
         </div>
         <div style="display:flex;align-items:flex-end;margin-bottom:12px;"><button class="btn" id="annEditBtn">发布 / 编辑公告</button></div>
@@ -460,7 +460,7 @@ function adminPage(user) {
       <p style="color:var(--danger);font-size:13px;margin-bottom:10px;">${ICO_WARN}导入将<strong>清空当前全部数据</strong>并替换为备份内容，操作不可撤销；完成后需重新登录。</p>
       <div class="row">
         <div style="flex:1;">
-          <label>选择备份文件（.json）</label>
+          <label for="bkFile">选择备份文件（.json）</label>
           <input id="bkFile" type="file" accept="application/json,.json">
         </div>
         <div style="display:flex;align-items:flex-end;margin-bottom:12px;">
@@ -482,21 +482,21 @@ function adminPage(user) {
         </div>
       </div>
       <div class="row">
-        <div style="flex:1;"><label>服务器地址</label><input id="wbUrl" type="text" placeholder="https://dav.example.com/dav/"></div>
-        <div><label>保存文件夹</label><input id="wbDir" type="text" placeholder="留空=默认 cron-day-report"></div>
-        <div><label>账号</label><input id="wbUser" type="text" autocomplete="off"></div>
-        <div><label>密码（留空=不修改）</label><input id="wbPass" type="password" autocomplete="new-password"></div>
+        <div style="flex:1;"><label for="wbUrl">服务器地址</label><input id="wbUrl" type="text" placeholder="https://dav.example.com/dav/"></div>
+        <div><label for="wbDir">保存文件夹</label><input id="wbDir" type="text" placeholder="留空=默认 cron-day-report"></div>
+        <div><label for="wbUser">账号</label><input id="wbUser" type="text" autocomplete="off"></div>
+        <div><label for="wbPass">密码（留空=不修改）</label><input id="wbPass" type="password" autocomplete="new-password"></div>
       </div>
       <div class="row">
-        <div><label>备份周期</label>
+        <div><label for="wbFreq">备份周期</label>
           <select id="wbFreq">
             <option value="daily">每天</option>
             <option value="weekly">每周</option>
             <option value="monthly">每月</option>
           </select>
         </div>
-        <div><label>备份时间（整点）</label><select id="wbHour"></select></div>
-        <div id="wbWeekdayWrap" style="display:none;"><label>星期</label>
+        <div><label for="wbHour">备份时间（整点）</label><select id="wbHour"></select></div>
+        <div id="wbWeekdayWrap" style="display:none;"><label for="wbWeekday">星期</label>
           <select id="wbWeekday">
             <option value="1">周一</option>
             <option value="2">周二</option>
@@ -507,8 +507,8 @@ function adminPage(user) {
             <option value="7">周日</option>
           </select>
         </div>
-        <div id="wbMonthdayWrap" style="display:none;"><label>日期</label><select id="wbMonthday"></select></div>
-        <div><label>保留份数</label><input id="wbKeep" type="number" min="1" max="365" step="1"></div>
+        <div id="wbMonthdayWrap" style="display:none;"><label for="wbMonthday">日期</label><select id="wbMonthday"></select></div>
+        <div><label for="wbKeep">保留份数</label><input id="wbKeep" type="number" min="1" max="365" step="1"></div>
       </div>
       <div class="row">
         <div style="display:flex;align-items:flex-end;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
@@ -541,7 +541,7 @@ function adminPage(user) {
       </h2>
       <div id="plMsg" class="msg"></div>
       <div class="row">
-        <div><label>模块</label>
+        <div><label for="plModule">模块</label>
           <select id="plModule">
             <option value="">全部</option>
             <option value="fund">基金</option>
@@ -551,8 +551,8 @@ function adminPage(user) {
             <option value="monitor">监控</option>
           </select>
         </div>
-        <div><label>账号（可选）</label><input id="plUsername" type="text" placeholder="留空=全部，支持片段"></div>
-        <div><label>状态</label>
+        <div><label for="plUsername">账号（可选）</label><input id="plUsername" type="text" placeholder="留空=全部，支持片段"></div>
+        <div><label for="plSuccess">状态</label>
           <select id="plSuccess">
             <option value="">全部</option>
             <option value="1">成功</option>
@@ -561,8 +561,8 @@ function adminPage(user) {
         </div>
       </div>
       <div class="row" style="border-top:1px dashed var(--border);padding-top:10px;">
-        <div><label>删除区间 · 起始时间</label><input id="plFrom" type="datetime-local"></div>
-        <div><label>删除区间 · 结束时间</label><input id="plTo" type="datetime-local"></div>
+        <div><label for="plFrom">删除区间 · 起始时间</label><input id="plFrom" type="datetime-local"></div>
+        <div><label for="plTo">删除区间 · 结束时间</label><input id="plTo" type="datetime-local"></div>
         <div style="display:flex;align-items:flex-end;margin-bottom:12px;">
           <button class="btn danger" id="plDelRange">删除区间内日志</button>
         </div>
@@ -581,7 +581,7 @@ function adminPage(user) {
       </div>
     </div>
     <div class="card" id="detail" style="display:none;"></div>
-  </div>
+  </main>
   <script>
   (function () {
     var NAMES = ['system', 'backup', 'users', 'logs'];
@@ -606,7 +606,7 @@ function adminPage(user) {
 
 /** 超管「附件存储管理」页：占用统计 / 文件管理（预览、下载、批量删除）/ 孤儿扫描清理 */
 function storageAdminPage(user) {
-  const body = renderTopbar(user, 'storage') + `<div class="container">
+  const body = renderTopbar(user, 'storage') + `<main class="container" id="mainContent" tabindex="-1">
     <div class="card">
       <h2>占用统计</h2>
       <div class="grid-stats">
@@ -676,13 +676,13 @@ function storageAdminPage(user) {
         </table>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '附件存储', body, scripts: ['page-storage.js'], theme: user.theme });
 }
 
 /** 定时任务管理页 */
 function monitorPage(user) {
-  const body = renderTopbar(user, 'monitor') + `<div class="container">
+  const body = renderTopbar(user, 'monitor') + `<main class="container" id="mainContent" tabindex="-1">
     <!-- 顶部标题条：执行/新建 原 id 与 class 语义全保留（btn sm=品牌主操作、gray=次要），仅去 float 改 flex -->
     <div class="card mon-topbar">
       <div class="mon-topbar__intro">
@@ -723,7 +723,7 @@ function monitorPage(user) {
       <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>定时执行<svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
       <div class="push-card__body">
       <div class="row">
-        <div><label>每天执行时间</label><div id="mpHour" class="multi-pick"></div></div>
+        <div><label id="lbl-mpHour">每天执行时间</label><div id="mpHour" class="multi-pick" role="group" aria-labelledby="lbl-mpHour"></div></div>
       </div>
       <label><input type="checkbox" id="mpEn" style="width:auto;"> 启用每天自动执行（到点自动跑所有启用任务并按渠道发送）</label>
       <div style="margin-top:12px;"><button class="btn" id="mpSave">保存定时配置</button> <button class="btn gray" id="mpSend">立即执行并推送</button></div>
@@ -733,13 +733,13 @@ function monitorPage(user) {
     <p class="muted">通知渠道请在 <a href="/channels">通知渠道</a> 页统一管理。</p>
 
     <div class="card" id="logBox" style="display:none;"></div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '定时任务', body, scripts: ['page-monitor.js'], theme: user.theme });
 }
 
 /** 通知渠道管理页 */
 function channelsPage(user) {
-  const body = renderTopbar(user, 'channels') + `<div class="container">
+  const body = renderTopbar(user, 'channels') + `<main class="container" id="mainContent" tabindex="-1">
     <div class="card mon-topbar ch-topbar">
       <div class="mon-topbar__intro">
         <div class="mon-topbar__title">通知渠道</div>
@@ -758,13 +758,13 @@ function channelsPage(user) {
       </table>
       <p class="muted" style="margin-top:8px;">支持四种类型：企业微信机器人、通用 Webhook、邮件(webhook 转发)、官方邮件（由管理员统一配置邮箱服务，只需填收件邮箱）。</p>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '通知渠道', body, scripts: ['page-channels.js'], theme: user.theme });
 }
 
 /** 基金追踪页 */
 function fundPage(user) {
-  const body = renderTopbar(user, 'fund') + `<div class="container fund-container" data-mask-scope="fund" data-mask-default="${user.moneyMaskDefault || 'hidden'}">
+  const body = renderTopbar(user, 'fund') + `<main class="container fund-container" data-mask-scope="fund" data-mask-default="${user.moneyMaskDefault || 'hidden'}" id="mainContent" tabindex="-1">
     <!-- 1. 顶部操作条：动作收口，替代旧 float:right 按钮 -->
     <div class="card fund-topbar">
       <div class="fund-topbar__intro">
@@ -857,11 +857,11 @@ function fundPage(user) {
       <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日报告推送<span class="push-card__meta" data-push-summary></span><svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
       <div class="push-card__body">
       <div class="row">
-        <div><label>通知渠道（可多选）</label><div id="rcChannel" class="multi-pick"></div></div>
-        <div><label>报告格式</label>
+        <div><label id="lbl-rcChannel">通知渠道（可多选）</label><div id="rcChannel" class="multi-pick" role="group" aria-labelledby="lbl-rcChannel"></div></div>
+        <div><label for="rcFormat">报告格式</label>
           <select id="rcFormat"><option value="text">text</option><option value="html">html</option><option value="markdown">markdown</option></select>
         </div>
-        <div><label>推送时间</label><div id="rcHour" class="multi-pick"></div></div>
+        <div><label id="lbl-rcHour">推送时间</label><div id="rcHour" class="multi-pick" role="group" aria-labelledby="lbl-rcHour"></div></div>
       </div>
       <label><input type="checkbox" id="rcEnabled" style="width:auto;"> 启用每日自动推送</label>
       <div style="margin-top:12px;">
@@ -881,9 +881,9 @@ function fundPage(user) {
       <div class="fund-tool-pane is-on" id="paneAn">
         <p class="muted" style="font-size:12px;margin:0 0 10px;">规则化提示，非投资建议</p>
         <div class="row">
-          <div><label>止损线(%)</label><input id="anStopLoss" type="number" value="-10"></div>
-          <div><label>止盈线(%)</label><input id="anTakeProfit" type="number" value="20"></div>
-          <div><label>集中度告警(%)</label><input id="anConcentration" type="number" value="50"></div>
+          <div><label for="anStopLoss">止损线(%)</label><input id="anStopLoss" type="number" value="-10"></div>
+          <div><label for="anTakeProfit">止盈线(%)</label><input id="anTakeProfit" type="number" value="20"></div>
+          <div><label for="anConcentration">集中度告警(%)</label><input id="anConcentration" type="number" value="50"></div>
         </div>
         <button class="btn sm" id="anRun" style="margin-top:10px;">生成分析</button>
         <div id="anResult" style="margin-top:14px;"></div>
@@ -891,13 +891,13 @@ function fundPage(user) {
       <div class="fund-tool-pane" id="paneSc">
         <p class="muted" style="font-size:12px;margin:0 0 10px;">按你的假设推演，非市场预测</p>
         <div class="row">
-          <div><label>基金代码（可选，留空则用买入净值）</label><input id="scCode" placeholder="如 000001"></div>
-          <div><label>计划投入金额(元)</label><input id="scAmount" type="number" step="0.01" placeholder="如 10000"></div>
-          <div><label>买入净值（留空则按代码取实时估值）</label><input id="scNav" type="number" step="0.0001"></div>
+          <div><label for="scCode">基金代码（可选，留空则用买入净值）</label><input id="scCode" placeholder="如 000001"></div>
+          <div><label for="scAmount">计划投入金额(元)</label><input id="scAmount" type="number" step="0.01" placeholder="如 10000"></div>
+          <div><label for="scNav">买入净值（留空则按代码取实时估值）</label><input id="scNav" type="number" step="0.0001"></div>
         </div>
         <div class="row">
-          <div><label>止盈假设(%)</label><input id="scTakeProfit" type="number" value="20"></div>
-          <div><label>止损假设(%)</label><input id="scStopLoss" type="number" value="-10"></div>
+          <div><label for="scTakeProfit">止盈假设(%)</label><input id="scTakeProfit" type="number" value="20"></div>
+          <div><label for="scStopLoss">止损假设(%)</label><input id="scStopLoss" type="number" value="-10"></div>
         </div>
         <button class="btn sm" id="scRun" style="margin-top:10px;">开始测算</button>
         <div id="scResult" style="margin-top:14px;"></div>
@@ -906,7 +906,7 @@ function fundPage(user) {
     </details>
      </div>
     </div>
-  </div>
+  </main>
 
   <!-- 投资策略: 悬浮按钮 + 可拖拽悬浮框, 内容为 Markdown, 存于当前用户 -->
   <button id="stratFab" class="strat-fab" title="投资策略" style="display:none;">${ICO_NOTE}</button>
@@ -931,7 +931,7 @@ function fundPage(user) {
 
 /** 免密快速加仓公开页（无需登录） */
 function publicBuyPage(showQuickLogin = true) {
-  const body = `<div class="login-wrap" style="max-width:420px;">
+  const body = `<main class="login-wrap" style="max-width:420px;" id="mainContent" tabindex="-1">
     <div class="card">
       <h1 style="text-align:center;color:var(--brand-text);font-size:20px;margin-bottom:16px;">${ICO_PLUS}快速加仓</h1>
       ${showQuickLogin ? `<div style="text-align:center;margin-bottom:12px;"><button class="btn sm gray" id="quickLoginBtn">${ICO_KEY}用本人账号登录</button></div>` : ''}
@@ -944,11 +944,11 @@ function publicBuyPage(showQuickLogin = true) {
           <div class="stat"><div class="num" id="curCost" style="font-size:18px;"></div><div class="lbl">成本净值</div></div>
         </div>
         <form id="buyForm">
-          <label>买入日期</label>
+          <label for="buyDate">买入日期</label>
           <input id="buyDate" type="date">
-          <label>买入金额(元)</label>
+          <label for="amount">买入金额(元)</label>
           <input id="amount" type="number" step="0.01" required placeholder="如 1000">
-          <label>买入净值（默认按日期自动带出，可改）</label>
+          <label for="buyNav">买入净值（默认按日期自动带出，可改）</label>
           <input id="buyNav" type="number" step="0.0001">
           <button class="btn" style="width:100%;" type="submit">确认加仓</button>
         </form>
@@ -963,13 +963,13 @@ function publicBuyPage(showQuickLogin = true) {
         </div>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '快速加仓', body, scripts: ['page-fund-buy.js'] });
 }
 
 /** 体重曲线页 */
 function weightPage(user) {
-  const body = renderTopbar(user, 'weight') + `<div class="container weight-container">
+  const body = renderTopbar(user, 'weight') + `<main class="container weight-container" id="mainContent" tabindex="-1">
     <div class="card weight-topbar">
       <div class="weight-topbar__members" id="memberList"></div>
       <div class="weight-topbar__actions">
@@ -1093,11 +1093,11 @@ function weightPage(user) {
           <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日推送<span class="push-card__meta" data-push-summary></span><svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
           <div class="push-card__body">
             <div class="row">
-              <div><label>通知渠道（可多选）</label><div id="pushCh" class="multi-pick"></div></div>
-              <div><label>格式</label>
+              <div><label id="lbl-pushCh">通知渠道（可多选）</label><div id="pushCh" class="multi-pick" role="group" aria-labelledby="lbl-pushCh"></div></div>
+              <div><label for="pushFmt">格式</label>
                 <select id="pushFmt"><option value="text">text</option><option value="html">html</option><option value="markdown">markdown</option></select>
               </div>
-              <div><label>推送时间</label><div id="pushHour" class="multi-pick"></div></div>
+              <div><label id="lbl-pushHour">推送时间</label><div id="pushHour" class="multi-pick" role="group" aria-labelledby="lbl-pushHour"></div></div>
             </div>
             <label><input type="checkbox" id="pushEn" style="width:auto;"> 启用每日自动推送</label>
             <div style="margin-top:12px;"><button class="btn" id="pushSave">保存推送配置</button> <button class="btn gray" id="pushSend">立即推送</button></div>
@@ -1117,7 +1117,7 @@ function weightPage(user) {
         </details>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '体重曲线', body, scripts: ['page-weight.js'], theme: user.theme });
 }
 
@@ -1134,7 +1134,7 @@ function publicWeightPage(showQuickLogin = true) {
     .wk-cal-today{outline:2px solid var(--brand);color:var(--brand-text);}
     .wk-cal-pop{animation:wkPop .5s ease;}
   </style>
-  <div class="login-wrap" style="max-width:420px;">
+  <main class="login-wrap" style="max-width:420px;" id="mainContent" tabindex="-1">
     <div class="card">
       <h1 style="text-align:center;color:var(--brand-text);font-size:20px;margin-bottom:6px;">${ICO_SCALE}<span id="memberName"></span></h1>
       <div id="streakLine" style="text-align:center;font-size:22px;font-weight:700;margin-bottom:4px;display:none;"></div>
@@ -1144,9 +1144,9 @@ function publicWeightPage(showQuickLogin = true) {
       <div id="msg" class="msg"></div>
       <div id="content" style="display:none;">
         <form id="wForm">
-          <label>日期（今日，不可修改）</label>
+          <label for="todayDate">日期（今日，不可修改）</label>
           <input id="todayDate" readonly disabled style="background:var(--surface-2);text-align:center;">
-          <label id="weightLabel">今日体重(斤)</label>
+          <label for="weight" id="weightLabel">今日体重(斤)</label>
           <input id="weight" type="number" step="0.1" required placeholder="如 130">
           <button class="btn" style="width:100%;" type="submit">提交今日体重</button>
         </form>
@@ -1156,13 +1156,13 @@ function publicWeightPage(showQuickLogin = true) {
         <div id="histBox" style="margin-top:16px;"></div>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '体重打卡', body, scripts: ['page-weight-public.js'] });
 }
 
 /** 个人设置页 */
 function settingsPage(user) {
-  const body = renderTopbar(user, 'settings') + `<div class="container">
+  const body = renderTopbar(user, 'settings') + `<main class="container" id="mainContent" tabindex="-1">
     <div class="card m-only">
       <h2>功能入口</h2>
       <div class="m-entry">
@@ -1188,9 +1188,9 @@ function settingsPage(user) {
       <!-- 账号：昵称 / 邮箱 / 修改密码 -->
       <div class="adm-pane is-on" data-pane="account">
         <form id="nickForm">
-          <label>用户名（登录用，不可修改）</label>
+          <label for="pfUsername">用户名（登录用，不可修改）</label>
           <input id="pfUsername" readonly disabled style="background:var(--surface-2);">
-          <label>昵称</label>
+          <label for="pfNick">昵称</label>
           <input id="pfNick" maxlength="32">
           <button class="btn" type="submit">保存昵称</button>
         </form>
@@ -1203,10 +1203,10 @@ function settingsPage(user) {
             <button type="button" class="btn sm gray" id="pfEmailEdit">绑定邮箱</button>
           </div>
           <div id="pfEmailForm" style="display:none;margin-top:12px;">
-            <label>新邮箱</label>
+            <label for="pfEmail">新邮箱</label>
             <input id="pfEmail" type="email" autocomplete="email" placeholder="输入要绑定的邮箱">
             <button type="button" class="btn sm gray" id="pfSendCode" style="margin-top:6px;">发送验证码</button>
-            <label style="margin-top:12px;">验证码</label>
+            <label for="pfEmailCode" style="margin-top:12px;">验证码</label>
             <input id="pfEmailCode" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code">
             <div style="display:flex;gap:8px;margin-top:10px;">
               <button type="button" class="btn" id="pfBindBtn">确认绑定</button>
@@ -1218,11 +1218,11 @@ function settingsPage(user) {
         <details>
           <summary style="cursor:pointer;font-size:15px;font-weight:600;">修改密码</summary>
           <form id="pwdForm" style="margin-top:12px;">
-            <label>原密码</label>
+            <label for="pwOld">原密码</label>
             <input id="pwOld" type="password" autocomplete="current-password">
-            <label>新密码（至少6位）</label>
+            <label for="pwNew">新密码（至少6位）</label>
             <input id="pwNew" type="password" autocomplete="new-password">
-            <label>确认新密码</label>
+            <label for="pwNew2">确认新密码</label>
             <input id="pwNew2" type="password" autocomplete="new-password">
             <button class="btn" type="submit">修改密码</button>
           </form>
@@ -1261,9 +1261,9 @@ function settingsPage(user) {
         </label>
         <p class="muted" style="font-size:12px;">开启后（默认），当一个任务的所有子任务都勾选完成时，其父任务会自动标记完成并逐级向上；反之取消勾选某个子任务时，已完成的父任务会自动恢复为未完成。关闭则父子勾选完全独立，互不影响。</p>
         <div style="margin-top:16px;">
-          <label style="font-weight:600;">视图循环</label>
+          <label id="lbl-viewCycleList" style="font-weight:600;">视图循环</label>
           <p class="muted" style="font-size:12px;margin:2px 0 6px;">进入待办时显示列表首项（默认视图），全屏顶栏按此顺序循环切换。未自定义时为 卡片 → 完整树 → 手风琴 → 速览 → 时间轴。</p>
-          <div id="viewCycleList"></div>
+          <div id="viewCycleList" role="group" aria-labelledby="lbl-viewCycleList"></div>
           <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;">
             <select id="addViewChoice" style="width:auto;"></select>
             <button class="btn sm gray" type="button" id="addViewBtn">添加</button>
@@ -1286,10 +1286,10 @@ function settingsPage(user) {
         </div>
         <textarea id="mottoInput" class="motto-input" rows="2" maxlength="500" placeholder="例如：日拱一卒，**功不唐捐**。"></textarea>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
-          <label style="margin:0;">卡片风格</label>
+          <label id="lbl-mottoStyles" style="margin:0;">卡片风格</label>
           <span class="muted" id="mottoCount" style="font-size:12px;">0/80（样式标记不计）</span>
         </div>
-        <div class="motto-styles" id="mottoStyles">
+        <div class="motto-styles" id="mottoStyles" role="group" aria-labelledby="lbl-mottoStyles">
           <button type="button" class="motto-style" data-style="a">
             <span class="ms-prev">日拱一卒</span>
             <span class="ms-name">极光能量<small>深色 · 流动光斑 · 能量感</small></span>
@@ -1307,8 +1307,8 @@ function settingsPage(user) {
             <span class="ms-name">最后通牒<small>今日倒计时 · 时间在烧</small></span>
           </button>
         </div>
-        <label style="margin:14px 0 6px;">展示频率（各设备独立，已读也按设备分别记录）</label>
-        <div id="mottoFreqBox" style="display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;">
+        <label id="lbl-mottoFreqBox" style="margin:14px 0 6px;">展示频率（各设备独立，已读也按设备分别记录）</label>
+        <div id="mottoFreqBox" style="display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;" role="group" aria-labelledby="lbl-mottoFreqBox">
           <span style="font-size:13px;color:var(--label);">PC 浏览器</span>
           <select id="mottoFreqPc" class="motto-freq">
             <option value="daily">每天首次打开一次</option>
@@ -1369,13 +1369,13 @@ function settingsPage(user) {
         <div id="loginSessionList" style="margin-top:8px;"><p class="muted" style="font-size:12px;">加载中…</p></div>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '个人设置', body, scripts: ['page-settings.js'], theme: user.theme });
 }
 
 /** 资产报表页 */
 function assetPage(user) {
-  const body = renderTopbar(user, 'asset') + `<div class="container as-container" data-mask-scope="asset" data-mask-default="${user.moneyMaskDefault || 'hidden'}">
+  const body = renderTopbar(user, 'asset') + `<main class="container as-container" data-mask-scope="asset" data-mask-default="${user.moneyMaskDefault || 'hidden'}" id="mainContent" tabindex="-1">
     <!-- 1. 顶部标题条：新建钱包按钮保留在下方钱包卡标题处（同一 id 不重复放置）-->
     <div class="card as-topbar">
       <div class="as-topbar__intro">
@@ -1539,26 +1539,26 @@ function assetPage(user) {
       <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每月推送<span class="push-card__meta" id="pushSummary"></span><svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
       <div class="push-card__body">
       <div class="row">
-        <div><label>通知渠道（可多选）</label><div id="pushCh" class="multi-pick"></div></div>
-        <div><label>格式</label>
+        <div><label id="lbl-pushCh">通知渠道（可多选）</label><div id="pushCh" class="multi-pick" role="group" aria-labelledby="lbl-pushCh"></div></div>
+        <div><label for="pushFmt">格式</label>
           <select id="pushFmt"><option value="text">text</option><option value="html">html</option><option value="markdown">markdown</option></select>
         </div>
       </div>
       <div class="row">
-        <div><label>每月几号</label><div id="pushDay" class="multi-pick"></div></div>
-        <div><label>推送时间</label><div id="pushHour" class="multi-pick"></div></div>
+        <div><label id="lbl-pushDay">每月几号</label><div id="pushDay" class="multi-pick" role="group" aria-labelledby="lbl-pushDay"></div></div>
+        <div><label id="lbl-pushHour">推送时间</label><div id="pushHour" class="multi-pick" role="group" aria-labelledby="lbl-pushHour"></div></div>
       </div>
       <label><input type="checkbox" id="pushEn" style="width:auto;"> 启用每月自动推送</label>
       <div style="margin-top:12px;"><button class="btn" id="pushSave">保存推送配置</button> <button class="btn gray" id="pushSend">立即推送</button></div>
       </div>
     </details>
-  </div>`;
+  </main>`;
   return renderPage({ title: '资产报表', body, scripts: ['page-asset.js'], theme: user.theme });
 }
 
 /** 资产免密录入公开页 */
 function publicAssetPage(showQuickLogin = true) {
-  const body = `<div class="login-wrap" style="max-width:420px;">
+  const body = `<main class="login-wrap" style="max-width:420px;" id="mainContent" tabindex="-1">
     <div class="card">
       <h1 style="text-align:center;color:var(--brand-text);font-size:20px;margin-bottom:6px;">${ICO_WALLET}<span id="walletName"></span></h1>
       <p style="text-align:center;color:var(--muted);font-size:13px;margin-bottom:16px;">录入 <span id="monthLabel"></span>金额</p>
@@ -1575,13 +1575,13 @@ function publicAssetPage(showQuickLogin = true) {
         </div>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '资产录入', body, scripts: ['page-asset-public.js'] });
 }
 
 /** 体重免密报告查看页 */
 function weightReportPage(showQuickLogin = true) {
-  const body = `<div class="container" style="max-width:760px;margin:24px auto;">
+  const body = `<main class="container" style="max-width:760px;margin:24px auto;" id="mainContent" tabindex="-1">
     <div class="card">
       <h2>${ICO_SCALE}体重曲线 ${showQuickLogin ? `<button class="btn sm gray" id="quickLoginBtn" style="float:right;">${ICO_KEY}用本人账号登录</button>` : ''}</h2>
       <div id="content" style="display:none;">
@@ -1589,13 +1589,13 @@ function weightReportPage(showQuickLogin = true) {
         <div id="rptHist" style="margin-top:20px;"></div>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '体重曲线', body, scripts: ['page-weight-report.js'] });
 }
 
 /** 资产免密报告查看页 */
 function assetReportPage(showQuickLogin = true) {
-  const body = `<div class="container" style="max-width:760px;margin:24px auto;">
+  const body = `<main class="container" style="max-width:760px;margin:24px auto;" id="mainContent" tabindex="-1">
     ${showQuickLogin ? `<div style="text-align:right;margin-bottom:12px;"><button class="btn sm gray" id="quickLoginBtn">${ICO_KEY}用本人账号登录</button></div>` : ''}
     <div id="content" style="display:none;">
       <div class="card"><h2>${ICO_WALLET}当月各类型合计</h2><div id="typeTotalBox"></div></div>
@@ -1610,13 +1610,13 @@ function assetReportPage(showQuickLogin = true) {
         </div>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '资产趋势', body, scripts: ['page-asset-report.js'] });
 }
 
 /** 基金持仓分布免密报告页 */
 function fundReportPage(showQuickLogin = true) {
-  const body = `<div class="container" style="max-width:640px;margin:24px auto;">
+  const body = `<main class="container" style="max-width:640px;margin:24px auto;" id="mainContent" tabindex="-1">
     <div class="card">
       <h2 style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <span>${ICO_BAR_CHART}持仓分布</span>
@@ -1634,13 +1634,13 @@ function fundReportPage(showQuickLogin = true) {
         <table><thead><tr style="background:var(--surface-2);"><th>日期</th><th>总收益(元)</th><th>较前一天增长(元)</th></tr></thead><tbody id="profitTbody"></tbody></table>
       </div>
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: '持仓分布', body, scripts: ['page-fund-report.js'] });
 }
 
 /** 待办清单页 */
 function todoPage(user) {
-  const body = renderTopbar(user, 'todo') + `<div class="container">
+  const body = renderTopbar(user, 'todo') + `<main class="container" id="mainContent" tabindex="-1">
     <!-- 顶部标题条：视图切换/新建/共享/显示 全保留原 id，交互零改动（手机端 actions 横向滑动）-->
     <div class="card todo-topbar">
       <div class="todo-topbar__intro">
@@ -1720,17 +1720,17 @@ function todoPage(user) {
       <summary><span class="push-card__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>每日推送<span class="push-card__meta" data-push-summary></span><svg class="push-card__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg></summary>
       <div class="push-card__body">
       <div class="row">
-        <div><label>通知渠道（可多选）</label><div id="pushCh" class="multi-pick"></div></div>
-        <div><label>格式</label>
+        <div><label id="lbl-pushCh">通知渠道（可多选）</label><div id="pushCh" class="multi-pick" role="group" aria-labelledby="lbl-pushCh"></div></div>
+        <div><label for="pushFmt">格式</label>
           <select id="pushFmt"><option value="text">text</option><option value="html">html</option><option value="markdown">markdown</option></select>
         </div>
-        <div><label>推送时间</label><div id="pushHour" class="multi-pick"></div></div>
+        <div><label id="lbl-pushHour">推送时间</label><div id="pushHour" class="multi-pick" role="group" aria-labelledby="lbl-pushHour"></div></div>
       </div>
       <label><input type="checkbox" id="pushEn" style="width:auto;"> 启用每日自动推送（仅推送未完成待办，逾期优先）</label>
       <div style="margin-top:12px;"><button class="btn" id="pushSave">保存推送配置</button> <button class="btn gray" id="pushSend">立即推送</button></div>
       </div>
     </details>
-  </div>
+  </main>
   <div id="todoFullscreen" class="todo-fullscreen">
     <div id="todoDrawerMask" class="todo-drawer-mask"></div>
     <div id="todoDrawer" class="todo-drawer closed">
@@ -1804,7 +1804,7 @@ function todoPage(user) {
 function publicTodoPage(prefs = {}) {
   // 免密页「用本人账号登录」按钮显隐跟随链接主人（缺省/未设置都显示）
   const showQl = prefs.showQuickLogin !== false;
-  const body = `${todoOwnerPrefsScript(prefs)}<div class="container" style="max-width:560px;margin:24px auto;">
+  const body = `${todoOwnerPrefsScript(prefs)}<main class="container" style="max-width:560px;margin:24px auto;" id="mainContent" tabindex="-1">
     <div class="card">
       <h2>${ICO_NOTE}<span id="rootTitle">待办</span> ${showQl ? `<button class="btn sm gray" id="quickLoginBtn" style="float:right;">${ICO_KEY}用本人账号登录</button>` : ''}</h2>
       <p id="ownerLine" class="muted" style="margin-bottom:12px;"></p>
@@ -1830,7 +1830,7 @@ function publicTodoPage(prefs = {}) {
         </div>
       </div>
     </div>
-  </div>
+  </main>
   <div id="todoFullscreen" class="todo-fullscreen">
     <div id="todoDrawerMask" class="todo-drawer-mask"></div>
     <div id="todoDrawer" class="todo-drawer closed">
@@ -1853,7 +1853,7 @@ function publicTodoPage(prefs = {}) {
 function todoReportPage(prefs = {}) {
   // 免密页「用本人账号登录」按钮显隐跟随链接主人（缺省/未设置都显示）
   const showQl = prefs.showQuickLogin !== false;
-  const body = `${todoOwnerPrefsScript(prefs)}<div class="container" style="max-width:640px;margin:24px auto;">
+  const body = `${todoOwnerPrefsScript(prefs)}<main class="container" style="max-width:640px;margin:24px auto;" id="mainContent" tabindex="-1">
     <div id="content" style="display:none;">
       <!-- 顶部标题条：视图/添加/登录 原 id 全保留，交互零改动（复用登录态 todo-topbar 样式）-->
       <div class="card todo-topbar">
@@ -1905,7 +1905,7 @@ function todoReportPage(prefs = {}) {
         <canvas id="todoChart" style="max-height:280px;"></canvas>
       </div>
     </div>
-  </div>
+  </main>
   <div id="todoFullscreen" class="todo-fullscreen">
     <div id="todoDrawerMask" class="todo-drawer-mask"></div>
     <div id="todoDrawer" class="todo-drawer closed">
@@ -1929,7 +1929,7 @@ function todoReportPage(prefs = {}) {
 function todoCollabPage(prefs = {}) {
   // 免密页「用本人账号登录」按钮显隐跟随链接主人（缺省/未设置都显示）
   const showQl = prefs.showQuickLogin !== false;
-  const body = `${todoOwnerPrefsScript(prefs)}<div class="container" style="max-width:640px;margin:24px auto;">
+  const body = `${todoOwnerPrefsScript(prefs)}<main class="container" style="max-width:640px;margin:24px auto;" id="mainContent" tabindex="-1">
     <div class="card">
       <h2>${ICO_NOTE}<span id="ownerTitle">待办协作</span> ${showQl ? `<button class="btn sm gray" id="quickLoginBtn" style="float:right;">${ICO_KEY}用本人账号登录</button>` : ''}</h2>
       <p class="muted" style="margin-bottom:12px;">今日到期与逾期任务，可直接勾选、编辑或添加。</p>
@@ -1955,7 +1955,7 @@ function todoCollabPage(prefs = {}) {
         </div>
       </div>
     </div>
-  </div>
+  </main>
   <div id="todoFullscreen" class="todo-fullscreen">
     <div id="todoDrawerMask" class="todo-drawer-mask"></div>
     <div id="todoDrawer" class="todo-drawer closed">
@@ -1989,7 +1989,7 @@ function downloadPage(user, mdContent, updatedAt) {
   const headBtn = isAdmin
     ? '<button class="btn sm gray" id="dlEditBtn">' + ICO_NOTE + '编辑内容</button>'
     : (user ? '' : '<a href="/login" class="btn sm gray">' + ICO_KEY + '登录</a>');
-  const body = (user ? renderTopbar(user, 'download') : '') + `<div class="container">
+  const body = (user ? renderTopbar(user, 'download') : '') + `<main class="container" id="mainContent" tabindex="-1">
     <div class="card">
       <div class="dl-head">
         <h2>${ICO_SMARTPHONE}APP 下载</h2>
@@ -2001,7 +2001,7 @@ function downloadPage(user, mdContent, updatedAt) {
         `<div class="dl-empty">${ICO_SMARTPHONE}暂未提供下载内容${isAdmin
           ? '<div><button class="btn sm" id="dlEmptyEditBtn">' + ICO_NOTE + '编辑内容</button></div>' : ''}</div>`}
     </div>
-  </div>`;
+  </main>`;
   return renderPage({ title: 'APP 下载', body, scripts: ['page-download.js'], theme: user ? user.theme : 'light' });
 }
 

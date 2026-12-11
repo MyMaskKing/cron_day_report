@@ -992,9 +992,23 @@ async function api(path, opts) {
   window._apiInflight[key] = p;
   return p;
 }
+// 无障碍播报：写入 renderPage 常驻的 sr-only live region；assertive 用于错误等需立即打断读屏的提示
+function announce(text, assertive) {
+  var region = document.getElementById('liveRegion');
+  if (!region || text == null || text === '') return;
+  if (assertive) region.setAttribute('aria-live', 'assertive');
+  region.textContent = String(text);
+  // assertive 仅本跳生效，随后恢复 polite，避免后续普通提示也被打断
+  if (assertive) setTimeout(function(){
+    if (region.getAttribute('aria-live') === 'assertive') region.setAttribute('aria-live', 'polite');
+  }, 500);
+}
 function showMsg(el, text, ok) {
   el.className = 'msg ' + (ok ? 'ok' : 'err');
   el.textContent = text;
+  // err=alert 立即播报，ok=status 排队播报；role 随 class 同步切换
+  el.setAttribute('role', ok ? 'status' : 'alert');
+  announce(text, ok === false);
 }
 // 顶部 toast 提示: 固定在视口顶部居中, 成功绿/失败红, 2.8s 自动淡出; 单例复用, 连续调用重置计时
 var _toastTimer = null;
@@ -1003,6 +1017,7 @@ function showToast(text, ok) {
   if (!bar) {
     bar = document.createElement('div');
     bar.id = 'appToast';
+    bar.setAttribute('role', 'status');
     document.body.appendChild(bar);
   }
   // 布局与语义底色全在 core.css #appToast / is-ok / is-err, 这里只切 class 与淡入淡出
@@ -1010,6 +1025,7 @@ function showToast(text, ok) {
   bar.classList.toggle('is-ok', ok !== false);
   bar.textContent = text;
   bar.style.opacity = '1';
+  announce(text, ok === false);
   clearTimeout(_toastTimer);
   _toastTimer = setTimeout(function(){ bar.style.opacity = '0'; }, 2800);
 }
@@ -1346,7 +1362,11 @@ function openModal(title, bodyHtml, maskClass, pinned, titleIcon) {
   document.getElementById('modalBody').innerHTML = bodyHtml || '';
   mask.classList.add('show');
   // 已打开时(如 confirmModal 内部再次 openModal)不重复上锁, 避免引用计数与 close 不匹配
-  if (!wasOpen) lockBodyScroll();
+  if (!wasOpen) {
+    lockBodyScroll();
+    // 记录打开前焦点，closeModal 收尾时归还；叠开(wasOpen)保留最初的触发元素
+    mask._returnFocus = document.activeElement;
+  }
   // 主动通知原生壳禁用下拉刷新(不等 500ms 轮询): 长弹窗(如任务分析)滚到边界继续下拉时,
   // 不能让原生抢走手势, 否则弹窗无法滚回顶部
   try { if (window._appShellPullDisable) window._appShellPullDisable(); } catch(e) {}
@@ -1373,6 +1393,14 @@ function openModal(title, bodyHtml, maskClass, pinned, titleIcon) {
         _tfTitle.setSelectionRange(len, len);
       } catch (e) {}
     }, 60);
+  } else {
+    // 非待办表单：焦点迁入弹窗，首个可聚焦控件优先（confirmModal 首个按钮即「取消」，符合破坏性操作安全惯例）；
+    // 排除隐藏/禁用与视觉隐藏的原生代理控件（区间胶囊的 .*-range-native），无控件则聚焦关闭钮
+    var _focusSel = 'input:not([type=hidden]):not([hidden]):not(:disabled):not(.w-range-native):not(.f-range-native):not(.todo-sr-only),' +
+      'select:not([hidden]):not(:disabled):not(.w-range-native):not(.f-range-native),' +
+      'textarea:not([hidden]):not(:disabled),button:not([hidden]):not(:disabled)';
+    var _target = box.querySelector(_focusSel) || document.getElementById('modalClose');
+    if (_target) { try { _target.focus({ preventScroll: true }); } catch (e) { try { _target.focus(); } catch (_) {} } }
   }
 }
 // 系统是否开启"减弱动态效果"（安卓 WebView/微信 X5 均支持 matchMedia）
@@ -1427,6 +1455,10 @@ function closeModal() {
   modalPlayClose(mask, function() {
     mask.classList.remove('show');
     unlockBodyScroll();
+    // 焦点归还打开前的触发元素（元素仍在 DOM 才归还，try/catch 兜底老内核不支持 focus 参数）
+    var ret = mask._returnFocus;
+    if (ret && ret.isConnected) { try { ret.focus({ preventScroll: true }); } catch (e) { try { ret.focus(); } catch (_) {} } }
+    mask._returnFocus = null;
     // 弹窗关闭后按当前滚动位置恢复原生下拉刷新开关
     try { if (window._appShellReport) window._appShellReport(); } catch(e) {}
   });
@@ -1543,6 +1575,20 @@ function bindModal() {
   var close = document.getElementById('modalClose');
   if (close) close.addEventListener('click', closeModal);
   mask.addEventListener('click', function(e){ if (e.target === mask && !mask.classList.contains('modal-mask--pinned')) closeModal(); });
+  // 全站统一 ESC 关闭（原先仅待办页绑定）；bindModal 有多个调用点，__escBound 保证只绑一次
+  if (!mask.__escBound) {
+    mask.__escBound = 1;
+    document.addEventListener('keydown', function(e){
+      if (e.key !== 'Escape' && e.keyCode !== 27) return;
+      // 层级口径与 consumeAppBackLayer 一致：更高/独立浮层打开时不抢，交给它们各自的 ESC 处理
+      if (document.querySelector('.tdp-mask')) return;                    // 待办日历浮层
+      var dp = document.querySelector('.dp-mask');
+      if (dp && dp.style.display !== 'none') return;                       // 通用日期选择器
+      if (document.querySelector('.modal-mask.show:not(#modalMask)')) return; // alert/announce/aaConfirm/taInfo 独立遮罩
+      if (document.querySelector('.md-fs-mask, .chart-fs-mask, .img-lightbox.show')) return; // 全屏查看器/灯箱
+      if (mask.classList.contains('show')) closeModal();                   // pinned 弹窗同样可关
+    });
+  }
 }
 function confirmModal(title, message, onConfirm) {
   openModal(title || '确认操作',
@@ -1563,6 +1609,9 @@ function alertModal(message, opts) {
   var mask = document.createElement('div');
   mask.className = 'modal-mask show';
   mask.style.zIndex = '10001';
+  mask.setAttribute('role', 'dialog');
+  mask.setAttribute('aria-modal', 'true');
+  mask.setAttribute('aria-label', title);
   mask.innerHTML = '<div class="modal-box">' +
     '<div class="modal-head"><span>' + icon + ' ' + esc(title) + '</span></div>' +
     '<div class="modal-body">' +
@@ -1582,6 +1631,8 @@ function alertModal(message, opts) {
   mask.querySelector('.amOk').addEventListener('click', shut);
   document.addEventListener('keydown', onKey, true);
   document.body.appendChild(mask);
+  // 焦点落入弹窗唯一动作钮
+  try { mask.querySelector('.amOk').focus({ preventScroll: true }); } catch (e) { mask.querySelector('.amOk').focus(); }
   lockBodyScroll(); locked = true;
 }
 // 下拉菜单：点击切换，点击外部关闭
@@ -2085,6 +2136,9 @@ function openChartFullscreen(cv) {
   if (!src) return;
   var mask = document.createElement('div');
   mask.className = 'chart-fs-mask';
+  mask.setAttribute('role', 'dialog');
+  mask.setAttribute('aria-modal', 'true');
+  mask.setAttribute('aria-label', '图表全屏查看');
   var stage = document.createElement('div');
   stage.className = 'chart-fs-stage';
   var fsCanvas = document.createElement('canvas');
@@ -2108,6 +2162,8 @@ function openChartFullscreen(cv) {
   mask.appendChild(stage);
   mask.appendChild(close);
   document.body.appendChild(mask);
+  // 焦点迁入全屏关闭钮，ESC/点遮罩关闭的既有交互不变
+  try { close.focus({ preventScroll: true }); } catch (e) { close.focus(); }
   lockBodyScroll(); locked = true;
   // 主动禁用原生下拉刷新, 不等 500ms 轮询
   try { if (window._appShellPullDisable) window._appShellPullDisable(); } catch(e) {}
@@ -2676,9 +2732,12 @@ function openMarkdownViewer(title, md, opts) {
   var ICO_FS_ON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v6h6"/><path d="M20 10V4h-6"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>';
   var mask = document.createElement('div');
   mask.className = 'md-fs-mask';
+  mask.setAttribute('role', 'dialog');
+  mask.setAttribute('aria-modal', 'true');
+  mask.setAttribute('aria-labelledby', 'mdFsTitle');
   mask.innerHTML =
     '<div class="md-fs-box">' +
-      '<div class="md-fs-head"><span class="md-fs-title"></span>' +
+      '<div class="md-fs-head"><span class="md-fs-title" id="mdFsTitle"></span>' +
         '<span class="md-fs-actions"></span>' +
         '<button type="button" class="md-fs-max" title="全屏（Esc 退出）">' + ICO_FS_OFF + '</button>' +
         '<button type="button" class="md-fs-close" title="关闭">&times;</button>' +
@@ -2720,6 +2779,8 @@ function openMarkdownViewer(title, md, opts) {
   mask.addEventListener('click', function(e){ if (e.target === mask) shut(); });
   document.addEventListener('keydown', onKey, true);
   document.body.appendChild(mask);
+  // 焦点迁入查看器关闭钮，Esc/点击遮罩的既有交互不变
+  try { mask.querySelector('.md-fs-close').focus({ preventScroll: true }); } catch (e) { mask.querySelector('.md-fs-close').focus(); }
   lockBodyScroll(); locked = true;
   return mask;
 }
@@ -2734,6 +2795,9 @@ function openMarkdownViewer(title, md, opts) {
   function show(content){
     var mask = document.createElement('div');
     mask.className = 'modal-mask show announce-modal';
+    mask.setAttribute('role', 'dialog');
+    mask.setAttribute('aria-modal', 'true');
+    mask.setAttribute('aria-label', '站点公告');
     mask.innerHTML = '<div class="modal-box">' +
       '<div class="modal-head"><span>' + ICONS.megaphone + '站点公告</span></div>' +
       '<div class="modal-body">' +
@@ -2746,6 +2810,8 @@ function openMarkdownViewer(title, md, opts) {
     try { if (window._appShellPullDisable) window._appShellPullDisable(); } catch (e) {}
     var btn = mask.querySelector('.annOk');
     var err = mask.querySelector('.announce-err');
+    // 强制阅读弹窗：焦点落唯一动作钮，ESC/点遮罩均不关闭（维持原口径）
+    try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); }
     btn.addEventListener('click', function(){
       if (btn.disabled) return;
       btn.disabled = true;
@@ -4760,7 +4826,7 @@ async function impersonate(id, name) {
 function resetPwd(id, name) {
   openModal('重置密码 · ' + name,
     '<p class="muted">留空则重置为默认密码 123456。</p>' +
-    '<label>新密码（可选，至少6位）</label><input id="rpPwd" type="text" placeholder="留空=123456">' +
+    '<label for="rpPwd">新密码（可选，至少6位）</label><input id="rpPwd" type="text" placeholder="留空=123456">' +
     '<div style="margin-top:12px;"><button class="btn" id="rpConfirm">确认重置</button> ' +
     '<button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('rpConfirm').addEventListener('click', async function(){
@@ -4773,7 +4839,7 @@ function resetPwd(id, name) {
 }
 function editNick(id, cur) {
   openModal('修改昵称',
-    '<label>昵称</label><input id="enNick" maxlength="32" value="' + cur + '">' +
+    '<label for="enNick">昵称</label><input id="enNick" maxlength="32" value="' + cur + '">' +
     '<div style="margin-top:12px;"><button class="btn" id="enConfirm">保存</button> ' +
     '<button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('enConfirm').addEventListener('click', async function(){
@@ -4785,10 +4851,10 @@ function editNick(id, cur) {
 }
 function newUser() {
   openModal('创建用户',
-    '<label>用户名（3-32位，登录用）</label><input id="nuName">' +
-    '<label>昵称（显示用，可选）</label><input id="nuNick" placeholder="留空则同用户名">' +
-    '<label>密码（留空=123456）</label><input id="nuPwd" type="text" placeholder="留空=123456">' +
-    '<label>角色</label><select id="nuRole"><option value="user">用户</option><option value="admin">超管</option></select>' +
+    '<label for="nuName">用户名（3-32位，登录用）</label><input id="nuName">' +
+    '<label for="nuNick">昵称（显示用，可选）</label><input id="nuNick" placeholder="留空则同用户名">' +
+    '<label for="nuPwd">密码（留空=123456）</label><input id="nuPwd" type="text" placeholder="留空=123456">' +
+    '<label for="nuRole">角色</label><select id="nuRole"><option value="user">用户</option><option value="admin">超管</option></select>' +
     '<div style="margin-top:12px;"><button class="btn" id="nuConfirm">创建</button> ' +
     '<button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('nuConfirm').addEventListener('click', async function(){
@@ -4885,10 +4951,10 @@ if (regLimitSave) regLimitSave.addEventListener('click', async function(){
 var regLimitMsgBtn = document.getElementById('regLimitMsgBtn');
 if (regLimitMsgBtn) regLimitMsgBtn.addEventListener('click', function(){
   openModal('满员提示词（支持 markdown）',
-    '<div style="margin-bottom:10px;"><label>提示词内容（留空则使用默认文案）</label>' +
+    '<div style="margin-bottom:10px;"><label for="rlmText">提示词内容（留空则使用默认文案）</label>' +
     '<textarea id="rlmText" data-autogrow style="width:100%;min-height:160px;padding:8px;" placeholder="支持 **粗体**、*斜体*、[文字](链接)、- 列表、# 标题"></textarea></div>' +
-    '<div style="margin-bottom:10px;"><label>预览</label>' +
-    '<div id="rlmPreview" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;min-height:60px;background:var(--surface-2);"></div></div>' +
+    '<div style="margin-bottom:10px;"><label id="lbl-rlmPreview">预览</label>' +
+    '<div id="rlmPreview" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;min-height:60px;background:var(--surface-2);" role="group" aria-labelledby="lbl-rlmPreview"></div></div>' +
     '<div style="text-align:right;"><button class="btn gray" id="rlmCancel">取消</button> ' +
     '<button class="btn" id="rlmSave">保存提示词</button></div>', null, true);
   var ta = document.getElementById('rlmText');
@@ -5089,7 +5155,13 @@ if (bkImport) bkImport.addEventListener('click', async function(){
   if (!data || data.format !== 'cron-day-report-backup' || !data.tables) {
     showMsg(bkMsg, '文件格式不正确：不是本系统的备份文件', false); return;
   }
-  if (!confirm('导入将【清空当前全部数据】并替换为备份内容，操作不可撤销！\\n完成后需重新登录。\\n\\n确定继续吗？')) return;
+  // 危险操作二次确认：confirmModal 焦点默认落「取消」，文案保留换行（pre-line 生效）
+  var _bkConfirm = await new Promise(function(resolve){
+    confirmModal('导入备份（不可撤销）',
+      '导入将【清空当前全部数据】并替换为备份内容，操作不可撤销！\\n完成后需重新登录。\\n\\n确定继续吗？',
+      function(){ resolve(true); });
+  });
+  if (!_bkConfirm) return;
   bkImport.disabled = true;
   showLoading('正在导入并覆盖数据，数据量较大时请耐心等待，请勿关闭页面…');
   try {
@@ -5209,7 +5281,12 @@ if (wbSave) {
   });
 
   document.getElementById('wbRunNow').addEventListener('click', async function(){
-    if (!confirm('立即向 WebDAV 上传一份全量备份，并按保留份数清理旧文件。\\n确定继续吗？')) return;
+    var _wbConfirm = await new Promise(function(resolve){
+      confirmModal('立即备份到 WebDAV',
+        '立即向 WebDAV 上传一份全量备份，并按保留份数清理旧文件。\\n确定继续吗？',
+        function(){ resolve(true); });
+    });
+    if (!_wbConfirm) return;
     var btn = this;
     btn.disabled = true;
     try {
@@ -5229,9 +5306,9 @@ if (wbSave) {
   function wbLogsTableHtml(rows){
     var bodyHtml = (rows || []).map(function(r){
       var ok = r.status === 'success';
-      return '<tr><td>' + fmtDbTime(r.created_at || '') + '</td><td>' + esc(r.filename || '') +
-        '</td><td>' + (ok ? esc(wbFmtSize(r.size)) : '-') + '</td>' +
-        '<td style="color:' + (ok ? 'var(--ok)' : 'var(--danger)') + '">' +
+      return '<tr><td data-label="时间">' + fmtDbTime(r.created_at || '') + '</td><td data-label="文件">' + esc(r.filename || '') +
+        '</td><td data-label="大小">' + (ok ? esc(wbFmtSize(r.size)) : '-') + '</td>' +
+        '<td data-label="状态" style="color:' + (ok ? 'var(--ok)' : 'var(--danger)') + '">' +
         (ok ? '成功' : esc('失败：' + (r.error || ''))) + '</td></tr>';
     }).join('');
     return '<table><thead><tr><th>时间</th><th>文件</th><th>大小</th><th>状态</th></tr></thead>' +
@@ -5860,11 +5937,11 @@ function taskForm(t) {
   var standalone = t.standalone === 1 || t.standalone === true;
   var html =
     '<input type="hidden" id="tId" value="' + (t.id || '') + '">' +
-    '<label>任务名称</label><input id="tName" value="' + esc(t.name || '') + '">' +
-    '<label>URL</label><input id="tUrl" placeholder="https://..." value="' + esc(t.url || '') + '">' +
-    '<div class="row"><div><label>返回格式</label>' +
+    '<label for="tName">任务名称</label><input id="tName" value="' + esc(t.name || '') + '">' +
+    '<label for="tUrl">URL</label><input id="tUrl" placeholder="https://..." value="' + esc(t.url || '') + '">' +
+    '<div class="row"><div><label for="tType">返回格式</label>' +
       '<select id="tType"><option value="text">text</option><option value="html">html</option></select></div>' +
-    '<div><label>通知渠道</label><select id="tChannel">' + channelOptions(t.channel_id || '') + '</select></div></div>' +
+    '<div><label for="tChannel">通知渠道</label><select id="tChannel">' + channelOptions(t.channel_id || '') + '</select></div></div>' +
     '<label><input type="checkbox" id="tEnabled" style="width:auto;"' + (enabled ? ' checked' : '') + '> 启用</label>' +
     '<label><input type="checkbox" id="tStandalone" style="width:auto;"' + (standalone ? ' checked' : '') + '> 独立发送（该任务结果单独一条消息；不勾则与同渠道其他任务合并）</label>' +
     '<div style="margin-top:12px;"><button class="btn" id="tSave">保存</button> <button class="btn gray" id="tCancel">取消</button></div>';
@@ -6033,21 +6110,21 @@ function chModal(c) {
   var help = '<div id="chHelp" style="background:var(--surface-3);border:1px solid var(--border);border-radius:6px;padding:12px;margin-bottom:12px;font-size:13px;line-height:1.7;"></div>';
   openModal(c.id ? '编辑渠道' : '新建渠道',
     '<input type="hidden" id="chId" value="' + (c.id||'') + '">' +
-    '<label>渠道名称</label><input id="chName" value="' + esc(c.name||'') + '">' +
-    '<div class="row"><div style="flex:1;"><label>类型</label><select id="chType">' +
+    '<label for="chName">渠道名称</label><input id="chName" value="' + esc(c.name||'') + '">' +
+    '<div class="row"><div style="flex:1;"><label for="chType">类型</label><select id="chType">' +
       '<option value="wechat">企业微信机器人</option><option value="webhook">通用 Webhook</option><option value="email">邮件(webhook转发)</option><option value="sys_email">官方邮件</option>' +
-    '</select></div><div id="chMethodBox" style="flex:1;"><label>请求方法</label><select id="chMethod"><option value="POST">POST</option><option value="PUT">PUT</option><option value="GET">GET</option></select></div></div>' +
+    '</select></div><div id="chMethodBox" style="flex:1;"><label for="chMethod">请求方法</label><select id="chMethod"><option value="POST">POST</option><option value="PUT">PUT</option><option value="GET">GET</option></select></div></div>' +
     help +
     '<div id="chSysBox" style="display:none;">' +
-      '<label>收件邮箱（多个用分号分隔）</label>' +
+      '<label for="chEmails">收件邮箱（多个用分号分隔）</label>' +
       '<textarea id="chEmails" rows="2" placeholder="a@example.com;b@example.com">' + esc(sysEmails) + '</textarea>' +
       '<p class="muted" style="font-size:12px;line-height:1.7;margin:6px 0;">官方邮箱由管理员统一配置，<b>不保证一直完美运行</b>；如需更稳定或自定义的邮箱服务，可使用「邮件(webhook转发)」类型。</p>' +
       '<div id="chSysStatus"></div>' +
     '</div>' +
     '<div id="chCommonBox">' +
-      '<label>URL</label><input id="chUrl" value="' + esc(c.url||'') + '" placeholder="https://...">' +
-      '<label>自定义请求头 JSON（可选）</label><textarea id="chHeaders" rows="2">' + esc(c.headers_json||'') + '</textarea>' +
-      '<label>Body 模板（可选，含 {{content}}）</label><textarea id="chBody" rows="2">' + esc(c.body_template||'') + '</textarea>' +
+      '<label for="chUrl">URL</label><input id="chUrl" value="' + esc(c.url||'') + '" placeholder="https://...">' +
+      '<label for="chHeaders">自定义请求头 JSON（可选）</label><textarea id="chHeaders" rows="2">' + esc(c.headers_json||'') + '</textarea>' +
+      '<label for="chBody">Body 模板（可选，含 {{content}}）</label><textarea id="chBody" rows="2">' + esc(c.body_template||'') + '</textarea>' +
     '</div>' +
     '<label><input type="checkbox" id="chEnabled" style="width:auto;"' + (c.enabled!==0&&c.enabled!==false?' checked':'') + '> 启用</label>' +
     '<div style="margin-top:12px;"><button class="btn" id="chSave">保存</button> <button class="btn gray" id="chTest" type="button">发送测试</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
@@ -6641,17 +6718,17 @@ function fundForm(f) {
     '</div>';
   var sharesPane =
     '<div class="fund-mode-pane is-on" data-pane="shares"><div class="row">' +
-      '<div><label>持有份额</label><input id="fShares" type="number" step="0.01" placeholder="如 1000" value="' + (f.shares != null ? f.shares : '') + '"></div>' +
-      '<div><label>成本净值（买入时单位净值）</label><input id="fCostNav" type="number" step="0.0001" placeholder="如 1.2345" value="' + (f.cost_nav != null ? f.cost_nav : '') + '"></div>' +
+      '<div><label for="fShares">持有份额</label><input id="fShares" type="number" step="0.01" placeholder="如 1000" value="' + (f.shares != null ? f.shares : '') + '"></div>' +
+      '<div><label for="fCostNav">成本净值（买入时单位净值）</label><input id="fCostNav" type="number" step="0.0001" placeholder="如 1.2345" value="' + (f.cost_nav != null ? f.cost_nav : '') + '"></div>' +
     '</div></div>';
   var amountPane = id ? '' :
     '<div class="fund-mode-pane" data-pane="amount">' +
-      '<label>投入金额（元）</label><input id="fAmount" type="number" step="0.01" placeholder="如 10000">' +
-      '<label>买入净值（选填）</label><input id="fBuyNav" type="number" step="0.0001" placeholder="留空=按今日实时估值净值">' +
+      '<label for="fAmount">投入金额（元）</label><input id="fAmount" type="number" step="0.01" placeholder="如 10000">' +
+      '<label for="fBuyNav">买入净值（选填）</label><input id="fBuyNav" type="number" step="0.0001" placeholder="留空=按今日实时估值净值">' +
       '<p class="muted" style="font-size:12px;margin-top:2px;">首笔按金额建仓：份额 = 金额 ÷ 买入净值，成本净值取买入净值。</p>' +
     '</div>';
   var html =
-    '<label>基金代码（6位数字）</label><input id="fCode" placeholder="如 000001" value="' + esc(f.code||'') + '">' +
+    '<label for="fCode">基金代码（6位数字）</label><input id="fCode" placeholder="如 000001" value="' + esc(f.code||'') + '">' +
     seg + sharesPane + amountPane +
     (id ? '<label style="display:flex;align-items:center;gap:8px;margin-top:8px;"><input type="checkbox" id="fArchived" style="width:auto;"' + (f.archived ? ' checked' : '') + '> 已封存（不进入统计与日报，仍可加仓）</label>' : '') +
     '<div style="margin-top:12px;"><button class="btn" id="fSave">保存</button> ' +
@@ -6751,9 +6828,9 @@ window.buyFundUI = async function(id){
   var html =
     '<p class="muted">当前持有 <b>' + fmtMoney(f.shares) + '</b> 份 · 成本净值 <b>' + f.cost_nav + '</b>。按金额买入，系统自动累计份额并重算成本。</p>' +
     '<input type="hidden" id="buyId" value="' + id + '">' +
-    '<label>买入日期</label><input id="buyDate" type="date" value="' + today + '" max="' + today + '">' +
-    '<label>买入金额(元)</label><input id="buyAmount" type="number" step="0.01" placeholder="如 1000">' +
-    '<label>买入净值（默认按日期自动带出，可改）</label><input id="buyNavInput" type="number" step="0.0001" value="' + (f.current_nav||'') + '">' +
+    '<label for="buyDate">买入日期</label><input id="buyDate" type="date" value="' + today + '" max="' + today + '">' +
+    '<label for="buyAmount">买入金额(元)</label><input id="buyAmount" type="number" step="0.01" placeholder="如 1000">' +
+    '<label for="buyNavInput">买入净值（默认按日期自动带出，可改）</label><input id="buyNavInput" type="number" step="0.0001" value="' + (f.current_nav||'') + '">' +
     '<p class="muted" style="font-size:12px;margin-top:4px;">选择今天=实时估算净值；选择历史日=该日单位净值（周末/节假日无数据请手填）。</p>' +
     '<div style="margin-top:12px;"><button class="btn" id="buyConfirm">确认加仓</button> ' +
     '<button class="btn gray" onclick="closeModal()">取消</button></div>';
@@ -6867,10 +6944,10 @@ document.getElementById('scRun').addEventListener('click', async function(){
     var d = await api('/api/fund/scenario', { method:'POST', body: payload });
     var box = document.getElementById('scResult');
     var rows = d.scenarios.map(function(s){
-      return '<tr><td>' + sign(s.changePct) + '%</td>' +
-        '<td>' + s.targetNav + '</td>' +
-        '<td>' + fmtMoney(s.value, {frac:2}) + '</td>' +
-        '<td style="color:' + colorOf(s.profit) + '">' + sign(s.profit) + '</td></tr>';
+      return '<tr><td data-label="假设涨幅">' + sign(s.changePct) + '%</td>' +
+        '<td data-label="对应净值">' + s.targetNav + '</td>' +
+        '<td data-label="持仓现值">' + fmtMoney(s.value, {frac:2}) + '</td>' +
+        '<td data-label="盈亏" style="color:' + colorOf(s.profit) + '">' + sign(s.profit) + '</td></tr>';
     }).join('');
     box.innerHTML =
       '<p>投入 <b>' + d.amount + '</b> 元 · 买入净值 <b>' + d.buyNav + '</b> · 可得约 <b>' + d.shares + '</b> 份</p>' +
@@ -7939,7 +8016,7 @@ window.mRename = function(id){
   var m = members.filter(function(x){ return x.id === id; })[0];
   var curName = m ? m.name : '';
   openModal('修改成员名',
-    '<label>成员名称</label><input id="mReName" value="' + esc(curName) + '">' +
+    '<label for="mReName">成员名称</label><input id="mReName" value="' + esc(curName) + '">' +
     '<div style="margin-top:12px;"><button class="btn" id="mReConfirm">保存</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('mReConfirm').addEventListener('click', async function(){
     var name = document.getElementById('mReName').value;
@@ -7963,8 +8040,8 @@ window.mShare = async function(id, reset){
 window.wCopy = function(){ var el=document.getElementById('wShareUrl'); el.select(); try{document.execCommand('copy');alertModal('已复制');}catch(e){alertModal('请手动复制', {ok:false});} };
 window.recEdit = function(id, curKg, curDate){
   openModal('修改记录',
-    '<label>日期</label><input id="reD" type="date" value="' + curDate + '">' +
-    '<label>体重(' + unitLabel() + ')</label><input id="reW" type="number" step="0.1" value="' + toDisplay(curKg) + '">' +
+    '<label for="reD">日期</label><input id="reD" type="date" value="' + curDate + '">' +
+    '<label for="reW">体重(' + unitLabel() + ')</label><input id="reW" type="number" step="0.1" value="' + toDisplay(curKg) + '">' +
     '<div style="margin-top:12px;"><button class="btn" id="reConfirm">保存</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('reConfirm').addEventListener('click', async function(){
     try {
@@ -7984,7 +8061,7 @@ window.recDel = async function(id){
 
 document.getElementById('mAdd').addEventListener('click', function(){
   openModal('新建成员',
-    '<label>成员名称</label><input id="mName">' +
+    '<label for="mName">成员名称</label><input id="mName">' +
     '<div style="margin-top:12px;"><button class="btn" id="mConfirm">创建</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('mConfirm').addEventListener('click', async function(){
     var name = (document.getElementById('mName').value || '').trim();
@@ -8042,7 +8119,7 @@ async function openFriendPanel() {
   var inviteHtml;
   if (d.invite) {
     inviteHtml =
-      '<label>我的邀请链接（发给家人朋友，对方登录后打开，你们就互相加好友了）</label>' +
+      '<label for="fInviteUrl">我的邀请链接（发给家人朋友，对方登录后打开，你们就互相加好友了）</label>' +
       '<input id="fInviteUrl" value="' + esc(d.invite.link) + '" readonly style="margin-bottom:8px;">' +
       '<button class="btn" onclick="fCopyInvite()">复制链接</button> ' +
       '<button class="btn gray" onclick="fResetInvite()">重置链接</button>' +
@@ -8069,7 +8146,7 @@ async function openFriendPanel() {
         '<span style="display:flex;align-items:center;gap:6px;">' + right + '</span></div>';
     }).join('');
     teamHtml =
-      '<label>组队打卡链接（发给家人朋友，谁打开链接加入，大家就自动互相加好友、互相看曲线）</label>' +
+      '<label for="fTeamUrl">组队打卡链接（发给家人朋友，谁打开链接加入，大家就自动互相加好友、互相看曲线）</label>' +
       '<input id="fTeamUrl" value="' + esc(td.team.link) + '" readonly style="margin-bottom:8px;">' +
       '<button class="btn" onclick="fCopyTeam()">复制链接</button> ' +
       '<button class="btn gray" onclick="fResetTeam()">重置链接</button>' +
@@ -9798,12 +9875,12 @@ function openRecModal(id, type, month, preset, editId) {
   var w = wallets.filter(function(x){return x.id===id;})[0];
   preset = preset || {};
   // 与全站日历选择器保持一致；资产记录按月保存
-  var monthField = '<label>月份</label><input id="fMonth" type="month" value="' + month + '">';
+  var monthField = '<label for="fMonth">月份</label><input id="fMonth" type="month" value="' + month + '">';
   var fields = type === 'investment'
-    ? '<label>当前总资产(元)</label><input id="fTotal" type="number" step="0.01" value="' + (preset.total != null ? preset.total : '') + '">' +
-      '<label>持有收益(元)</label><input id="fProfit" type="number" step="0.01" value="' + (preset.profit != null ? preset.profit : '') + '">' +
+    ? '<label for="fTotal">当前总资产(元)</label><input id="fTotal" type="number" step="0.01" value="' + (preset.total != null ? preset.total : '') + '">' +
+      '<label for="fProfit">持有收益(元)</label><input id="fProfit" type="number" step="0.01" value="' + (preset.profit != null ? preset.profit : '') + '">' +
       '<p class="muted" id="principalHint">本金将自动计算 = 总资产 − 收益</p>'
-    : '<label>本月余额(元)</label><input id="fBalance" type="number" step="0.01" value="' + (preset.balance != null ? preset.balance : '') + '">';
+    : '<label for="fBalance">本月余额(元)</label><input id="fBalance" type="number" step="0.01" value="' + (preset.balance != null ? preset.balance : '') + '">';
   // 新增模式三按钮: 保存(提交并关闭) / 连续录入(提交后弹窗保留继续录下一条) / 取消;
   // 修改模式只需 保存 / 取消(修改单条不存在"连续录入"语义)
   var actions = editId
@@ -9918,8 +9995,8 @@ window.wEdit = function(id){
   var w = wallets.filter(function(x){return x.id===id;})[0];
   var opts = Object.keys(TYPE_LABEL).map(function(k){ return '<option value="'+k+'"'+(k===w.type?' selected':'')+'>'+TYPE_LABEL[k]+'</option>'; }).join('');
   openModal('编辑钱包',
-    '<label>类型</label><select id="eType">' + opts + '</select>' +
-    '<label>名称</label><input id="eName" value="' + esc(w.name) + '">' +
+    '<label for="eType">类型</label><select id="eType">' + opts + '</select>' +
+    '<label for="eName">名称</label><input id="eName" value="' + esc(w.name) + '">' +
     (w.archived ? '<p class="muted" style="margin-top:8px;">该钱包已封存（不进入统计与月报，仍可录入）；如需解封，请点「记录」按钮。</p>' : '') +
     '<div style="margin-top:12px;"><button class="btn" id="eConfirm">保存</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('eConfirm').addEventListener('click', async function(){
@@ -9963,8 +10040,8 @@ window.aCopy = function(){ var el=document.getElementById('aShareUrl'); el.selec
 function openWalletForm(){
   var opts = Object.keys(TYPE_LABEL).map(function(k){ return '<option value="'+k+'">'+TYPE_LABEL[k]+'</option>'; }).join('');
   openModal('新建钱包',
-    '<label>类型</label><select id="nType">' + opts + '</select>' +
-    '<label>名称（如：AA的招商银行）</label><input id="nName">' +
+    '<label for="nType">类型</label><select id="nType">' + opts + '</select>' +
+    '<label for="nName">名称（如：AA的招商银行）</label><input id="nName">' +
     '<div style="margin-top:12px;"><button class="btn" id="nConfirm">创建</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('nConfirm').addEventListener('click', async function(){
     try { await api('/api/asset/wallets', { method:'POST', body:{ type: document.getElementById('nType').value, name: document.getElementById('nName').value } }); closeModal(); await loadAll(); }
@@ -9999,7 +10076,7 @@ function openGoalModal() {
   var edit = document.getElementById('goalEdit');
   var goalYear = edit ? edit.dataset.year : '';
   openModal('设置' + (goalYear ? goalYear + '年' : '当年') + '目标净资产',
-    '<label>' + (goalYear ? goalYear + '年' : '当年') + '目标净资产(元)</label><input id="goalModalInput" type="number" step="0.01" value="' + (edit && edit.dataset.target ? edit.dataset.target : '') + '">' +
+    '<label for="goalModalInput">' + (goalYear ? goalYear + '年' : '当年') + '目标净资产(元)</label><input id="goalModalInput" type="number" step="0.01" value="' + (edit && edit.dataset.target ? edit.dataset.target : '') + '">' +
     '<div style="margin-top:12px;"><button class="btn" id="goalModalSave">保存</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   document.getElementById('goalModalSave').addEventListener('click', async function(){
     try {
@@ -10111,7 +10188,7 @@ window.openAnalysisEditor = function(month){
   aaMonth = month || aaDefaultMonth();
   aaDirty = false;
   openModal('写月度复盘',
-    '<div class="row"><div><label>月份</label><input id="aaMonth" type="month"></div></div>' +
+    '<div class="row"><div><label for="aaMonth">月份</label><input id="aaMonth" type="month"></div></div>' +
     '<textarea id="aaContent"></textarea>' +
     '<div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
       '<button class="btn sm gray" id="aaHistory" type="button">' + ICONS.history + '查看历史记录</button>' +
@@ -10137,7 +10214,17 @@ window.openAnalysisEditor = function(month){
   aaLoadMonth(aaMonth);
   monEl.addEventListener('change', function(){
     if (monEl.value === aaMonth || !/^[0-9]{4}-[0-9]{2}$/.test(monEl.value)) { monEl.value = aaMonth; return; }
-    if (aaDirty && !confirm('当前月份的修改尚未保存，切换将丢失内容。确定切换？')) { monEl.value = aaMonth; return; }
+    if (aaDirty) {
+      // 先回退 select 显示：取消即保持当前月份；确认后在回调里切到目标月份
+      var targetMonth = monEl.value;
+      monEl.value = aaMonth;
+      confirmModal('切换月份', '当前月份的修改尚未保存，切换将丢失内容。确定切换？', function(){
+        monEl.value = targetMonth;
+        aaMonth = targetMonth;
+        aaLoadMonth(targetMonth);
+      });
+      return;
+    }
     aaMonth = monEl.value;
     aaLoadMonth(aaMonth);
   });
@@ -10223,8 +10310,11 @@ function renderAaHistory() {
 function aaConfirmDelete(month){
   var mask = document.createElement('div');
   mask.className = 'modal-mask show';
+  mask.setAttribute('role', 'dialog');
+  mask.setAttribute('aria-modal', 'true');
+  mask.setAttribute('aria-label', '删除月度复盘');
   mask.innerHTML = '<div class="modal-box">' +
-    '<div class="modal-head"><span>删除月度复盘</span><span class="aa-del-x" style="cursor:pointer;color:var(--muted);font-size:22px;line-height:1;">&times;</span></div>' +
+    '<div class="modal-head"><span>删除月度复盘</span><button type="button" class="aa-del-x" style="cursor:pointer;color:var(--muted);font-size:22px;line-height:1;padding:0;border:0;background:transparent;">&times;</button></div>' +
     '<div class="modal-body">' +
       '<p style="line-height:1.6;word-break:break-all;white-space:pre-line;">确定删除 ' + esc(month) + ' 的月度复盘吗？删除后不可恢复。</p>' +
       '<div style="text-align:right;margin-top:18px;"><button type="button" class="btn gray aa-del-cancel">取消</button> <button type="button" class="btn danger aa-del-ok">确认</button></div>' +
@@ -10232,6 +10322,8 @@ function aaConfirmDelete(month){
   function close(){ mask.remove(); unlockBodyScroll(); }
   document.body.appendChild(mask);
   lockBodyScroll();
+  // 破坏性操作：打开焦点落「取消」安全项，避免误触确认
+  try { mask.querySelector('.aa-del-cancel').focus({ preventScroll: true }); } catch (e) { mask.querySelector('.aa-del-cancel').focus(); }
   mask.querySelector('.aa-del-x').addEventListener('click', close);
   mask.querySelector('.aa-del-cancel').addEventListener('click', close);
   mask.addEventListener('click', function(e){ if (e.target === mask) close(); });
@@ -10353,11 +10445,11 @@ async function loadInfo() {
     } else if (!d.wallet.archived && oldTip) oldTip.remove();
     var box = document.getElementById('fields');
     if (wType === 'investment') {
-      box.innerHTML = '<label>当前总资产(元)</label><input id="fTotal" type="number" step="0.01">' +
-        '<label>持有收益(元)</label><input id="fProfit" type="number" step="0.01">' +
+      box.innerHTML = '<label for="fTotal">当前总资产(元)</label><input id="fTotal" type="number" step="0.01">' +
+        '<label for="fProfit">持有收益(元)</label><input id="fProfit" type="number" step="0.01">' +
         '<p class="muted" id="pHint">本金将自动计算 = 总资产 − 收益</p>';
     } else {
-      box.innerHTML = '<label>本月余额(元)</label><input id="fBalance" type="number" step="0.01">';
+      box.innerHTML = '<label for="fBalance">本月余额(元)</label><input id="fBalance" type="number" step="0.01">';
     }
     document.getElementById('content').style.display = 'block';
     drawWalletChart(d.series, d.year);
@@ -14902,7 +14994,7 @@ function todoDueNativeHtml(defDue, hidden, initMinute, clearable) {
 // 值载体·重复整块（todoBindRecurUI 依赖 #tfRecur/#tfRecurN/#tfRecurNth/#tfRecurWd 等 id）
 function todoRecurNativeHtml(t, hidden) {
   return '<div id="tfRecurWrap"' + (hidden ? ' class="tform-native"' : '') + '>' +
-    '<label>重复</label>' +
+    '<label for="tfRecur">重复</label>' +
     '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
       '<select id="tfRecur" style="flex:1;min-width:120px;">' +
         '<option value="">不重复</option>' +
@@ -15067,7 +15159,7 @@ function todoEditFormHtml(t, isChild, fopts) {
   // 日期/闹钟仍输出隐藏值载体(空值), 保存口径不变
   var memoEdit = !isChild && !lockedChild && !lockMode && !t.child_due && !defDue;
   var draftScope = '<input type="hidden" id="tfDraftScope" value="edit:' + t.id + '">';
-  var s = '<label>标题</label>' +
+  var s = '<label for="tfTitle">标题</label>' +
     '<textarea id="tfTitle" rows="2" data-autogrow="1" placeholder="要做什么？（支持换行）" style="resize:vertical;">' + esc(t.title || '') + '</textarea>';
   // 截止日期 + 闹钟（常显）
   if (lockedChild) {
@@ -15079,7 +15171,7 @@ function todoEditFormHtml(t, isChild, fopts) {
   } else {
     // 清空钮仅普通主任务（非协作锁定/非各自截止壳；子任务不能转备忘录）
     var clearable = !isChild && !lockMode && !childDueOn;
-    s += '<div id="tfDueRow"><label>截止日期</label>' + todoDueNativeHtml(defDue, false, t.alarm_minute, clearable) + '</div>';
+    s += '<div id="tfDueRow"><label for="tfDue">截止日期</label>' + todoDueNativeHtml(defDue, false, t.alarm_minute, clearable) + '</div>';
   }
   // 重复（常显；备忘录不渲染, todoFormRead 对缺失 #tfRecur 有 null 兜底）
   if (recurAvailable && !memoEdit) s += todoRecurNativeHtml(t, false);
@@ -15096,13 +15188,13 @@ function todoEditFormHtml(t, isChild, fopts) {
   // 跟随子任务 / 勾选各自截止时优先级分类不可设, 折叠区只留备注;
   // 备忘录无优先级但保留文本分类(分类检索适配备忘录), 折叠区为「分类 / 备注」
   var priCatAvailable = !lockedChild && !childDueOn;
-  var priorityField = '<div class="tfedit-pri"><label>优先级</label><div class="todo-priority">' +
+  var priorityField = '<div class="tfedit-pri"><label id="lbl-tfPriority">优先级</label><div class="todo-priority" role="group" aria-labelledby="lbl-tfPriority">' +
       '<label class="todo-priority-option" data-priority="-1"><input type="radio" name="tfPri" value="-1"' + (t.priority == null || t.priority === -1 ? ' checked' : '') + '><i class="todo-pri-none-ic"></i><span>无</span></label>' +
       '<label class="todo-priority-option" data-priority="0"><input type="radio" name="tfPri" value="0"' + (t.priority === 0 ? ' checked' : '') + '><i class="todo-priority-dot pri-0"></i><span>低</span></label>' +
       '<label class="todo-priority-option" data-priority="1"><input type="radio" name="tfPri" value="1"' + (t.priority === 1 ? ' checked' : '') + '><i class="todo-priority-dot pri-1"></i><span>中</span></label>' +
       '<label class="todo-priority-option" data-priority="2"><input type="radio" name="tfPri" value="2"' + (t.priority === 2 ? ' checked' : '') + '><i class="todo-priority-dot pri-2"></i><span>高</span></label>' +
     '</div></div>';
-  var categoryFields = '<div class="tfedit-cat"><label>分类（可选）</label>' +
+  var categoryFields = '<div class="tfedit-cat"><label for="tfCatSel">分类（可选）</label>' +
       '<select id="tfCatSel"><option value="">（无分类）</option><option value="__new__">➕ 新建分类…</option></select>' +
       '<input id="tfCatNew" placeholder="输入新分类名称" style="display:none;"></div>';
   // 跟随态子任务/各自截止壳不开放分类编辑, 但仍渲染隐藏 select 作值载体并回显当前共享归属:
@@ -15110,12 +15202,12 @@ function todoEditFormHtml(t, isChild, fopts) {
   var catCarrierFields = '<select id="tfCatSel" style="display:none;">' +
       (t.shared_cat_id != null ? '<option value="sc:' + t.shared_cat_id + '" selected></option>' : '') +
       '</select>';
-  var noteField = '<label>备注（可选）</label>' +
+  var noteField = '<label for="tfNote">备注（可选）</label>' +
       '<textarea id="tfNote" rows="2" data-autogrow="1" placeholder="补充说明…" style="resize:vertical;">' + esc(t.note || '') + '</textarea>';
   // 归属级联（仅子任务；openTodoEdit 传 canMove；协作页 lockMode 与自身勾选各自截止的任务不渲染）。
   // 折叠卡 DOM 由 todoInitParentCascade 填充，hidden 载体存目标父 id
   var parentField = (isChild && !lockMode && fopts.canMove)
-    ? '<div class="tfedit-parent"><label>归属</label><div id="tfParentCascade"></div>' +
+    ? '<div class="tfedit-parent"><label for="tfParent">归属</label><div id="tfParentCascade"></div>' +
       '<input type="hidden" id="tfParent" data-self="' + t.id + '" data-current="' + (t.parent_id == null ? '' : t.parent_id) + '"></div>'
     : '';
   var caretSvg = '<span class="tfedit-more__caret"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>';
@@ -16127,6 +16219,9 @@ function taInfoModal(title, text, extraHtml) {
   var mask = document.createElement('div');
   mask.className = 'modal-mask show';
   mask.style.zIndex = '10001';
+  mask.setAttribute('role', 'dialog');
+  mask.setAttribute('aria-modal', 'true');
+  mask.setAttribute('aria-label', title);
   mask.innerHTML =
     '<div class="modal-box"><div class="modal-head"><span>' + esc(title) + '</span></div>' +
     '<div class="modal-body">' +
@@ -16135,6 +16230,8 @@ function taInfoModal(title, text, extraHtml) {
       '<div style="text-align:right;margin-top:14px;"><button type="button" class="btn ta-explain-ok">知道了</button></div>' +
     '</div></div>';
   document.body.appendChild(mask);
+  // 焦点落「知道了」动作钮
+  try { mask.querySelector('.ta-explain-ok').focus({ preventScroll: true }); } catch (e) { mask.querySelector('.ta-explain-ok').focus(); }
   var close = function(){ mask.remove(); };
   mask.querySelector('.ta-explain-ok').addEventListener('click', close);
   mask.addEventListener('click', function(e){ if (e.target === mask) close(); });

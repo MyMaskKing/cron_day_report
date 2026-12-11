@@ -60,6 +60,8 @@ function renderPage({ title = '控制台', body = '', script = '', scripts = [],
 <link rel="stylesheet" href="${assetUrl('core.css')}">
 </head>
 <body class="booting">
+<a class="skip-link todo-sr-only" href="#mainContent">跳到主内容</a>
+<div id="liveRegion" class="todo-sr-only" aria-live="polite" aria-atomic="true"></div>
 <div id="globalLoading" class="boot-visible" style="display:flex;">
   <div style="text-align:center;">
     <div class="spinner"></div>
@@ -67,9 +69,9 @@ function renderPage({ title = '控制台', body = '', script = '', scripts = [],
     <div id="loadingBar" class="loading-bar" style="display:none;"><div class="lb-fill"></div></div>
   </div>
 </div>
-<div id="modalMask" class="modal-mask">
+<div id="modalMask" class="modal-mask" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div class="modal-box">
-    <div class="modal-head"><span id="modalTitle"></span><span id="modalClose">&times;</span></div>
+    <div class="modal-head"><span id="modalTitle"></span><button type="button" id="modalClose" aria-label="关闭">&times;</button></div>
     <div id="modalBody" class="modal-body"></div>
   </div>
 </div>
@@ -832,8 +834,10 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .dash-todo .dash-aarrow {
   flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: transparent;
   color: var(--muted); font-size: 10px; cursor: pointer; border-radius: 5px; z-index: 1;
-  transition: transform .18s;
+  position: relative; transition: transform .18s;
 }
+/* 视觉 22px 不变，::before 隐形热区扩到 32px（WCAG 2.5.8）；z-index:1 保证高于行标题链接热区 */
+.dash-todo .dash-aarrow::before { content: ''; position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); }
 .dash-todo .dash-aarrow:hover:not(:active) { color: var(--brand-text); }
 .dash-todo .dash-acc.collapsed .dash-aarrow { transform: rotate(-90deg); }
 .dash-todo .dash-atag { flex: none; font-size: 11.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; z-index: 1; }
@@ -1521,7 +1525,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-layout .card, .as-layout section.card { margin-bottom: 0; }
 .as-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .as-card-head h2 { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; color: var(--text-strong); margin: 0; white-space: nowrap; }
-.as-formula-help { margin-left: 6px; width: 20px; height: 20px; font-size: 12px; vertical-align: middle; }
+.as-formula-help { margin-left: 6px; width: 20px; height: 20px; font-size: 12px; vertical-align: middle; position: relative; }
+/* 视觉 20px 不变，::before 隐形热区扩到 32px（WCAG 2.5.8）；相邻月份标签为静态文本，热区重叠不影响其它控件 */
+.as-formula-help::before { content: ''; position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); }
 .as-wallet-card .as-card-head h2 { display: flex; align-items: center; gap: 6px; }
 .as-wallet-card #walletMonthTag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-card-head .btn { flex-shrink: 0; }
@@ -1884,6 +1890,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .todo-hero__story .od { color: var(--danger); }
 .todo-hero__numline { display: block; }
 .todo-sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+/* 跳转主内容链接：常态随 sr-only 隐藏，键盘聚焦时固定视口左上可见，层级高于全部遮罩（含灯箱 20000） */
+.skip-link:focus { position: fixed !important; left: 10px; top: 10px; z-index: 20001; width: auto; height: auto; margin: 0; padding: 9px 16px; clip: auto; overflow: visible; white-space: normal; background: var(--brand-strong); color: #fff; border-radius: var(--r-sm); font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .todo-hero__num { font-variant-numeric: tabular-nums; }
 .todo-hero__hint { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; max-width: 100%; margin-top: 8px; font-size: 12px; color: var(--faint); font-weight: 400; line-height: 1.6; }
 .todo-hero__hint em { font-style: normal; color: var(--faint); font-weight: 400; }
@@ -2448,7 +2456,7 @@ body.booting { overflow: auto; }
 /* 大弹窗：分析面板（热力图 + 曲线） */
 .modal-mask--lg .modal-box { max-width: 720px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 600; }
-#modalClose { cursor: pointer; font-size: 24px; line-height: 1; color: var(--muted); }
+#modalClose { padding: 0; border: 0; background: transparent; font-family: inherit; cursor: pointer; font-size: 24px; line-height: 1; color: var(--muted); }
 #modalClose:hover:not(:active) { color: var(--text); }
 .modal-body { padding: 20px; }
 @keyframes modalIn { from { transform: translateY(-12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
@@ -2869,8 +2877,10 @@ body:not(.todo-detail) .todo-tree .todo-row.is-root .todo-chip.due.today {
   flex: none; width: 18px; height: 20px; padding: 0; border: 0; background: transparent;
   color: var(--faint); cursor: pointer; border-radius: 5px;
   display: inline-flex; align-items: center; justify-content: center;
-  transition: color .15s, background .13s;
+  position: relative; transition: color .15s, background .13s;
 }
+/* 视觉 18×20 不变，::before 隐形热区扩到 32px（WCAG 2.5.8）；leaf 占位态无点击事件，热区无害 */
+.todo-acc__caret::before { content: ''; position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); }
 .todo-acc__caret svg { width: 12px; height: 12px; display: block; transition: transform .2s cubic-bezier(.4,0,.2,1); }
 .todo-acc__caret:hover:not(:active) { color: var(--brand-text); background: var(--brand-tint); }
 .todo-acc__caret.leaf { cursor: default; font-size: 10px; }
@@ -3768,8 +3778,10 @@ a.td-att { display: flex; align-items: center; gap: 10px; background: var(--surf
 .rc-controls .rc-spacer { flex: 1 1 auto; }
 .rc-help { width: 26px; height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center;
   border: 0; background: var(--surface-2); color: var(--muted);
-  border-radius: 50%; font-size: 13px; font-weight: 700; cursor: pointer; padding: 0; }
+  border-radius: 50%; font-size: 13px; font-weight: 700; cursor: pointer; padding: 0; position: relative; }
 .rc-help:hover:not(:active) { color: var(--brand-text); }
+/* 视觉 26px 不变，::before 隐形热区扩到 32px（WCAG 2.5.8）；与 .as-formula-help 同尺寸同写法，双 class 共存无冲突 */
+.rc-help::before { content: ''; position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); }
 .rc-dates { display: none; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .rc-dates.show { display: inline-flex; }
 .rc-dates input { width: auto; padding: 4px 6px; font-size: 12px; }
@@ -4486,8 +4498,10 @@ body { padding-bottom: var(--kb-inset, 0px); }
   flex: 0 0 auto; display: none; width: 20px; height: 20px; padding: 0;
   border: 0; border-radius: 50%; background: var(--surface-2);
   color: var(--muted); font-size: 10px; line-height: 1;
-  align-items: center; justify-content: center; cursor: pointer;
+  align-items: center; justify-content: center; cursor: pointer; position: relative;
 }
+/* 视觉 20px 不变，::before 隐形热区扩到 32px（WCAG 2.5.8） */
+.tf-alarm-x::before { content: ''; position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); }
 .tf-alarm-x.show { display: inline-flex; }
 .tf-alarm-x:active { color: var(--danger); background: var(--hover-brand); }
 /* 各自截止：勾选框形式（真 checkbox 隐藏在 label 内，box 为视觉载体） */
@@ -4897,7 +4911,8 @@ body { padding-bottom: var(--kb-inset, 0px); }
 
 /* ============ 自定义滚动条 (静态半透明品牌色, 跟随主题) ============ */
 /* scrollbar-gutter: stable 让页面始终预留槽位, 消除滚动条出现/消失的横向抖动 */
-html { scrollbar-gutter: stable; }
+/* text-size-adjust:100% 仅防移动端横屏自动放大文字，不阻止用户手动缩放（viewport 未禁缩放） */
+html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 * { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
 ::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -5702,6 +5717,32 @@ html[data-bg]:not([data-bg=""]) .bg-sp-row.root { border-left-color: #8b5cf6; }
   .mon-kpis { gap: 8px; }
   .mon-kpi { flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 10px; }
   .mon-kpi__v { font-size: 18px; }
+}
+
+/* ============ 粗指针设备（触摸/触控笔）触控热区提升 ============
+   独立 pointer:coarse 媒体块，不嵌入 max-width 块（平板触控笔同样命中）；
+   PC（pointer:fine）样式零变化。只提 min-height/固定尺寸，不改版式与配色。 */
+@media (pointer: coarse) {
+  /* 待办全屏顶栏：图标钮 38→44，文字段钮/退出钮保底 40（固定 height 时 min-height 同样胜出） */
+  .fs-iconbtn { width: 44px; height: 44px; }
+  .fs-segbtn { min-height: 40px; }
+  .fs-exitbtn { min-height: 40px; }
+  /* 独立按钮 min-height 42；inline-flex 保证加高后文字仍垂直居中（仅 coarse 改 display，fine 不变） */
+  .btn:not(.sm) { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; }
+  /* 小按钮全局保 32 紧凑底线（表格操作列），独立场景的内联添加钮提至 40 */
+  .btn.sm { min-height: 32px; }
+  .todo-inline-add__actions .btn.sm,
+  .todo-detail-adder__row .btn.sm { min-height: 40px; }
+  /* 体重步进钮（高频） */
+  .w-step-btn { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; }
+  /* 四类区间胶囊统一 38px；手机端本就横滑，加高不产生横向滚动 */
+  .w-range-pills button,
+  .f-range-pills button,
+  .as-range-pills button,
+  .todo-range button { min-height: 38px; display: inline-flex; align-items: center; }
+  /* 下拉菜单与待办操作菜单整行可点区域提至 44 */
+  .dropdown-menu button { min-height: 44px; }
+  .todo-op-menu__item { min-height: 44px; }
 }
 `;
 
