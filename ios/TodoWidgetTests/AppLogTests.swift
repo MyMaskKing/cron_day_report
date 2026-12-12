@@ -21,7 +21,8 @@ final class AppLogTests: XCTestCase {
     }
 
     private func waitForLogFile(named name: String) -> URL {
-        let url = tempDir.appendingPathComponent("logs").appendingPathComponent(name)
+        // directoryOverride 注入的是日志目录本身（等价生产 Documents/logs），文件直接落在其下
+        let url = tempDir.appendingPathComponent(name)
         let predicate = NSPredicate { _, _ in
             FileManager.default.fileExists(atPath: url.path)
         }

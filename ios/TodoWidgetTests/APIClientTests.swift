@@ -70,6 +70,23 @@ final class APIClientTests: XCTestCase {
         return (response, body)
     }
 
+    /// URLSession 把请求交给 URLProtocol 前会将 httpBody 转存为 httpBodyStream，
+    /// 拦截侧读到的 httpBody 为 nil，需兼容两种形态取回请求体。
+    private func httpBody(of request: URLRequest) -> Data? {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
+
     private let todoBody = Data(#"{"success":true,"groups":[],"stats":{}}"#.utf8)
     private let doneBody = Data(#"{"success":true,"message":"已完成"}"#.utf8)
 
@@ -126,7 +143,7 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(requests[1].url?.scheme, "https")
         // 关键断言：第二跳仍是 PUT 且 body 未丢
         XCTAssertEqual(requests[1].httpMethod, "PUT")
-        XCTAssertEqual(requests[1].httpBody, Data(#"{"done":true}"#.utf8))
+        XCTAssertEqual(httpBody(of: requests[1]), Data(#"{"done":true}"#.utf8))
         XCTAssertEqual(requests[1].value(forHTTPHeaderField: "Content-Type"), "application/json; charset=utf-8")
     }
 
@@ -200,7 +217,7 @@ final class APIClientTests: XCTestCase {
         let request = MockURLProtocol.snapshot().first!
         XCTAssertEqual(request.url?.path, "/api/todo/reminder/tomorrow")
         XCTAssertEqual(request.httpMethod, "PUT")
-        XCTAssertEqual(request.httpBody, Data("{}".utf8))
+        XCTAssertEqual(httpBody(of: request), Data("{}".utf8))
     }
 
     func testModuleWidgetUsesAuthAndPublicPaths() async throws {
