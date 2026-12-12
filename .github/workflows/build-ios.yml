@@ -27,6 +27,17 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # xcodegen 前基线：checkout 的原始源 plist 必须含自定义键，
+      # 与下方 xcodegen 后的 Pre-build 探针对比，验证 info: 段移除后 XcodeGen 不再覆盖源文件。
+      - name: Pre-xcodegen plist baseline
+        working-directory: ios
+        run: |
+          set +e
+          echo "=== xcodegen 前 appex NSExtension（基线，应存在）==="
+          /usr/libexec/PlistBuddy -c "Print :NSExtension" TodoWidgetWidgets/Info.plist
+          echo "=== xcodegen 前 app CFBundleURLTypes（基线，应存在）==="
+          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" TodoWidget/Resources/Info.plist
+
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate

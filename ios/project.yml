@@ -37,17 +37,17 @@ targets:
         optional: true
       # 内置闹钟铃声（线性 PCM caf，UNNotificationSound 与 AVAudioPlayer 共用）
       - path: TodoWidget/Resources/Sounds
-    info:
-      path: TodoWidget/Resources/Info.plist
     entitlements:
       path: TodoWidget/TodoWidget.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget
-        # Xcode 16 主控开关：本 target 用完整自定义 Info.plist（含 URL Types/ATS/后台任务白名单），
-        # 必须 DONT_GENERATE_INFOPLIST_FILE=YES，否则 infoPlistUtility 走生成优先路径，
-        # 吞掉源 plist 里无法用 INFOPLIST_KEY_* 表达的自定义键（旧开关 GENERATE_* 此时无效）。
+        # 不用 XcodeGen 的 info: 段——它在 generate 时会重新生成并覆盖手写 Info.plist，
+        # 抹掉 URL Types/ATS/后台任务白名单等自定义键。改用 INFOPLIST_FILE 纯引用，
+        # XcodeGen 不再触碰该文件；再关生成开关让 Xcode 构建时原样使用。
+        INFOPLIST_FILE: TodoWidget/Resources/Info.plist
         DONT_GENERATE_INFOPLIST_FILE: YES
+        GENERATE_INFOPLIST_FILE: NO
         # 不显式设 PRODUCT_NAME：默认取 target 名 TodoWidget，使产物为 TodoWidget.app，
         # 与单元测试 target 自动生成的 TEST_HOST（.../TodoWidget.app/TodoWidget）一致；
         # 桌面展示名由 Info.plist 的 CFBundleDisplayName=定时 Post 独立控制，品牌不受影响。
@@ -77,8 +77,6 @@ targets:
       - path: TodoWidget/Theme
       # Widget 数据层（与 App、Tests 共享）
       - path: WidgetCore
-    info:
-      path: TodoWidgetWidgets/Info.plist
     entitlements:
       path: TodoWidgetWidgets/TodoWidgetWidgets.entitlements
     settings:
@@ -86,10 +84,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget.widgets
         PRODUCT_NAME: TodoWidgetWidgets
         TARGETED_DEVICE_FAMILY: "1"
-        # Xcode 16 主控开关：本 target 用完整自定义 Info.plist（含 NSExtension 扩展点字典）。
-        # 必须 DONT_GENERATE_INFOPLIST_FILE=YES，否则 infoPlistUtility 生成优先、吞掉 NSExtension，
-        # appex 安装报 "extensionDictionary must be set in placeholder attributes"。
-        # 旧开关 GENERATE_INFOPLIST_FILE=NO 在 Xcode 16 下不足以阻止生成，仅作语义兜底。
+        # 不用 XcodeGen 的 info: 段——它 generate 时重新生成并覆盖手写 Info.plist，
+        # 抹掉 NSExtension 扩展点字典，导致 appex 安装报 extensionDictionary must be set。
+        # 改用 INFOPLIST_FILE 纯引用，XcodeGen 不再触碰该文件；关生成开关让 Xcode 原样使用。
+        INFOPLIST_FILE: TodoWidgetWidgets/Info.plist
         DONT_GENERATE_INFOPLIST_FILE: YES
         GENERATE_INFOPLIST_FILE: NO
 
