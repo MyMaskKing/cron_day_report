@@ -103,6 +103,13 @@ jobs:
         run: |
           APP="build/TodoWidget.xcarchive/Products/Applications/TodoWidget.app"
           test -d "$APP"
+          # 资源自检：代码用 Bundle.main.url(forResource:) 不带子目录，铃声必须平铺在 bundle 根
+          for caf in alarm_chime.caf alarm_radar.caf alarm_soft.caf; do
+            test -f "$APP/$caf" || { echo "::error::铃声资源未进包：$caf"; exit 1; }
+          done
+          # Widget appex 必须实体嵌入（PlugIns 下是真实目录而非断链）
+          test -f "$APP/PlugIns/TodoWidgetWidgets.appex/TodoWidgetWidgets" \
+            || { echo "::error::Widget appex 实体缺失"; exit 1; }
           mkdir -p build/ipa/Payload
           cp -r "$APP" build/ipa/Payload/
           OUT="todo-widget-ios-unsigned-run${{ github.run_number }}.ipa"

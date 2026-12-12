@@ -27,16 +27,16 @@ targets:
         excludes:
           - "TodoWidget.entitlements"
           - "Resources/Info.plist"
-          # 资源只走下方显式 resources 段，避免与 sources 自动资源识别重复注册（Multiple commands produce）
+          # Assets.xcassets 当前不存在；保留 exclude 防止将来建目录后与下方 resources 段重复注册
           - "Resources/Assets.xcassets"
-          - "Resources/Sounds"
+          # 注意：Resources/Sounds 不在此 exclude——caf 交由 sources 自动识别为资源，
+          # 经 Copy Bundle Resources 平铺进 main bundle 根（代码 Bundle.main.url(forResource:) 不带子目录）。
+          # 顶层 resources 段引用目录会被当 folder reference 且实测不进包，故铃声不走该段。
       # Widget 数据层双 target 共享（配置/loader/桥接，无 WidgetKit UI 依赖，可进单元测试）
       - path: WidgetCore
     resources:
       - path: TodoWidget/Resources/Assets.xcassets
         optional: true
-      # 内置闹钟铃声（线性 PCM caf，UNNotificationSound 与 AVAudioPlayer 共用）
-      - path: TodoWidget/Resources/Sounds
     entitlements:
       path: TodoWidget/TodoWidget.entitlements
     settings:
