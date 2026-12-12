@@ -21,14 +21,11 @@ final class AppLogTests: XCTestCase {
     }
 
     private func waitForLogFile(named name: String) -> URL {
-        // directoryOverride 注入的是日志目录本身（等价生产 Documents/logs），文件直接落在其下
-        let url = tempDir.appendingPathComponent(name)
-        let predicate = NSPredicate { _, _ in
-            FileManager.default.fileExists(atPath: url.path)
-        }
-        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
-        wait(for: [expectation], timeout: 3)
-        return url
+        // directoryOverride 注入的是日志目录本身（等价生产 Documents/logs），文件直接落在其下。
+        // flush 同步排空串行写队列：返回时所有已提交的写（含超限轮转）都已落盘，
+        // 比固定超时轮询 async 落盘确定性更强，杜绝 runner 抖动导致的 flaky。
+        AppLog.flush()
+        return tempDir.appendingPathComponent(name)
     }
 
     func testWriteCreatesLogFile() {

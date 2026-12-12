@@ -60,6 +60,12 @@ enum AppLog {
         queue.async { syncWrite(line) }
     }
 
+    /// 阻塞等待已排队的日志全部落盘（串行队列 sync 空块，排在前面的写 block 必先执行完）。
+    /// 供测试与导出前确定性等待，避免靠固定超时轮询异步落盘产生 flaky。
+    static func flush() {
+        queue.sync {}
+    }
+
     /// 串行同步写：超限先轮转（当前文件改名 .1 覆盖旧文件），再追加。
     private static func syncWrite(_ line: String) {
         let dir = logDirectory()
