@@ -87,9 +87,12 @@ final class WidgetFailureStateTests: XCTestCase {
         client.todoResult = .failure(URLError(.timedOut))
         let frame = await loader.load(config: makeConfig())
 
+        // 临时探针：取 URLError.timedOut 在 CI 模拟器上的真实描述与映射后文案
+        print("PROBE_TIMEOUT_NSERROR_DESC=\((URLError(.timedOut) as NSError).localizedDescription)")
+        print("PROBE_TIMEOUT_FRAME_MSG=\(frame.failedMessage)")
         XCTAssertEqual(client.todoCallCount, 3)
         XCTAssertTrue(frame.failed)
-        XCTAssertTrue(frame.failedMessage.contains("网络连不上"))
+        XCTAssertTrue(frame.failedMessage.contains("网络连不上"), "实际失败文案：\(frame.failedMessage)")
         XCTAssertNil(frame.data)
     }
 
