@@ -117,6 +117,11 @@ struct DoneResponse: Decodable {
     var cloned: Bool = false
     var nextId: Int64?
     var nextDue: String?
+
+    // 纯 Decodable + 手写 init 后编译器不再隐式合成 CodingKeys，需显式声明
+    enum CodingKeys: String, CodingKey {
+        case success, message, cloned, nextId, nextDue
+    }
 }
 
 extension DoneResponse {
@@ -135,6 +140,10 @@ struct ReminderActionResponse: Decodable {
     var success: Bool = false
     var message: String?
     var count: Int = 0
+
+    enum CodingKeys: String, CodingKey {
+        case success, message, count
+    }
 }
 
 extension ReminderActionResponse {
@@ -150,6 +159,10 @@ extension ReminderActionResponse {
 struct ErrorResponse: Decodable {
     var success: Bool = false
     var message: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success, message
+    }
 }
 
 extension ErrorResponse {
