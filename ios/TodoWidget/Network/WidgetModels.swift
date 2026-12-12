@@ -1,7 +1,9 @@
 import Foundation
 
 /// 体重/基金/资产三类小组件响应，字段对齐 Android `WidgetModels.kt` 与后端 *-widget 端点。
-/// 旧后端不下发的字段经 `@DecodableDefault` 回退默认值，不崩。
+/// 旧后端不下发的字段经手写 decodeIfPresent 回退默认值，不崩。
+/// 宽松解码说明同 TodoModels：本工具链 property wrapper/属性默认值缺键均抛错，
+/// 故纯 Decodable 模型统一显式 CodingKeys + extension init(from:)。
 
 // MARK: - 模块标识
 
@@ -61,138 +63,326 @@ enum WidgetModule: String, CaseIterable, Codable {
 // MARK: - 体重
 
 struct WeightWidgetResponse: Decodable {
-    @DefaultFalse var success: Bool = false
+    var success: Bool = false
     var today: String?
     /// jin=斤（库内 kg×2 展示），kg=公斤
-    @DefaultString var unit: String = ""
+    var unit: String = ""
     var openPath: String?
     var addPath: String?
-    @DefaultArray var members: [WeightMember] = []
-    @DefaultArray var series: [WeightSeries] = []
+    var members: [WeightMember] = []
+    var series: [WeightSeries] = []
+
+    enum CodingKeys: String, CodingKey {
+        case success, today, unit, openPath, addPath, members, series
+    }
+}
+
+extension WeightWidgetResponse {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        success = try c.decodeIfPresent(Bool.self, forKey: .success) ?? false
+        today = try c.decodeIfPresent(String.self, forKey: .today)
+        unit = try c.decodeIfPresent(String.self, forKey: .unit) ?? ""
+        openPath = try c.decodeIfPresent(String.self, forKey: .openPath)
+        addPath = try c.decodeIfPresent(String.self, forKey: .addPath)
+        members = try c.decodeIfPresent([WeightMember].self, forKey: .members) ?? []
+        series = try c.decodeIfPresent([WeightSeries].self, forKey: .series) ?? []
+    }
 }
 
 struct WeightMember: Decodable {
     let id: Int64
-    @DefaultString var name: String = ""
-    @DefaultFalse var isSelf: Bool = false
-    @DefaultFalse var filledToday: Bool = false
+    var name: String = ""
+    var isSelf: Bool = false
+    var filledToday: Bool = false
     /// 该成员自己的免密打卡链接 /w/:token，无 token 为 nil
     var addPath: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, isSelf, filledToday, addPath
+    }
+}
+
+extension WeightMember {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int64.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        isSelf = try c.decodeIfPresent(Bool.self, forKey: .isSelf) ?? false
+        filledToday = try c.decodeIfPresent(Bool.self, forKey: .filledToday) ?? false
+        addPath = try c.decodeIfPresent(String.self, forKey: .addPath)
+    }
 }
 
 struct WeightPoint: Decodable {
     /// MM-DD
-    @DefaultString var date: String = ""
+    var date: String = ""
     /// 库内 kg 原值，单位换算由端上按 unit 处理
-    @DefaultDouble var weight: Double = 0
+    var weight: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case date, weight
+    }
+}
+
+extension WeightPoint {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decodeIfPresent(String.self, forKey: .date) ?? ""
+        weight = try c.decodeIfPresent(Double.self, forKey: .weight) ?? 0
+    }
 }
 
 struct WeightSeries: Decodable {
     let memberId: Int64
-    @DefaultArray var points: [WeightPoint] = []
+    var points: [WeightPoint] = []
     var latestWeight: Double?
     var latestDate: String?
     /// 末条较前一条差值（kg），首条为 nil
     var delta: Double?
     /// 区间均值（kg），无记录为 nil
     var avg: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case memberId, points, latestWeight, latestDate, delta, avg
+    }
+}
+
+extension WeightSeries {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        memberId = try c.decode(Int64.self, forKey: .memberId)
+        points = try c.decodeIfPresent([WeightPoint].self, forKey: .points) ?? []
+        latestWeight = try c.decodeIfPresent(Double.self, forKey: .latestWeight)
+        latestDate = try c.decodeIfPresent(String.self, forKey: .latestDate)
+        delta = try c.decodeIfPresent(Double.self, forKey: .delta)
+        avg = try c.decodeIfPresent(Double.self, forKey: .avg)
+    }
 }
 
 // MARK: - 基金
 
 struct FundWidgetResponse: Decodable {
-    @DefaultFalse var success: Bool = false
+    var success: Bool = false
     var openPath: String?
     var addPath: String?
-    @DecodableDefault<FundTotals> var totals: FundTotals = FundTotals()
+    var totals: FundTotals = FundTotals()
     /// 今日总收益较昨日差额，无昨日快照为 nil
     var profitDelta: Double?
-    @DefaultArray var profitSeries: [FundProfitPoint] = []
-    @DefaultInt var holdingCount: Int = 0
-    @DefaultArray var holdings: [FundHolding] = []
+    var profitSeries: [FundProfitPoint] = []
+    var holdingCount: Int = 0
+    var holdings: [FundHolding] = []
     /// 首条可读的组合/持仓信号，无则 nil
     var signal: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success, openPath, addPath, totals, profitDelta, profitSeries
+        case holdingCount, holdings, signal
+    }
+}
+
+extension FundWidgetResponse {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        success = try c.decodeIfPresent(Bool.self, forKey: .success) ?? false
+        openPath = try c.decodeIfPresent(String.self, forKey: .openPath)
+        addPath = try c.decodeIfPresent(String.self, forKey: .addPath)
+        totals = try c.decodeIfPresent(FundTotals.self, forKey: .totals) ?? FundTotals()
+        profitDelta = try c.decodeIfPresent(Double.self, forKey: .profitDelta)
+        profitSeries = try c.decodeIfPresent([FundProfitPoint].self, forKey: .profitSeries) ?? []
+        holdingCount = try c.decodeIfPresent(Int.self, forKey: .holdingCount) ?? 0
+        holdings = try c.decodeIfPresent([FundHolding].self, forKey: .holdings) ?? []
+        signal = try c.decodeIfPresent(String.self, forKey: .signal)
+    }
 }
 
 struct FundTotals: Decodable {
-    @DefaultDouble var cost: Double = 0
-    @DefaultDouble var value: Double = 0
-    @DefaultDouble var profit: Double = 0
-    @DefaultDouble var rate: Double = 0
+    var cost: Double = 0
+    var value: Double = 0
+    var profit: Double = 0
+    var rate: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case cost, value, profit, rate
+    }
 }
 
-/// 缺键时回退零值汇总
-extension FundTotals: DecodableDefaultSource {
-    static var defaultValue: FundTotals { FundTotals() }
+extension FundTotals {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cost = try c.decodeIfPresent(Double.self, forKey: .cost) ?? 0
+        value = try c.decodeIfPresent(Double.self, forKey: .value) ?? 0
+        profit = try c.decodeIfPresent(Double.self, forKey: .profit) ?? 0
+        rate = try c.decodeIfPresent(Double.self, forKey: .rate) ?? 0
+    }
 }
 
 struct FundProfitPoint: Decodable {
     /// YYYY-MM-DD
-    @DefaultString var date: String = ""
-    @DefaultDouble var profit: Double = 0
+    var date: String = ""
+    var profit: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case date, profit
+    }
+}
+
+extension FundProfitPoint {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decodeIfPresent(String.self, forKey: .date) ?? ""
+        profit = try c.decodeIfPresent(Double.self, forKey: .profit) ?? 0
+    }
 }
 
 struct FundHolding: Decodable {
     let id: Int64
-    @DefaultString var code: String = ""
-    @DefaultString var name: String = ""
-    @DefaultDouble var value: Double = 0
-    @DefaultDouble var profit: Double = 0
-    @DefaultDouble var rate: Double = 0
+    var code: String = ""
+    var name: String = ""
+    var value: Double = 0
+    var profit: Double = 0
+    var rate: Double = 0
     /// 日涨幅 %（带符号）
-    @DefaultDouble var gszzl: Double = 0
-    @DefaultDouble var currentNav: Double = 0
+    var gszzl: Double = 0
+    var currentNav: Double = 0
     /// 实时净值缺失、走缓存/成本价兜底时 true
-    @DefaultFalse var navStale: Bool = false
+    var navStale: Bool = false
     /// 占组合现值百分比
-    @DefaultDouble var weightPct: Double = 0
+    var weightPct: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case id, code, name, value, profit, rate, gszzl, currentNav, navStale, weightPct
+    }
+}
+
+extension FundHolding {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int64.self, forKey: .id)
+        code = try c.decodeIfPresent(String.self, forKey: .code) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        value = try c.decodeIfPresent(Double.self, forKey: .value) ?? 0
+        profit = try c.decodeIfPresent(Double.self, forKey: .profit) ?? 0
+        rate = try c.decodeIfPresent(Double.self, forKey: .rate) ?? 0
+        gszzl = try c.decodeIfPresent(Double.self, forKey: .gszzl) ?? 0
+        currentNav = try c.decodeIfPresent(Double.self, forKey: .currentNav) ?? 0
+        navStale = try c.decodeIfPresent(Bool.self, forKey: .navStale) ?? false
+        weightPct = try c.decodeIfPresent(Double.self, forKey: .weightPct) ?? 0
+    }
 }
 
 // MARK: - 资产
 
 struct AssetWidgetResponse: Decodable {
-    @DefaultFalse var success: Bool = false
+    var success: Bool = false
     /// 最新有记录月份 YYYY-MM，无记录为 nil
     var month: String?
     var openPath: String?
     var addPath: String?
-    @DecodableDefault<AssetLatest> var latest: AssetLatest = AssetLatest()
+    var latest: AssetLatest = AssetLatest()
     /// 净资产较上月差额，无上月为 nil
     var netWorthChange: Double?
     var prevMonth: String?
-    @DefaultArray var netSeries: [AssetNetPoint] = []
+    var netSeries: [AssetNetPoint] = []
     var goal: AssetGoal?
-    @DefaultArray var typeTotals: [AssetTypeTotal] = []
+    var typeTotals: [AssetTypeTotal] = []
+
+    enum CodingKeys: String, CodingKey {
+        case success, month, openPath, addPath, latest, netWorthChange
+        case prevMonth, netSeries, goal, typeTotals
+    }
+}
+
+extension AssetWidgetResponse {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        success = try c.decodeIfPresent(Bool.self, forKey: .success) ?? false
+        month = try c.decodeIfPresent(String.self, forKey: .month)
+        openPath = try c.decodeIfPresent(String.self, forKey: .openPath)
+        addPath = try c.decodeIfPresent(String.self, forKey: .addPath)
+        latest = try c.decodeIfPresent(AssetLatest.self, forKey: .latest) ?? AssetLatest()
+        netWorthChange = try c.decodeIfPresent(Double.self, forKey: .netWorthChange)
+        prevMonth = try c.decodeIfPresent(String.self, forKey: .prevMonth)
+        netSeries = try c.decodeIfPresent([AssetNetPoint].self, forKey: .netSeries) ?? []
+        goal = try c.decodeIfPresent(AssetGoal.self, forKey: .goal)
+        typeTotals = try c.decodeIfPresent([AssetTypeTotal].self, forKey: .typeTotals) ?? []
+    }
 }
 
 struct AssetLatest: Decodable {
-    @DefaultDouble var assets: Double = 0
+    var assets: Double = 0
     /// 信用支付负债（正数）
-    @DefaultDouble var debt: Double = 0
-    @DefaultDouble var netWorth: Double = 0
+    var debt: Double = 0
+    var netWorth: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case assets, debt, netWorth
+    }
 }
 
-/// 缺键时回退零值最新快照
-extension AssetLatest: DecodableDefaultSource {
-    static var defaultValue: AssetLatest { AssetLatest() }
+extension AssetLatest {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        assets = try c.decodeIfPresent(Double.self, forKey: .assets) ?? 0
+        debt = try c.decodeIfPresent(Double.self, forKey: .debt) ?? 0
+        netWorth = try c.decodeIfPresent(Double.self, forKey: .netWorth) ?? 0
+    }
 }
 
 struct AssetNetPoint: Decodable {
     /// YYYY-MM
-    @DefaultString var month: String = ""
-    @DefaultDouble var net: Double = 0
+    var month: String = ""
+    var net: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case month, net
+    }
+}
+
+extension AssetNetPoint {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        month = try c.decodeIfPresent(String.self, forKey: .month) ?? ""
+        net = try c.decodeIfPresent(Double.self, forKey: .net) ?? 0
+    }
 }
 
 struct AssetGoal: Decodable {
-    @DefaultDouble var target: Double = 0
-    @DefaultDouble var current: Double = 0
-    @DefaultDouble var remaining: Double = 0
+    var target: Double = 0
+    var current: Double = 0
+    var remaining: Double = 0
     /// 完成百分比 0-100
-    @DefaultDouble var progress: Double = 0
+    var progress: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case target, current, remaining, progress
+    }
+}
+
+extension AssetGoal {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        target = try c.decodeIfPresent(Double.self, forKey: .target) ?? 0
+        current = try c.decodeIfPresent(Double.self, forKey: .current) ?? 0
+        remaining = try c.decodeIfPresent(Double.self, forKey: .remaining) ?? 0
+        progress = try c.decodeIfPresent(Double.self, forKey: .progress) ?? 0
+    }
 }
 
 struct AssetTypeTotal: Decodable {
     /// bank/alipay/wechat/investment/credit/cash
-    @DefaultString var type: String = ""
-    @DefaultDouble var balance: Double = 0
+    var type: String = ""
+    var balance: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case type, balance
+    }
+}
+
+extension AssetTypeTotal {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
+        balance = try c.decodeIfPresent(Double.self, forKey: .balance) ?? 0
+    }
 }

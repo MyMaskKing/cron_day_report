@@ -366,30 +366,80 @@ final class AlarmScheduler: ObservableObject, AlarmBridging {
 }
 
 // MARK: - 网页 reconcile/set 载荷（对齐 Android WebTaskAlarm 系列）
+// 宽松解码同 TodoModels：纯 Decodable + 显式 CodingKeys + extension init(decodeIfPresent)。
 
 private struct WebTaskChild: Decodable {
     let id: String
-    @DefaultString var title: String = ""
+    var title: String = ""
     var dueDate: String?
-    @DefaultFalse var done: Bool = false
+    var done: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, dueDate, done
+    }
+}
+
+private extension WebTaskChild {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        dueDate = try c.decodeIfPresent(String.self, forKey: .dueDate)
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+    }
 }
 
 private struct WebTaskAlarm: Decodable {
     let id: String
-    @DefaultString var title: String = ""
-    @DefaultString var dueDate: String = ""
-    @DefaultInt var minute: Int = 0
-    @DefaultFalse var done: Bool = false
-    @DefaultArray var children: [WebTaskChild] = []
-    @DefaultFalse var childDue: Bool = false
+    var title: String = ""
+    var dueDate: String = ""
+    var minute: Int = 0
+    var done: Bool = false
+    var children: [WebTaskChild] = []
+    var childDue: Bool = false
     var priority: Int?
     var category: String?
     var recurrence: String?
-    @DefaultFalse var sharedCat: Bool = false
+    var sharedCat: Bool = false
     var alarmMinute: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, dueDate, minute, done, children, childDue
+        case priority, category, recurrence, sharedCat, alarmMinute
+    }
+}
+
+private extension WebTaskAlarm {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        dueDate = try c.decodeIfPresent(String.self, forKey: .dueDate) ?? ""
+        minute = try c.decodeIfPresent(Int.self, forKey: .minute) ?? 0
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        children = try c.decodeIfPresent([WebTaskChild].self, forKey: .children) ?? []
+        childDue = try c.decodeIfPresent(Bool.self, forKey: .childDue) ?? false
+        priority = try c.decodeIfPresent(Int.self, forKey: .priority)
+        category = try c.decodeIfPresent(String.self, forKey: .category)
+        recurrence = try c.decodeIfPresent(String.self, forKey: .recurrence)
+        sharedCat = try c.decodeIfPresent(Bool.self, forKey: .sharedCat) ?? false
+        alarmMinute = try c.decodeIfPresent(Int.self, forKey: .alarmMinute)
+    }
 }
 
 private struct WebTaskAlarmSync: Decodable {
-    @DefaultArray var tasks: [WebTaskAlarm] = []
-    @DefaultFalse var full: Bool = false
+    var tasks: [WebTaskAlarm] = []
+    var full: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case tasks, full
+    }
+}
+
+private extension WebTaskAlarmSync {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tasks = try c.decodeIfPresent([WebTaskAlarm].self, forKey: .tasks) ?? []
+        full = try c.decodeIfPresent(Bool.self, forKey: .full) ?? false
+    }
 }

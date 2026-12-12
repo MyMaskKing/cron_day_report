@@ -1,6 +1,8 @@
 import Foundation
 
-/// 统一编解码器：蛇形转驼峰，配合 `@DecodableDefault` 实现与 Android 一致的宽松解码。
+/// 统一编解码器：蛇形转驼峰。宽松解码（缺键/ null 回退默认值）由各模型在
+/// extension 手写 init(from:) + decodeIfPresent 实现——本工具链下 property wrapper
+/// 与带默认值属性缺键均抛 keyNotFound，详见 TodoModels/WidgetModels。
 enum JSONCoders {
     static let apiDecoder: JSONDecoder = {
         let decoder = JSONDecoder()
