@@ -6,7 +6,7 @@ import XCTest
 @MainActor
 final class RetryQueueProbeTests: XCTestCase {
 
-    func probeRetryQueuePipeline() {
+    func testProbeRetryQueuePipeline() {
         // 1) RetryItem 编解码往返
         let item = RetryItem(
             itemID: "reminder:complete", kind: .reminder,
