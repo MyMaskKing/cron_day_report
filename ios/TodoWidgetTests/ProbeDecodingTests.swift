@@ -1,35 +1,37 @@
 import XCTest
 @testable import TodoWidget
 
-/// 临时行为探针：实证 Swift 5.9 合成器对 property wrapper 宽松解码的真实行为。
-/// 全部 do-catch 不 fail，用 PROBE_RESULT 打印每种写法对「缺键 {}」与「完整 JSON」的表现，
-/// 定位 DecodableDefault 缺键抛 keyNotFound 的根因后删除本文件。
+/// 临时行为探针（第二轮）：确定最小改动的宽松解码方案。
+/// 第一轮已证：singleValue 形态的 property wrapper 缺键必抛 keyNotFound（A/B 均 THROW）。
+/// 本轮验证「普通存储属性 + 默认值」由编译器合成 decodeIfPresent 兜底是否可靠，
+/// 以及显式 null 的行为，据此决定能否用「删 wrapper 注解、保留默认值」机械替换 88 处。
 final class ProbeDecodingTests: XCTestCase {
 
-    // A：当前工程写法——wrapper + 属性显式默认值
-    private struct ProbeA: Decodable {
-        @DefaultFalse var flag: Bool = false
-        @DefaultArray var items: [String] = []
+    // 普通存储属性 + 默认值（拟议方案的目标形态）
+    private struct Plain: Decodable {
+        var flag: Bool = false
+        var name: String = ""
+        var count: Int = 0
+        var items: [String] = []
     }
 
-    // B：去掉属性默认值，仅靠 wrapper（对照默认值是否是触发点）
-    private struct ProbeB: Decodable {
-        @DefaultFalse var flag: Bool
+    // 嵌套模型默认值（对齐 WidgetStats 场景）
+    private struct Inner: Decodable {
+        var total: Int = 0
+    }
+    private struct Outer: Decodable {
+        var inner: Inner = Inner()
+        var groups: [Inner] = []
     }
 
-    // C：普通可选属性（语言基准，缺键必然不抛）
-    private struct ProbeC: Decodable {
-        var flag: Bool?
+    // 合成 init 的 wrapper（无自定义 decoder init）+ 属性默认值，对照 wrapper 是否还有救
+    @propertyWrapper
+    struct SynthWrap<T: Decodable>: Decodable {
+        var wrappedValue: T
+        init(wrappedValue: T) { self.wrappedValue = wrappedValue }
     }
-
-    // D：手写 init(from:) + decodeIfPresent（确定性兜底基准）
-    private struct ProbeD: Decodable {
-        var flag: Bool
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            flag = try c.decodeIfPresent(Bool.self, forKey: .flag) ?? false
-        }
-        enum CodingKeys: String, CodingKey { case flag }
+    private struct WrappedSynth: Decodable {
+        @SynthWrap var flag: Bool = false
     }
 
     private func attempt<T: Decodable>(_ type: T.Type, _ json: String) -> String {
@@ -37,14 +39,16 @@ final class ProbeDecodingTests: XCTestCase {
             _ = try JSONCoders.apiDecoder.decode(T.self, from: Data(json.utf8))
             return "OK"
         } catch {
-            return "THROW(\(String(describing: error).prefix(60)))"
+            return "THROW(\(String(describing: error).prefix(50)))"
         }
     }
 
-    func testWrapperFallbackBehaviors() {
-        print("PROBE_RESULT A empty=\(attempt(ProbeA.self, "{}")) full=\(attempt(ProbeA.self, #"{"flag":true,"items":[]}"#))")
-        print("PROBE_RESULT B empty=\(attempt(ProbeB.self, "{}")) full=\(attempt(ProbeB.self, #"{"flag":true}"#))")
-        print("PROBE_RESULT C empty=\(attempt(ProbeC.self, "{}")) full=\(attempt(ProbeC.self, #"{"flag":true}"#))")
-        print("PROBE_RESULT D empty=\(attempt(ProbeD.self, "{}")) full=\(attempt(ProbeD.self, #"{"flag":true}"#))")
+    func testPlainDefaultFallback() {
+        print("PROBE2 plain empty=\(attempt(Plain.self, "{}"))")
+        print("PROBE2 plain null=\(attempt(Plain.self, #"{"flag":null,"name":null,"count":null,"items":null}"#))")
+        print("PROBE2 plain full=\(attempt(Plain.self, #"{"flag":true,"name":"x","count":3,"items":["a"]}"#))")
+        print("PROBE2 nested empty=\(attempt(Outer.self, "{}"))")
+        print("PROBE2 nested partial=\(attempt(Outer.self, #"{"inner":{}}"#))")
+        print("PROBE2 synthwrap empty=\(attempt(WrappedSynth.self, "{}"))")
     }
 }
