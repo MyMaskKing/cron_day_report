@@ -81,3 +81,39 @@ jobs:
             -destination "${{ steps.sim.outputs.destination }}" \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO
+
+      # 未签名归档：generic iOS 设备 + Release，禁签名。产物不能装真机（无 Apple 签名链），
+      # 仅用于留档与将来取得合法证书后重签；Widget appex 作为嵌入依赖随主 App 一并归档。
+      - name: Archive unsigned app
+        working-directory: ios
+        run: |
+          xcodebuild archive \
+            -project TodoWidget.xcodeproj \
+            -scheme TodoWidget \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/TodoWidget.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      # .ipa 本质是含 Payload/<App>.app 的 zip；未签名手工打包，文件名带 run_number 便于区分
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          APP="build/TodoWidget.xcarchive/Products/Applications/TodoWidget.app"
+          test -d "$APP"
+          mkdir -p build/ipa/Payload
+          cp -r "$APP" build/ipa/Payload/
+          OUT="todo-widget-ios-unsigned-run${{ github.run_number }}.ipa"
+          (cd build/ipa && zip -qr "../../$OUT" Payload)
+          echo "out=$OUT" >> "$GITHUB_OUTPUT"
+          ls -lh "$OUT"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: todo-widget-ios-unsigned-run${{ github.run_number }}
+          path: ios/todo-widget-ios-unsigned-run${{ github.run_number }}.ipa
+          if-no-files-found: error
+          retention-days: 30
