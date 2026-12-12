@@ -82,6 +82,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget.widgets
         PRODUCT_NAME: TodoWidgetWidgets
         TARGETED_DEVICE_FAMILY: "1"
+        # 必须关闭生成式 plist：与 INFOPLIST_FILE 并存时 Xcode 会重新生成 plist，
+        # 源文件里无法用 INFOPLIST_KEY_* 表达的 NSExtension 字典会丢失，
+        # 导致 appex 安装报 "extensionDictionary must be set in placeholder attributes"。
+        GENERATE_INFOPLIST_FILE: NO
 
   # ─────────── 逻辑单元测试：XCTest，无三方依赖，纯逻辑可在模拟器离线跑 ───────────
   TodoWidgetTests:
