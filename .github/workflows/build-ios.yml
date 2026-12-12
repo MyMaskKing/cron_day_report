@@ -63,6 +63,22 @@ jobs:
           echo "destination=$DEST" >> "$GITHUB_OUTPUT"
           echo "选用模拟器: $DEST"
 
+      - name: Pre-build plist source check
+        working-directory: ios
+        run: |
+          set +e
+          echo "=== 源 appex plist lint ==="
+          plutil -lint TodoWidgetWidgets/Info.plist
+          echo "=== 源 appex plist 是否含 NSExtension（验证 checkout 真实内容）==="
+          /usr/libexec/PlistBuddy -c "Print :NSExtension" TodoWidgetWidgets/Info.plist
+          echo "=== 源 app plist 自定义键 ==="
+          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" TodoWidget/Resources/Info.plist
+          echo "=== 对照：手动 plutil 转换后 NSExtension 是否保留 ==="
+          plutil -convert binary1 -o /tmp/appex_src.plist TodoWidgetWidgets/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :NSExtension" /tmp/appex_src.plist
+          echo "=== 源文件字节头（查 BOM/编码异常）==="
+          head -c 24 TodoWidgetWidgets/Info.plist | xxd
+
       - name: Build (no code signing)
         working-directory: ios
         run: |
