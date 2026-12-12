@@ -27,17 +27,6 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      # xcodegen 前基线：checkout 的原始源 plist 必须含自定义键，
-      # 与下方 xcodegen 后的 Pre-build 探针对比，验证 info: 段移除后 XcodeGen 不再覆盖源文件。
-      - name: Pre-xcodegen plist baseline
-        working-directory: ios
-        run: |
-          set +e
-          echo "=== xcodegen 前 appex NSExtension（基线，应存在）==="
-          /usr/libexec/PlistBuddy -c "Print :NSExtension" TodoWidgetWidgets/Info.plist
-          echo "=== xcodegen 前 app CFBundleURLTypes（基线，应存在）==="
-          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" TodoWidget/Resources/Info.plist
-
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate
@@ -47,7 +36,6 @@ jobs:
 
       # 钉在与 Xcode 同代的 iOS 18 runtime，避免 SDK/runtime 跨大版本；取最高 iOS 18.x 段内
       # 首个 iPhone 并显式带 OS 消歧，镜像移除 18.x 时回退全局最高机型。
-      # 注意：appex 安装报错在 18.6 与 26.2 均复现，与 runtime 版本无关，根因另查（见诊断步骤）。
       - name: Resolve simulator destination
         id: sim
         run: |
@@ -74,22 +62,6 @@ jobs:
           echo "destination=$DEST" >> "$GITHUB_OUTPUT"
           echo "选用模拟器: $DEST"
 
-      - name: Pre-build plist source check
-        working-directory: ios
-        run: |
-          set +e
-          echo "=== 源 appex plist lint ==="
-          plutil -lint TodoWidgetWidgets/Info.plist
-          echo "=== 源 appex plist 是否含 NSExtension（验证 checkout 真实内容）==="
-          /usr/libexec/PlistBuddy -c "Print :NSExtension" TodoWidgetWidgets/Info.plist
-          echo "=== 源 app plist 自定义键 ==="
-          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" TodoWidget/Resources/Info.plist
-          echo "=== 对照：手动 plutil 转换后 NSExtension 是否保留 ==="
-          plutil -convert binary1 -o /tmp/appex_src.plist TodoWidgetWidgets/Info.plist
-          /usr/libexec/PlistBuddy -c "Print :NSExtension" /tmp/appex_src.plist
-          echo "=== 源文件字节头（查 BOM/编码异常）==="
-          head -c 24 TodoWidgetWidgets/Info.plist | xxd
-
       - name: Build (no code signing)
         working-directory: ios
         run: |
@@ -98,35 +70,7 @@ jobs:
             -scheme TodoWidget \
             -destination "${{ steps.sim.outputs.destination }}" \
             -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO \
-            DONT_GENERATE_INFOPLIST_FILE=YES \
-            GENERATE_INFOPLIST_FILE=NO
-
-      # 诊断探针：验证 Xcode 16 DONT_GENERATE_INFOPLIST_FILE 是否让两个 target 的
-      # 自定义 plist 键回归（appex 的 NSExtension；app 的 URL Types/ATS/后台任务白名单）。
-      - name: Diagnose appex bundle
-        working-directory: ios
-        run: |
-          set +e
-          APP=$(find "$HOME/Library/Developer/Xcode/DerivedData" -name "TodoWidget.app" -type d | head -1)
-          APPEX="$APP/PlugIns/TodoWidgetWidgets.appex"
-          echo "APP=$APP"
-          echo "=== appex NSExtension 键（修复目标：应存在）==="
-          /usr/libexec/PlistBuddy -c "Print :NSExtension" "$APPEX/Info.plist"
-          echo "=== appex CFBundleDisplayName（源 plist 自定义键回归佐证）==="
-          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APPEX/Info.plist"
-          echo "=== app 本体自定义键：URL Types / ATS / 后台任务白名单 ==="
-          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity" "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c "Print :BGTaskSchedulerPermittedIdentifiers" "$APP/Info.plist"
-          echo "=== extension target plist 相关最终生效值 ==="
-          xcodebuild -project TodoWidget.xcodeproj -target TodoWidgetWidgets \
-            -configuration Debug -showBuildSettings 2>/dev/null \
-            | grep -E "DONT_GENERATE_INFOPLIST_FILE|GENERATE_INFOPLIST_FILE|INFOPLIST_FILE"
-          echo "=== app target plist 相关最终生效值 ==="
-          xcodebuild -project TodoWidget.xcodeproj -target TodoWidget \
-            -configuration Debug -showBuildSettings 2>/dev/null \
-            | grep -E "DONT_GENERATE_INFOPLIST_FILE|GENERATE_INFOPLIST_FILE|INFOPLIST_FILE"
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Run logic tests
         working-directory: ios
@@ -136,6 +80,4 @@ jobs:
             -scheme TodoWidget \
             -destination "${{ steps.sim.outputs.destination }}" \
             -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO \
-            DONT_GENERATE_INFOPLIST_FILE=YES \
-            GENERATE_INFOPLIST_FILE=NO
+            CODE_SIGNING_ALLOWED=NO
