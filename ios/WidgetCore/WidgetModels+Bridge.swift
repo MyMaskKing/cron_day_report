@@ -28,6 +28,7 @@ enum WidgetErrorText {
         if lower.contains("cannot find") || lower.contains("cannot connect")
             || lower.contains("network is unreachable") || lower.contains("timeout")
             || lower.contains("timed out") || lower.contains("超时")
+            || lower.contains("urlerror")
             || lower.contains("ssl") || lower.contains("找不到主机") || lower.contains("网络") {
             return "网络连不上服务器，恢复后自动重试"
         }

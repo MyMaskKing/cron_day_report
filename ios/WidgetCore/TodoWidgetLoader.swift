@@ -65,6 +65,10 @@ final class TodoWidgetLoader {
                 if Self.isFatal(error: error) {
                     break
                 }
+            } catch let error as URLError {
+                // localizedDescription 跟随系统语言（中文模拟器为「未能完成操作…」），
+                // 无法靠关键词稳定归类；用 errorCode 构造稳定标识交 WidgetErrorText 映射
+                lastMessage = "URLError \(error.errorCode)"
             } catch {
                 lastMessage = (error as NSError).localizedDescription
             }

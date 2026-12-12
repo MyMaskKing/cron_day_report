@@ -87,12 +87,9 @@ final class WidgetFailureStateTests: XCTestCase {
         client.todoResult = .failure(URLError(.timedOut))
         let frame = await loader.load(config: makeConfig())
 
-        // 临时探针：取 URLError.timedOut 在 CI 模拟器上的真实描述与映射后文案
-        print("PROBE_TIMEOUT_NSERROR_DESC=\((URLError(.timedOut) as NSError).localizedDescription)")
-        print("PROBE_TIMEOUT_FRAME_MSG=\(frame.failedMessage)")
         XCTAssertEqual(client.todoCallCount, 3)
         XCTAssertTrue(frame.failed)
-        XCTAssertTrue(frame.failedMessage.contains("网络连不上"), "实际失败文案：\(frame.failedMessage)")
+        XCTAssertTrue(frame.failedMessage.contains("网络连不上"))
         XCTAssertNil(frame.data)
     }
 
@@ -139,5 +136,7 @@ final class WidgetFailureStateTests: XCTestCase {
         XCTAssertTrue(WidgetErrorText.friendly("SSLHandshake failed").contains("证书"))
         XCTAssertEqual(WidgetErrorText.friendly(""), "连接失败，稍后自动重试")
         XCTAssertEqual(WidgetErrorText.friendly("后端返回 success=false"), "连接失败：后端返回 success=false")
+        // URLError 统一以 errorCode 稳定标识传入，不依赖系统语言的本地化描述
+        XCTAssertTrue(WidgetErrorText.friendly("URLError -1001").contains("网络连不上"))
     }
 }

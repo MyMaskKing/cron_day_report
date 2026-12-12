@@ -91,6 +91,9 @@ final class ModuleWidgetLoader {
             } catch let error as APIError {
                 lastMessage = error.errorDescription ?? "连接失败"
                 if Self.isFatal(error: error) { break }
+            } catch let error as URLError {
+                // 同 TodoWidgetLoader：本地化描述不可靠，用 errorCode 稳定标识网络错误
+                lastMessage = "URLError \(error.errorCode)"
             } catch {
                 lastMessage = (error as NSError).localizedDescription
             }
