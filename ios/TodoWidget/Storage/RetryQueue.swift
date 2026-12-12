@@ -93,6 +93,14 @@ final class RetryQueue: ReminderRetryQueuing, AlarmCompleteQueuing {
 
     // MARK: - 私有
 
+    /// 端内持久化专用 codec：RetryItem 是本地补偿队列、非网络 DTO，用默认 camelCase 编解码。
+    /// 不能用 JSONCoders.api（snake 策略）——convertFromSnakeCase 对连续大写缩写
+    /// （itemID/alarmJSON）往返不对称：编码 item_id 后解码只还原成 itemId，恒抛 keyNotFound。
+    private enum PersistenceCodec {
+        static let encoder = JSONEncoder()
+        static let decoder = JSONDecoder()
+    }
+
     private enum Outcome {
         case succeeded
         case retryable
@@ -159,11 +167,11 @@ final class RetryQueue: ReminderRetryQueuing, AlarmCompleteQueuing {
 
     private func load() -> [RetryItem] {
         guard let data = store.data(SharedKey.retryQueue) else { return [] }
-        return (try? JSONCoders.apiDecoder.decode([RetryItem].self, from: data)) ?? []
+        return (try? PersistenceCodec.decoder.decode([RetryItem].self, from: data)) ?? []
     }
 
     private func save(_ items: [RetryItem]) {
-        guard let data = try? JSONCoders.apiEncoder.encode(items) else { return }
+        guard let data = try? PersistenceCodec.encoder.encode(items) else { return }
         store.set(data, for: SharedKey.retryQueue)
     }
 }
