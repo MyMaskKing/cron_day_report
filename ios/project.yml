@@ -44,6 +44,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget
+        # Xcode 16 主控开关：本 target 用完整自定义 Info.plist（含 URL Types/ATS/后台任务白名单），
+        # 必须 DONT_GENERATE_INFOPLIST_FILE=YES，否则 infoPlistUtility 走生成优先路径，
+        # 吞掉源 plist 里无法用 INFOPLIST_KEY_* 表达的自定义键（旧开关 GENERATE_* 此时无效）。
+        DONT_GENERATE_INFOPLIST_FILE: YES
         # 不显式设 PRODUCT_NAME：默认取 target 名 TodoWidget，使产物为 TodoWidget.app，
         # 与单元测试 target 自动生成的 TEST_HOST（.../TodoWidget.app/TodoWidget）一致；
         # 桌面展示名由 Info.plist 的 CFBundleDisplayName=定时 Post 独立控制，品牌不受影响。
@@ -82,9 +86,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.a10023456.todowidget.widgets
         PRODUCT_NAME: TodoWidgetWidgets
         TARGETED_DEVICE_FAMILY: "1"
-        # 必须关闭生成式 plist：与 INFOPLIST_FILE 并存时 Xcode 会重新生成 plist，
-        # 源文件里无法用 INFOPLIST_KEY_* 表达的 NSExtension 字典会丢失，
-        # 导致 appex 安装报 "extensionDictionary must be set in placeholder attributes"。
+        # Xcode 16 主控开关：本 target 用完整自定义 Info.plist（含 NSExtension 扩展点字典）。
+        # 必须 DONT_GENERATE_INFOPLIST_FILE=YES，否则 infoPlistUtility 生成优先、吞掉 NSExtension，
+        # appex 安装报 "extensionDictionary must be set in placeholder attributes"。
+        # 旧开关 GENERATE_INFOPLIST_FILE=NO 在 Xcode 16 下不足以阻止生成，仅作语义兜底。
+        DONT_GENERATE_INFOPLIST_FILE: YES
         GENERATE_INFOPLIST_FILE: NO
 
   # ─────────── 逻辑单元测试：XCTest，无三方依赖，纯逻辑可在模拟器离线跑 ───────────
