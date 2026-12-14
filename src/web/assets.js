@@ -848,6 +848,31 @@ document.addEventListener('click', function(e){
     scheduleHide();
   }
 })();
+// bfcache 恢复兜底: 点链接/navTo 跳走时遮罩正处于显示态(display:flex + 计数>0 + 滚动锁),
+// 旧页面连同该状态一起进 bfcache; 浏览器/手机返回时脚本不重跑、DOMContentLoaded 不再触发,
+// 又无 pageshow 处理 → 遮罩永久停在"正在打开页面…"。persisted=true 仅 bfcache 恢复成立, 做一次硬复位。
+function _resetLoadingFromBfcache(){
+  if (_loadingShowTimer) { clearTimeout(_loadingShowTimer); _loadingShowTimer = null; }
+  if (_loadingHideTimer) { clearTimeout(_loadingHideTimer); _loadingHideTimer = null; }
+  if (_loadingBarTimer) { clearTimeout(_loadingBarTimer); _loadingBarTimer = null; }
+  _stopLoadingBar();
+  _loadingCount = 0;
+  _bootCountAlive = false;
+  _loadingShown = false;
+  _loadingShownAt = 0;
+  _loadingBarShown = false;
+  var el = document.getElementById('globalLoading');
+  if (el) { el.classList.remove('boot-visible'); el.style.opacity = ''; el.style.display = 'none'; }
+  var bar = document.getElementById('loadingBar');
+  if (bar) { bar.classList.remove('show'); bar.style.display = 'none'; }
+  _setLoadingBar(0);
+  document.body.classList.remove('booting');
+  document.body.classList.remove('no-scroll');
+  document.documentElement.classList.remove('no-scroll');
+  document.body.style.top = '';
+  _bodyScrollLockCount = 0;
+}
+window.addEventListener('pageshow', function(e){ if (e.persisted) _resetLoadingFromBfcache(); });
 // ===== 数据共享(家庭/团队): 按模块记住当前查看的数据源(空=我的数据, 否则=主人 uid) =====
 // 登录态业务请求自动带 X-Data-As 头; 公开免密路径(/api/public/...)与共享管理(/api/share)不带
 function dataShareModOf(path){
