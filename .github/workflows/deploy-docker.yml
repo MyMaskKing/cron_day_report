@@ -1,7 +1,7 @@
 name: Deploy Docker
 
 # 推送到 main 且改动涉及 Docker 部署内容时，经 SSH 登录服务器执行
-# git pull --ff-only + docker compose up -d --build，并用本机 HTTP 探测做健康检查。
+# git pull --ff-only + docker compose up -d --build --force-recreate，并用本机 HTTP 探测做健康检查。
 # 也支持 Actions 页面手动 Run workflow 兜底重部署。
 #
 # ┌─ Secrets 配置位置 ────────────────────────────────────────────────
@@ -100,8 +100,8 @@ jobs:
             exit 1
           fi
 
-          echo "==> 构建镜像并替换容器（构建失败时旧容器继续服务）"
-          $DC up -d --build
+          echo "==> 构建镜像并强制重建容器（--force-recreate 无条件重建，构建失败时旧容器继续服务）"
+          $DC up -d --build --force-recreate
 
           echo "==> 健康检查（本机 127.0.0.1:8787，最多等待 30s）"
           if ! command -v curl >/dev/null 2>&1; then
