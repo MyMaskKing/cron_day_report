@@ -1638,7 +1638,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-mtt-cell { display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-areas: "ic name" "val val"; align-items: center; column-gap: 8px; row-gap: 6px; padding: 10px; background: var(--surface); border-radius: var(--r-sm); min-width: 0; }
 .as-mtt-ic { grid-area: ic; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: #fff; flex: none; }
 .as-mtt-ic svg { width: 13px; height: 13px; display: block; }
-.as-mtt-name { grid-area: name; font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.as-mtt-name { grid-area: name; font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; min-width: 0; overflow-x: auto; overflow-y: hidden; text-overflow: clip; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.as-mtt-name::-webkit-scrollbar { display: none; }
 .as-mtt-val { grid-area: val; font-size: 15px; font-weight: 800; color: var(--text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-mtt-val.is-down { color: var(--danger); }
 .as-mtt-empty { text-align: center; font-size: 13px; padding: 22px 0; }
