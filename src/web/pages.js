@@ -1575,11 +1575,12 @@ function assetPage(user) {
       </div>
       <div class="as-pane is-on" id="paneMtt">
         <div class="scroll-box">
-          <table class="asset-table">
+          <table class="asset-table as-mtt-table">
             <thead id="mttHead"></thead>
             <tbody id="mttBody"></tbody>
           </table>
         </div>
+        <div id="mttCards" class="as-mtt-cards"></div>
       </div>
       <div class="as-pane" id="paneRec">
         <div class="scroll-box">

@@ -1625,6 +1625,24 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-pane { display: none; }
 .as-pane.is-on { display: block; }
 
+/* 月度各类型合计手机卡片：PC 隐藏（PC 走上方表格），≤640 由 MQ 切显并隐藏表格 */
+.as-mtt-cards { display: none; }
+.as-mtt-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px; margin-bottom: 10px; }
+.as-mtt-card:last-child { margin-bottom: 0; }
+.as-mtt-card__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.as-mtt-card__month { font-size: 14px; font-weight: 800; color: var(--text-strong); white-space: nowrap; }
+.as-mtt-card__net { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.as-mtt-card__net b { font-size: 14px; font-weight: 800; color: var(--text-strong); margin-left: 3px; font-variant-numeric: tabular-nums; }
+.as-mtt-card__net.is-down b { color: var(--danger); }
+.as-mtt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.as-mtt-cell { display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-areas: "ic name" "val val"; align-items: center; column-gap: 8px; row-gap: 6px; padding: 10px; background: var(--surface); border-radius: var(--r-sm); min-width: 0; }
+.as-mtt-ic { grid-area: ic; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: #fff; flex: none; }
+.as-mtt-ic svg { width: 13px; height: 13px; display: block; }
+.as-mtt-name { grid-area: name; font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.as-mtt-val { grid-area: val; font-size: 15px; font-weight: 800; color: var(--text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.as-mtt-val.is-down { color: var(--danger); }
+.as-mtt-empty { text-align: center; font-size: 13px; padding: 22px 0; }
+
 /* 手机端低频分析卡整行折叠条：PC/平板隐藏，仅 ≤640 由 JS 注入后显形 */
 .as-collapse-bar { display: none; }
 .as-onboarding[hidden] { display: none; }
@@ -1671,6 +1689,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   }
   .as-goal__grid b { margin-top: 0; white-space: nowrap; }
   .as-type-pills.asset-type-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  /* 月度各类型合计：手机端隐藏表格（含 scroll-box 空边框），改月份卡片 */
+  #paneMtt > .scroll-box { display: none; }
+  .as-mtt-cards { display: block; }
   .as-type-card .as-card-head { flex-wrap: wrap; }
   .as-type-card .as-card-head h2 { flex: 0 0 auto; }
   .as-type-tip { flex: 1 0 100%; width: 100%; font-size: 11.5px; white-space: normal; }

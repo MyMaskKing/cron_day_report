@@ -9438,10 +9438,11 @@ function renderWallets(list) {
   var tb = document.getElementById('walletTbody');
   var month = (fullReport && fullReport.latestMonth) || '';
   var prevMonth = (fullReport && fullReport.prevMonth) || '';
+  var monthWord = !month || month === curMonth() ? '本月' : Number(month.slice(5, 7)) + '月';
   var curMap = sumWalletMonth(month);
   var prevMap = sumWalletMonth(prevMonth);
   var tag = document.getElementById('walletMonthTag');
-  if (tag) tag.textContent = month ? '（本月金额统计：' + month + '）' : '';
+  if (tag) tag.textContent = month ? '（统计月份：' + month + '）' : '';
   var walletCount = document.getElementById('walletCount');
   var walletCard = document.querySelector('.as-wallet-card');
   var onboarding = document.getElementById('assetOnboarding');
@@ -9481,10 +9482,10 @@ function renderWallets(list) {
     var assetNames = sorted.filter(function(w){ return w.type !== 'credit' && !w.archived; }).map(function(w){ return esc(w.name); });
     var creditNames = sorted.filter(function(w){ return w.type === 'credit' && !w.archived; }).map(function(w){ return esc(w.name); });
     // 本月口径收进问号弹窗：手机端标题不显示月份（.as-formula-month 仅 ≤640 可见，PC 隐藏保持原样）
-    var monthLine = month ? '<div class="as-formula-month">本月金额统计：' + month + '</div>' : '';
+    var monthLine = month ? '<div class="as-formula-month">统计月份：' + month + '</div>' : '';
     formula.innerHTML = monthLine + '<strong>合计方式：</strong>' +
       (assetNames.length ? assetNames.join(' + ') : '普通钱包与投资钱包') + ' − ' +
-      (creditNames.length ? creditNames.join(' + ') : '信用支付负债') + ' = 本月家庭净资产。';
+      (creditNames.length ? creditNames.join(' + ') : '信用支付负债') + ' = ' + monthWord + '家庭净资产。';
   }
 
   if (tb) tb.innerHTML = '';
@@ -9504,8 +9505,8 @@ function renderWallets(list) {
         }
         var amtText = amt != null ? walletMoney(amt) : '—';
         var diffMain = diff == null ? '暂无对比' : walletSigned(diff);
-        // 「本月未录」全文；第三行 chip 可横滑，长文案不再盖按钮，无需手机精简
-        var diffText = diffMain + (unrecorded ? ' · 本月未录' : '');
+        // 「N月未录」全文；第三行 chip 可横滑，长文案不再盖按钮，无需手机精简
+        var diffText = diffMain + (unrecorded ? ' · ' + monthWord + '未录' : '');
         var diffCls = diff == null ? 'is-flat' : (diff > 0 ? 'is-up' : (diff < 0 ? 'is-down' : 'is-flat'));
         var ICO_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
         var ICO_DOTS = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>';
@@ -9850,7 +9851,7 @@ function renderComposition(report, list) {
   }).join('') +
     '<div class="asset-legend-row"><i style="background:var(--danger)"></i><span>信用支付负债</span><b class="is-down">' + assetMoney(Math.abs(report.latest.debt || 0)) + '</b></div>';
 }
-// 月度各类型合计：表头动态（月份 + 各类型 + 净资产），逐月一行，月份倒序；净资产为负标红
+// 月度各类型合计：PC 表格（表头动态，逐月一行）+ 手机卡片（月份标题 + 净资产，两列有值类型磁贴），月份倒序；净资产为负标红
 function renderMonthlyTypeTotals(mtt) {
   var head = document.getElementById('mttHead'), body = document.getElementById('mttBody');
   if (!head || !body) return;
@@ -9868,6 +9869,24 @@ function renderMonthlyTypeTotals(mtt) {
     return '<tr><td data-label="月份">' + row.month + '</td>' + tds +
       '<td data-label="净资产"' + netColor + '>' + fmtMoney(row.net, {frac:2}) + '</td></tr>';
   }).join('') || '<tr><td colspan="' + (types.length + 2) + '" class="muted cell-empty">暂无记录</td></tr>';
+  // 手机端卡片：只渲染该月有记录的类型（totals 非空），信用支付标负债并标红
+  var cards = document.getElementById('mttCards');
+  if (!cards) return;
+  cards.innerHTML = rows.map(function(row){
+    var cells = types.filter(function(t){ return row.totals[t] != null; }).map(function(t){
+      var isCredit = t === 'credit';
+      var label = (TYPE_LABEL[t] || t) + (isCredit ? '（负债）' : '');
+      return '<div class="as-mtt-cell">' +
+        '<span class="as-mtt-ic" style="background:' + TYPE_COLOR[t] + '">' + (TYPE_ICONS[t] || '') + '</span>' +
+        '<span class="as-mtt-name">' + label + '</span>' +
+        '<b class="as-mtt-val' + (isCredit ? ' is-down' : '') + '">' + fmtMoney(row.totals[t], {frac:2}) + '</b></div>';
+    }).join('');
+    var monthLabel = row.month.slice(0, 4) + '年' + Number(row.month.slice(5, 7)) + '月';
+    return '<div class="as-mtt-card">' +
+      '<div class="as-mtt-card__head"><b class="as-mtt-card__month">' + monthLabel + '</b>' +
+        '<span class="as-mtt-card__net' + (row.net < 0 ? ' is-down' : '') + '">净资产 <b>' + fmtMoney(row.net, {frac:2}) + '</b></span></div>' +
+      '<div class="as-mtt-grid">' + cells + '</div></div>';
+  }).join('') || '<div class="muted as-mtt-empty">暂无记录</div>';
 }
 function assetCssVar(name, fallback) {
   var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
