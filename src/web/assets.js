@@ -1520,7 +1520,7 @@ function enhanceInsightNumbers(root) {
         return { kind: 'core', dir: /多赚|重|多存|高|多了/.test(action[1]) ? 'up' : 'down' };
       }
       if (/(?:平均|均值|前一周|上周|上月)[^0-9。；;]{0,18}[（(]?[ ]*$/.test(tail)) return { kind: 'average' };
-      if (/(?:最新|今天收益|本月净资产增加了|按时完成率(?:达到|是))[ ]*$/.test(tail)) return { kind: 'latest' };
+      if (/(?:最新|今天收益|(?:本月|[0-9]+月)净资产增加了|按时完成率(?:达到|是))[ ]*$/.test(tail)) return { kind: 'latest' };
       return { kind: 'secondary' };
     }
     function apply(b, result) {
@@ -4044,7 +4044,10 @@ bindModal();
     }
     if (subEl && r0.netWorthChange != null) {
       var ch = r0.netWorthChange;
-      var chDesc = ch > 0 ? ('本月多了 ¥' + fmtMoney(ch)) : (ch < 0 ? ('本月少了 ¥' + fmtMoney(Math.abs(ch))) : '本月基本持平');
+      var lm = r0.latestMonth || '';
+      var monthWord = !lm || lm === new Date(Date.now() + 8*3600*1000).toISOString().slice(0, 7)
+        ? '本月' : Number(lm.slice(5, 7)) + '月';
+      var chDesc = ch > 0 ? (monthWord + '多了 ¥' + fmtMoney(ch)) : (ch < 0 ? (monthWord + '少了 ¥' + fmtMoney(Math.abs(ch))) : monthWord + '基本持平');
       var debtTxt = totalAD > 0 && debt > 0 ? (' · 负债占 ' + (debt / totalAD * 100).toFixed(1) + '%') : '';
       subEl.textContent = chDesc + debtTxt;
       dashSummary.assetTxt = chDesc;
@@ -9564,14 +9567,16 @@ function renderSummary(report, goal, year) {
   if (window.MoneyMask) window.MoneyMask.setText(sNetEl, assetMoney(report.latest.netWorth));
   else if (sNetEl) sNetEl.textContent = assetMoney(report.latest.netWorth);
   var latestMonth = report.latestMonth || '';
+  var monthWord = !latestMonth || latestMonth === curMonth()
+    ? '本月'
+    : Number(latestMonth.slice(5, 7)) + '月';
   document.getElementById('sMonth').textContent = latestMonth
     ? latestMonth.slice(0, 4) + '年' + Number(latestMonth.slice(5, 7)) + '月数据'
     : '—';
   var chgLabelEl = document.getElementById('sChgLabel');
-  if (chgLabelEl) {
-    chgLabelEl.textContent = !latestMonth ? '本月'
-      : (latestMonth === curMonth() ? '本月' : Number(latestMonth.slice(5, 7)) + '月');
-  }
+  if (chgLabelEl) chgLabelEl.textContent = monthWord;
+  var aiCurLabel = document.getElementById('aiCurLabel');
+  if (aiCurLabel) aiCurLabel.textContent = monthWord + '增加';
 
   var series = report.savingSeries || [];
   var changes = validChanges(series);
@@ -9625,12 +9630,12 @@ function renderSummary(report, goal, year) {
   } else if (latestChange < 0) {
     // 本月减少：hero 即本月变化（红），无对比条
     setHero(latestChange, 'bad');
-    setVerdict('本月净资产减少', 'bad');
+    setVerdict(monthWord + '净资产减少', 'bad');
     if (elBars) elBars.style.display = 'none';
   } else if (avg6 == null) {
     // 有本月变化但历史不足 6 月：只呈现本月，暂不对比
     setHero(latestChange, latestChange > 0 ? 'good' : 'flat');
-    setVerdict('已记录本月变化', 'flat');
+    setVerdict('已记录' + monthWord + '变化', 'flat');
     if (elBars) elBars.style.display = 'none';
   } else {
     // 同单位金额可比例：单轨紫条（本月值）+ 橙色均值刻度
@@ -9657,17 +9662,17 @@ function renderSummary(report, goal, year) {
   if (note) {
     var msg = '—';
     if (latestChange == null) {
-      msg = '至少连续录入两个月的钱包余额，才能看出本月变化。';
+      msg = '至少连续录入两个月的钱包余额，才能看出' + monthWord + '变化。';
     } else if (latestChange < 0) {
-      msg = '本月净资产比上月少了 ' + assetMoney(Math.abs(latestChange)) + '，建议看看是哪里花多了，还是有钱包漏录了。';
+      msg = monthWord + '净资产比上月少了 ' + assetMoney(Math.abs(latestChange)) + '，建议看看是哪里花多了，还是有钱包漏录了。';
     } else if (avg6 == null) {
-      msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，再录几个月，就能和近 6 个月的平均水平对比了。';
+      msg = monthWord + '净资产增加了 ' + assetMoney(latestChange) + '，再录几个月，就能和近 6 个月的平均水平对比了。';
     } else if (latestChange === 0) {
-      msg = '本月净资产和上月一样多。';
+      msg = monthWord + '净资产和上月一样多。';
     } else if (diff6 >= 0) {
-      msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）多存了 ' + assetMoney(diff6) + '。';
+      msg = monthWord + '净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）多存了 ' + assetMoney(diff6) + '。';
     } else {
-      msg = '本月净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）少存了 ' + assetMoney(Math.abs(diff6)) + '，可以看看这个月是不是有大额支出。';
+      msg = monthWord + '净资产增加了 ' + assetMoney(latestChange) + '，比近 6 个月平均水平（' + signedMoney(avg6) + '）少存了 ' + assetMoney(Math.abs(diff6)) + '，可以看看' + monthWord + '是不是有大额支出。';
     }
     note.textContent = msg;
     note.className = 'as-insight-msg tone-' + (latestChange < 0 || (diff6 != null && diff6 < 0) ? 'down' : (diff6 > 0 || latestChange > 0 ? 'up' : 'flat'));

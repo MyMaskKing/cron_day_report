@@ -1518,11 +1518,11 @@ function assetPage(user) {
               <button class="jn-sm__more" id="aaEntry" type="button">${ICO_NOTE}月度复盘</button>
             </span>
           </div>
-          <p class="as-insight-msg" id="aiNote">正在整理本月资产变化…</p>
+          <p class="as-insight-msg" id="aiNote">正在整理资产变化…</p>
           <div id="aiTrendDetails" hidden>
             <span id="aiVs6" class="jn-sm__num" data-base-class="jn-sm__num">—</span>
             <div class="jn-sm__bars jn-sm__bars--single" id="aiBars">
-              <div class="jn-sm-bar__top"><span class="l">本月增加</span><span class="v" id="aiCurVal">—</span></div>
+              <div class="jn-sm-bar__top"><span class="l" id="aiCurLabel">本月增加</span><span class="v" id="aiCurVal">—</span></div>
               <div class="jn-sm-bar__top"><span class="l">近6个月平均每月</span><span class="v" id="aiAvg6" data-base-class="v">—</span></div>
               <div class="jn-sm-bar__track jn-sm-bar__track--ref">
                 <i class="jn-sm-bar__fill jn-sm-bar__fill--cur" id="aiCurFill" style="width:0%"></i>
