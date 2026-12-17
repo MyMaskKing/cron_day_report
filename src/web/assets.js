@@ -3238,7 +3238,7 @@ function openMarkdownViewer(title, md, opts) {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>');
     setupMobileCollapse('.as-records-card', '月度明细',
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>', 'asRecordsSummary');
-    // 资产：年度目标手机端默认折叠（圆环常显，右侧目标/还差/最新月份按需展开）；折叠 CSS 仅在手机 MQ，PC 不受影响
+    // 资产：年度目标手机端默认折叠（圆环常显，右侧目标/还差按需展开）；折叠 CSS 仅在手机 MQ，PC 不受影响
     var asGoal = document.querySelector('.as-goal');
     if (asGoal) {
       asGoal.classList.add('pd-m-collapsed');
@@ -9563,7 +9563,15 @@ function renderSummary(report, goal, year) {
   // 接入公共金额脱敏：有 MoneyMask 走 setText（保留显/隐状态），兜底直接写文本
   if (window.MoneyMask) window.MoneyMask.setText(sNetEl, assetMoney(report.latest.netWorth));
   else if (sNetEl) sNetEl.textContent = assetMoney(report.latest.netWorth);
-  document.getElementById('sMonth').textContent = report.latestMonth || '—';
+  var latestMonth = report.latestMonth || '';
+  document.getElementById('sMonth').textContent = latestMonth
+    ? latestMonth.slice(0, 4) + '年' + Number(latestMonth.slice(5, 7)) + '月数据'
+    : '—';
+  var chgLabelEl = document.getElementById('sChgLabel');
+  if (chgLabelEl) {
+    chgLabelEl.textContent = !latestMonth ? '本月'
+      : (latestMonth === curMonth() ? '本月' : Number(latestMonth.slice(5, 7)) + '月');
+  }
 
   var series = report.savingSeries || [];
   var changes = validChanges(series);

@@ -1474,7 +1474,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   border-radius: var(--r-lg);
 }
 .as-hero__main { flex: 1; min-width: 0; }
-.as-hero__meta { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.as-hero__meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.as-hero__month { background: var(--brand-tint); color: var(--brand-text); border: 1px solid var(--brand-border); border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; line-height: 1.5; }
 .as-hero__val { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; flex-wrap: wrap; }
 .as-hero__num { font-size: 42px; font-weight: 850; line-height: 1.15; letter-spacing: -.5px; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .as-hero__change { display: inline-flex; align-items: baseline; gap: 5px; background: var(--surface-2); border-radius: 999px; padding: 4px 11px; }
@@ -1504,7 +1505,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-goal__center b { font-size: 20px; font-weight: 850; color: var(--brand-text); font-variant-numeric: tabular-nums; }
 .as-goal__edit { font-size: 12.5px; color: var(--muted); font-weight: 600; cursor: pointer; }
 .as-goal__edit:hover:not(:active) { color: var(--brand-strong); }
-.as-goal__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 6px; font-size: 11px; width: 100%; text-align: center; }
+.as-goal__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; font-size: 11px; width: 100%; text-align: center; }
 .as-goal__grid span { color: var(--muted); display: block; line-height: 1.3; }
 .as-goal__grid b { display: block; color: var(--text-strong); font-size: 12.5px; margin-top: 2px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; word-break: break-word; }
 
@@ -1644,7 +1645,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-topbar { padding: 10px 14px; margin-bottom: 10px; }
   .as-hero { flex-direction: column; align-items: stretch; gap: 14px; padding: 14px; margin-bottom: 10px; }
   .as-hero__num { font-size: 34px; }
-  /* 手机端目标区：圆环在左，标题与「目标/还差/最新月份」三列在右（左对齐） */
+  /* 手机端目标区：圆环在左，标题与「目标/还差」两列在右（左对齐） */
   .as-goal {
     width: 100%; border-left: 0; border-top: 1px solid var(--th-border);
     padding-left: 0; padding-top: 12px;

@@ -1444,10 +1444,10 @@ function assetPage(user) {
     <!-- 2. Hero 净资产看板：净资产大数字 + 资产/负债 Pill + 年度目标（id 全保留，渲染层零改动）-->
     <div class="card as-hero">
       <div class="as-hero__main">
-        <div class="as-hero__meta">净资产（元）· 资产合计 − 负债</div>
+        <div class="as-hero__meta"><span class="as-hero__month" id="sMonth">—</span><span>净资产（元）· 资产合计 − 负债</span></div>
         <div class="as-hero__val">
           <span class="as-hero__num js-money-mask" id="sNet">¥0</span>
-          <span class="as-hero__change"><span id="sChange" data-base-class="as-hero__chg">+¥0</span><span class="as-hero__chg-label">本月</span></span>
+          <span class="as-hero__change"><span id="sChange" data-base-class="as-hero__chg">+¥0</span><span class="as-hero__chg-label" id="sChgLabel">本月</span></span>
         </div>
         <div class="as-hero__pills">
           <div class="as-pill"><div class="as-pill__l">资产合计</div><div class="as-pill__v as-pill__v--assets js-money-mask" id="sAssets">¥0</div></div>
@@ -1466,7 +1466,6 @@ function assetPage(user) {
         <div class="as-goal__grid">
           <div><span>目标</span><b id="goalTarget">—</b></div>
           <div><span>距目标还差</span><b id="goalLeft">—</b></div>
-          <div><span>最新月份</span><b id="sMonth">—</b></div>
         </div>
       </div>
     </div>
