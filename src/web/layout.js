@@ -1503,8 +1503,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-pill__v--assets { color: #f97316; }
 .as-pill__v--debt { color: var(--danger); }
 
-/* 年度目标：环形进度（环在上、标题居中、三格在下）；asset-metric--goal 保留供 JS closest 绑定点击 */
-.as-goal { flex: none; width: 268px; border-left: 1px solid var(--th-border); padding-left: 24px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+/* 年度目标：环形进度（环在上、标题居中、三格在下）；只有小标题旁的编辑图标可打开设置 */
+.as-goal { flex: none; width: 268px; border-left: 1px solid var(--th-border); padding-left: 24px; display: flex; flex-direction: column; align-items: center; gap: 9px; }
 .as-goal__ring { position: relative; width: 108px; height: 108px; flex: none; }
 .as-goal__svg { width: 108px; height: 108px; transform: rotate(-90deg); display: block; }
 .as-goal__track { fill: none; stroke: var(--brand-border); stroke-width: 9; }
@@ -1512,8 +1512,17 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-goal__ring.is-achieved .as-goal__fill { stroke: var(--ok); }
 .as-goal__center { position: absolute; inset: 0; display: grid; place-items: center; }
 .as-goal__center b { font-size: 20px; font-weight: 850; color: var(--brand-text); font-variant-numeric: tabular-nums; }
-.as-goal__edit { font-size: 12.5px; color: var(--muted); font-weight: 600; cursor: pointer; }
-.as-goal__edit:hover:not(:active) { color: var(--brand-strong); }
+.as-goal__head { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 0; }
+.as-goal__edit { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.as-goal__edit-btn {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.as-goal__edit-btn svg { display: block; width: 13px; height: 13px; }
+.as-goal__edit-btn:hover:not(:active) { background: var(--brand-tint); color: var(--brand-text); }
+/* 视觉 22px，::before 隐形热区扩到 32px（WCAG 2.5.8） */
+.as-goal__edit-btn::before { content: ''; position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); }
 .as-goal__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; font-size: 11px; width: 100%; text-align: center; }
 .as-goal__grid span { color: var(--muted); display: block; line-height: 1.3; }
 .as-goal__grid b { display: block; color: var(--text-strong); font-size: 12.5px; margin-top: 2px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; word-break: break-word; }
@@ -1756,7 +1765,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-goal__ring { grid-column: 1; grid-row: 1 / -1; justify-self: center; }
   .as-goal__ring, .as-goal__svg { width: 68px; height: 68px; }
   .as-goal__center b { font-size: 14px; }
-  .as-goal__edit { grid-column: 2; grid-row: 1; justify-self: start; text-align: left; }
+  .as-goal__head { grid-column: 2; grid-row: 1; justify-self: start; text-align: left; }
   .as-goal .pd-toggle-btn { grid-column: 2; grid-row: 2; justify-self: start; }
   .as-goal__grid {
     grid-column: 2; grid-row: 3; width: 100%; text-align: left;
@@ -2484,9 +2493,6 @@ tr:has(.dropdown-menu.show) { position: relative; z-index: 60; }
 .asset-metric:last-child { padding-bottom: 0; border-bottom: 0; }
 .asset-metric span { color: var(--muted); min-width: 0; }
 .asset-metric b { text-align: right; color: var(--text-strong); font-variant-numeric: tabular-nums; }
-.asset-metric--goal { cursor: pointer; }
-.asset-goal-edit { cursor: pointer; }
-.asset-metric--goal:hover:not(:active) .asset-goal-edit, .asset-goal-edit:hover:not(:active) { color: var(--brand-strong); }
 .asset-type-pills { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 10px; margin-top: 14px; }
 .asset-type-pill { border: 1px solid var(--border); background: var(--surface-2); border-radius: 14px; padding: 11px; min-width: 0; }
 .asset-type-pill__num { display: block; color: var(--text-strong); font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

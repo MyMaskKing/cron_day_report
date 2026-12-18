@@ -1454,7 +1454,7 @@ function assetPage(user) {
           <div class="as-pill"><div class="as-pill__l">负债（信用支付）</div><div class="as-pill__v as-pill__v--debt js-money-mask" id="sDebt">¥0</div></div>
         </div>
       </div>
-      <div class="as-goal asset-metric--goal">
+      <div class="as-goal">
         <div class="as-goal__ring" id="goalProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <svg class="as-goal__svg" viewBox="0 0 108 108" aria-hidden="true">
             <circle class="as-goal__track" cx="54" cy="54" r="46"/>
@@ -1462,7 +1462,12 @@ function assetPage(user) {
           </svg>
           <div class="as-goal__center"><b id="goalPercent">—</b></div>
         </div>
-        <span id="goalEdit" class="as-goal__edit" role="button" tabindex="0" title="点击调整年度目标">年度目标净资产</span>
+        <span class="as-goal__head">
+          <span id="goalEdit" class="as-goal__edit">年度目标净资产</span>
+          <button type="button" class="as-goal__edit-btn" id="goalEditBtn" title="设置年度存钱目标" aria-label="设置年度存钱目标">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          </button>
+        </span>
         <div class="as-goal__grid">
           <div><span>目标</span><b id="goalTarget">—</b></div>
           <div><span>距目标还差</span><b id="goalLeft">—</b></div>

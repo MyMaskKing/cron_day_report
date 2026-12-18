@@ -3252,7 +3252,10 @@ function openMarkdownViewer(title, md, opts) {
         var col = asGoal.classList.toggle('pd-m-collapsed');
         gBtn.textContent = col ? '目标详情 ▾' : '收起详情 ▴';
       });
-      if (gEdit && gEdit.parentNode) gEdit.parentNode.insertBefore(gBtn, gEdit.nextSibling);
+      if (gEdit && gEdit.parentNode && gEdit.parentNode.parentNode) {
+        var gHead = gEdit.parentNode;
+        gHead.parentNode.insertBefore(gBtn, gHead.nextSibling);
+      }
     }
     if (fullReport && fullReport.byTypeTotal) renderTypeTotal(fullReport.byTypeTotal);
     var recordsSummaryNow = document.getElementById('asRecordsSummary');
@@ -10278,14 +10281,8 @@ function openGoalModal() {
     } catch(e){ alertModal(e.message, {ok:false}); }
   });
 }
-var goalEdit = document.getElementById('goalEdit');
-var goalMetric = goalEdit ? goalEdit.closest('.asset-metric--goal') : null;
-if (goalMetric) goalMetric.addEventListener('click', openGoalModal);
-if (goalEdit) {
-  goalEdit.addEventListener('keydown', function(e){
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openGoalModal(); }
-  });
-}
+var goalEditBtn = document.getElementById('goalEditBtn');
+if (goalEditBtn) goalEditBtn.addEventListener('click', openGoalModal);
 
 // 时间筛选（按月，默认最近 12 个月）
 function initAssetFilter() {
