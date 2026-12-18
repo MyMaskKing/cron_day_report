@@ -174,9 +174,9 @@ const BASE_CSS = `
   --faint: #8e95a8;         /* 完成删除线/最弱 */
   --surface: #fbfbfd;       /* 中性偏冷柔和白(非纯白不刺眼、不带黄): 弹窗/菜单/卡片 */
   --surface-2: #f4f4f8;     /* 次级容器: root 行/面包屑 */
-  --surface-group: #eef4f8; /* 钱包所属人分组：浅蓝灰，PC/手机共用 */
-  --surface-group-border: #dfe8ef;
-  --wallet-tile-bg: #fcfdfe;
+  --surface-group: #f2eff6; /* 钱包所属人分组：低饱和浅紫，PC/手机共用 */
+  --surface-group-border: #e7e2ec;
+  --wallet-tile-bg: #fdfcfe;
   --surface-3: #f6f6fa;     /* 统计条 */
   --surface-done: #f3f3f7;  /* 已完成卡片底 */
   --card-glass: rgba(255,255,255,.72);   /* 玻璃卡片底 */
@@ -267,9 +267,9 @@ const BASE_CSS = `
   --faint: #8288a8;
   --surface: #22242e;
   --surface-2: #292c38;
-  --surface-group: #292c38;
-  --surface-group-border: #363a47;
-  --wallet-tile-bg: #2c2f3a;
+  --surface-group: #24222f;
+  --surface-group-border: #373346;
+  --wallet-tile-bg: #2b2e3a;
   --surface-3: #262936;
   --surface-done: #20222d;
   --card-glass: rgba(34,36,46,.72);
@@ -354,9 +354,9 @@ const BASE_CSS = `
   --faint: #8f8466;
   --surface: #faf6ea;
   --surface-2: #f3eddb;
-  --surface-group: #f3eddb;
-  --surface-group-border: #e0dbcf;
-  --wallet-tile-bg: #faf7ef;
+  --surface-group: #eee7d6;
+  --surface-group-border: #ddd2bd;
+  --wallet-tile-bg: #faf6ea;
   --surface-3: #f5f0e0;
   --surface-done: #f5efe0;
   --card-glass: rgba(250,246,234,.72);
