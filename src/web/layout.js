@@ -1638,11 +1638,12 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 .as-wallet-cols + .as-wallet-group { margin-top: 2px; }
 .as-wallet-group__month, .as-wallet-group__sep { display: none; }
+.as-wallet-group__person { display: none; }
 .as-wallet-group__month { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .as-wallet-group b { color: var(--text-strong); font-size: 14px; font-weight: 800; min-width: 0; overflow-wrap: anywhere; }
 .as-wallet-group__manage { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; padding: 4px 6px; cursor: pointer; }
 .as-wallet-group__manage:hover:not(:active) { color: var(--brand-text); text-decoration: underline; }
-/* PC：同一人的钱包合并为一个浅底容器，内部用分隔线，不再每人一串独立灰块 */
+/* 所属人分组容器：手机保留浅蓝灰卡片；PC 在下方媒体查询中去掉整块底板 */
 .as-wallet-group__body {
   overflow: hidden; border: 1px solid var(--surface-group-border); border-radius: var(--r-md);
   background: var(--surface-group);
@@ -1654,6 +1655,25 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-wallet-delta.is-up .as-wallet-chip,
   .as-wallet-delta.is-down .as-wallet-chip,
   .as-wallet-delta.is-flat .as-wallet-chip { background: transparent; }
+  /* PC 宽屏不铺整块浅色：组标题、留白与分隔线负责分组，避免后台表格感 */
+  .as-wallet-list { gap: 0; }
+  .as-wallet-cols { padding: 0 8px 8px; border-bottom: 1px solid var(--border); }
+  .as-wallet-group { margin-top: 16px; padding: 0 8px 7px; column-gap: 8px; }
+  .as-wallet-group b { font-size: 13.5px; }
+  .as-wallet-group__person {
+    display: grid; place-items: center; flex: none; width: 22px; height: 22px;
+    border: 1px solid var(--border); border-radius: 50%;
+    background: var(--surface-2); color: var(--muted);
+  }
+  .as-wallet-group__person svg { display: block; width: 13px; height: 13px; }
+  .as-wallet-cols + .as-wallet-group { margin-top: 10px; }
+  .as-wallet-group__body { overflow: visible; border: 0; border-radius: 0; background: transparent; }
+  .as-wallet-group__body .as-wallet-row { padding-left: 8px; padding-right: 8px; }
+  .as-wallet-group__body .as-wallet-row:last-child { border-bottom: 1px solid var(--border); }
+  .as-wallet-total {
+    margin-top: 6px; padding: 14px 8px; border: 0; border-top: 1px solid var(--border-strong);
+    border-radius: 0; background: transparent;
+  }
 }
 .as-wallet-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 22px 0; }
 /* 手机磁贴增强元素：PC 端一律隐藏，保持上面的原始行渲染不变（切换只在 ≤640 媒体查询内进行） */

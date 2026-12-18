@@ -9514,7 +9514,8 @@ function renderWallets(list) {
         var monthLabel = month
           ? '<span class="as-wallet-group__month">' + esc(month) + '</span><span class="as-wallet-group__sep" aria-hidden="true">·</span>'
           : '';
-        return '<div class="as-wallet-group">' + monthLabel + '<b>' + esc(g.name) + '</b>' + manage + '</div>' +
+        var personIcon = '<span class="as-wallet-group__person" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>';
+        return '<div class="as-wallet-group">' + monthLabel + personIcon + '<b>' + esc(g.name) + '</b>' + manage + '</div>' +
           '<div class="as-wallet-group__body">' + g.items.map(function(w){
         var amt = curMap[w.id];
         var prev = prevMap[w.id];
