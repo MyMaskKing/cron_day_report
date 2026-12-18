@@ -1652,7 +1652,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 .as-wallet-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 22px 0; }
 /* 手机磁贴增强元素：PC 端一律隐藏，保持上面的原始行渲染不变（切换只在 ≤640 媒体查询内进行） */
-.as-wallet-ic, .as-w-more, .as-w-btn-ic { display: none; }
+.as-wallet-ic, .as-w-btn-ic { display: none; }
+/* 提高特异性压过后段全局 .dropdown 的 display，避免 PC 出现无图标空的更多按钮；手机 MQ 再单独显示 */
+.as-wallet-list .as-wallet-row .as-w-more { display: none; }
 .as-w-btn-tx { display: inline; }
 /* 手机端专用：问号弹窗内月份行，PC 默认隐藏（PC 标题仍显示月份） */
 .as-formula-month { display: none; }
@@ -1833,7 +1835,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-wallet-list .as-wallet-row .as-w-rec,
   .as-wallet-list .as-wallet-row .as-w-edit,
   .as-wallet-list .as-wallet-row .as-w-logs { display: none; }
-  .as-w-more { display: inline-block; }
+  .as-wallet-list .as-wallet-row .as-w-more { display: inline-block; }
   .as-w-btn-ic { display: grid; place-items: center; }
   .as-w-btn-tx { display: none; }
   /* 第三行只剩三点菜单一个方块钮，环比文字拿到整行宽度 */
