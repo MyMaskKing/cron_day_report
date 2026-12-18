@@ -9553,7 +9553,8 @@ function renderWallets(list) {
         return '<div class="as-wallet-row' + (w.archived ? ' is-archived' : '') + '">' +
           '<div class="as-wallet-main"><span class="as-wallet-dot" style="background:' + TYPE_COLOR[w.type] + '"></span>' +
             '<span class="' + icCls + '" style="background:' + TYPE_COLOR[w.type] + '"' + icClick + '>' + (TYPE_ICONS[w.type] || '') + '</span>' +
-            '<span class="as-wallet-name">' + esc(w.name) + (w.archived ? ' <span class="tag">已封存</span>' : '') + '</span></div>' +
+            '<span class="as-wallet-id"><span class="as-wallet-name">' + esc(w.name) + (w.archived ? ' <span class="tag">已封存</span>' : '') + '</span>' +
+            '<span class="as-wallet-type">' + esc(TYPE_LABEL[w.type] || w.type) + '</span></span></div>' +
           '<div class="as-wallet-money">' + amtText + '</div>' +
           '<div class="as-wallet-delta ' + diffCls + '"><span class="as-wallet-chip">' + diffText + '</span></div>' +
           '<div class="as-wallet-ops">' + ops + '</div></div>';
@@ -9973,6 +9974,7 @@ function openRecModal(id, type, month, preset, editId) {
   var w = wallets.filter(function(x){return x.id===id;})[0];
   preset = preset || {};
   // 与全站日历选择器保持一致；资产记录按月保存
+  var typeMeta = '<p class="as-rec-wallet-type">钱包类型：<b>' + esc(TYPE_LABEL[type] || type) + '</b></p>';
   var monthField = '<label for="fMonth">月份</label><input id="fMonth" type="month" value="' + month + '">';
   var fields = type === 'investment'
     ? '<label for="fTotal">当前总资产(元)</label><input id="fTotal" type="number" step="0.01" value="' + (preset.total != null ? preset.total : '') + '">' +
@@ -9985,7 +9987,7 @@ function openRecModal(id, type, month, preset, editId) {
     ? '<div style="margin-top:12px;"><button class="btn" id="recConfirm">保存</button> <button class="btn gray" onclick="closeModal()">取消</button></div>'
     : '<div style="margin-top:12px;"><button class="btn" id="recConfirm">保存</button> <button class="btn gray" id="recContinue">连续录入</button> <button class="btn gray" onclick="closeModal()">取消</button></div>';
   openModal(editId ? '修改 · ' + w.name + ' (' + month + ')' : '录入 · ' + w.name,
-    monthField + fields +
+    typeMeta + monthField + fields +
     '<p class="msg ok" id="recSavedHint" style="display:none;margin:8px 0 0;">已保存，可继续录入下一条</p>' +
     actions, null, true);
   if (type === 'investment') {

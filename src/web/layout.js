@@ -174,9 +174,9 @@ const BASE_CSS = `
   --faint: #8e95a8;         /* 完成删除线/最弱 */
   --surface: #fbfbfd;       /* 中性偏冷柔和白(非纯白不刺眼、不带黄): 弹窗/菜单/卡片 */
   --surface-2: #f4f4f8;     /* 次级容器: root 行/面包屑 */
-  --surface-group: #f2eff6; /* 钱包所属人分组：低饱和浅紫，PC/手机共用 */
-  --surface-group-border: #e7e2ec;
-  --wallet-tile-bg: #fdfcfe;
+  --surface-group: #eef4f8; /* 钱包所属人分组：浅蓝灰，PC/手机共用 */
+  --surface-group-border: #dfe8ef;
+  --wallet-tile-bg: #fcfdfe;
   --surface-3: #f6f6fa;     /* 统计条 */
   --surface-done: #f3f3f7;  /* 已完成卡片底 */
   --card-glass: rgba(255,255,255,.72);   /* 玻璃卡片底 */
@@ -267,9 +267,9 @@ const BASE_CSS = `
   --faint: #8288a8;
   --surface: #22242e;
   --surface-2: #292c38;
-  --surface-group: #24222f;
-  --surface-group-border: #373346;
-  --wallet-tile-bg: #2b2e3a;
+  --surface-group: #292c38;
+  --surface-group-border: #363a47;
+  --wallet-tile-bg: #2c2f3a;
   --surface-3: #262936;
   --surface-done: #20222d;
   --card-glass: rgba(34,36,46,.72);
@@ -354,9 +354,9 @@ const BASE_CSS = `
   --faint: #8f8466;
   --surface: #faf6ea;
   --surface-2: #f3eddb;
-  --surface-group: #eee7d6;
-  --surface-group-border: #ddd2bd;
-  --wallet-tile-bg: #faf6ea;
+  --surface-group: #f3eddb;
+  --surface-group-border: #e0dbcf;
+  --wallet-tile-bg: #faf7ef;
   --surface-3: #f5f0e0;
   --surface-done: #f5efe0;
   --card-glass: rgba(250,246,234,.72);
@@ -1610,8 +1610,10 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   border-radius: var(--r-md); background: var(--surface-soft, var(--surface-2));
 }
 .as-wallet-main { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.as-wallet-id { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1; }
 .as-wallet-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .as-wallet-name { font-size: 13.5px; font-weight: 700; color: var(--text-strong); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-wallet-type { flex: none; color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .as-wallet-money { font-size: 13.5px; font-weight: 800; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .as-wallet-delta { font-size: 12px; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .as-wallet-delta.is-up { color: var(--ok-text); }
@@ -1624,7 +1626,10 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-wallet-ops { display: flex; align-items: center; justify-content: flex-end; gap: 5px; flex-wrap: wrap; }
 .as-wallet-ops .btn { margin: 0; padding: 4px 10px; font-size: 12px; }
 .as-wallet-row.is-archived .as-wallet-name, .as-wallet-row.is-archived .as-wallet-money { color: var(--muted); }
-.as-wallet-total { background: var(--brand-tint); font-weight: 800; }
+.as-wallet-total { background: var(--surface-group); border: 1px solid var(--surface-group-border); font-weight: 800; }
+/* 录入余额时的钱包类型上下文：只读文字，不在记录弹窗里修改钱包定义 */
+.as-rec-wallet-type { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; }
+.as-rec-wallet-type b { color: var(--text-strong); font-weight: 700; }
 /* 所属人分组头：PC 只显示人名；手机由 MQ 显示「统计月 · 人名」。手机两列磁贴间跨两列 */
 .as-wallet-group {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px;
@@ -1805,6 +1810,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
     background: var(--wallet-tile-bg); border: 1px solid var(--surface-group-border); border-radius: var(--r-md);
   }
   .as-wallet-main { grid-area: main; gap: 7px; }
+  .as-wallet-id { flex-direction: column; align-items: stretch; gap: 2px; }
+  .as-wallet-type { font-size: 11px; line-height: 1.2; }
   .as-wallet-dot { display: none; }
   /* 与「钱都放在哪」类型卡 .asset-type-ic 同一套图标语言：TYPE_COLOR 彩底 + color:#fff 令 currentColor 描边变白；
      尺寸对齐其手机规格 26px / svg 13px（≤360 同缩 24px），保证两处同名类型图标观感一致 */
@@ -1859,7 +1866,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: none;
     align-items: center; gap: 10px; padding: 11px 14px;
-    border: 1px solid var(--brand-border); border-radius: var(--r-md);
+    background: var(--surface-group);
+    border: 1px solid var(--surface-group-border); border-radius: var(--r-md);
   }
   .as-wallet-total .as-wallet-main,
   .as-wallet-total .as-wallet-money,
