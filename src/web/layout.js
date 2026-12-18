@@ -174,7 +174,6 @@ const BASE_CSS = `
   --faint: #8e95a8;         /* 完成删除线/最弱 */
   --surface: #fbfbfd;       /* 中性偏冷柔和白(非纯白不刺眼、不带黄): 弹窗/菜单/卡片 */
   --surface-2: #f4f4f8;     /* 次级容器: root 行/面包屑 */
-  --surface-group: #f3f4f6; /* 钱包所属人分组：雾灰区块 */
   --surface-group-border: #e4e7ec;
   --wallet-tile-bg: #fdfdfe;
   --surface-3: #f6f6fa;     /* 统计条 */
@@ -267,7 +266,6 @@ const BASE_CSS = `
   --faint: #8288a8;
   --surface: #22242e;
   --surface-2: #292c38;
-  --surface-group: #262832;
   --surface-group-border: #363a47;
   --wallet-tile-bg: #2c2f3a;
   --surface-3: #262936;
@@ -354,7 +352,6 @@ const BASE_CSS = `
   --faint: #8f8466;
   --surface: #faf6ea;
   --surface-2: #f3eddb;
-  --surface-group: #f0ede5;
   --surface-group-border: #e0dbcf;
   --wallet-tile-bg: #faf7ef;
   --surface-3: #f5f0e0;
@@ -1640,7 +1637,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 /* PC：同一人的钱包合并为一个浅底容器，内部用分隔线，不再每人一串独立灰块 */
 .as-wallet-group__body {
   overflow: hidden; border: 1px solid var(--surface-group-border); border-radius: var(--r-md);
-  background: var(--surface-group);
+  background: var(--surface-2);
 }
 .as-wallet-group__body .as-wallet-row { background: transparent; border-radius: 0; }
 .as-wallet-group__body .as-wallet-row + .as-wallet-row { border-top: 1px solid var(--border); }
@@ -1780,13 +1777,13 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-wallet-list .as-wallet-cols { display: none; }
   .as-wallet-list .as-wallet-group {
     margin: 14px 0 0; padding: 11px 12px 9px;
-    background: var(--surface-group); border: 1px solid var(--surface-group-border); border-bottom: 0;
+    background: var(--surface-2); border: 1px solid var(--surface-group-border); border-bottom: 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
   }
   .as-wallet-list .as-wallet-group__body {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
     padding: 0 10px 10px; overflow: visible;
-    background: var(--surface-group); border: 1px solid var(--surface-group-border); border-top: 0;
+    background: var(--surface-2); border: 1px solid var(--surface-group-border); border-top: 0;
     border-radius: 0 0 var(--r-lg) var(--r-lg);
   }
   .as-wallet-list .as-wallet-group__month,
