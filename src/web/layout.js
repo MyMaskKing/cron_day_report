@@ -174,8 +174,9 @@ const BASE_CSS = `
   --faint: #8e95a8;         /* 完成删除线/最弱 */
   --surface: #fbfbfd;       /* 中性偏冷柔和白(非纯白不刺眼、不带黄): 弹窗/菜单/卡片 */
   --surface-2: #f4f4f8;     /* 次级容器: root 行/面包屑 */
-  --surface-group-border: #e4e7ec;
-  --wallet-tile-bg: #fdfdfe;
+  --surface-group: #eef4f8; /* 钱包所属人分组：浅蓝灰，PC/手机共用 */
+  --surface-group-border: #dfe8ef;
+  --wallet-tile-bg: #fcfdfe;
   --surface-3: #f6f6fa;     /* 统计条 */
   --surface-done: #f3f3f7;  /* 已完成卡片底 */
   --card-glass: rgba(255,255,255,.72);   /* 玻璃卡片底 */
@@ -266,6 +267,7 @@ const BASE_CSS = `
   --faint: #8288a8;
   --surface: #22242e;
   --surface-2: #292c38;
+  --surface-group: #292c38;
   --surface-group-border: #363a47;
   --wallet-tile-bg: #2c2f3a;
   --surface-3: #262936;
@@ -352,6 +354,7 @@ const BASE_CSS = `
   --faint: #8f8466;
   --surface: #faf6ea;
   --surface-2: #f3eddb;
+  --surface-group: #f3eddb;
   --surface-group-border: #e0dbcf;
   --wallet-tile-bg: #faf7ef;
   --surface-3: #f5f0e0;
@@ -1637,7 +1640,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 /* PC：同一人的钱包合并为一个浅底容器，内部用分隔线，不再每人一串独立灰块 */
 .as-wallet-group__body {
   overflow: hidden; border: 1px solid var(--surface-group-border); border-radius: var(--r-md);
-  background: var(--surface-2);
+  background: var(--surface-group);
 }
 .as-wallet-group__body .as-wallet-row { background: transparent; border-radius: 0; }
 .as-wallet-group__body .as-wallet-row + .as-wallet-row { border-top: 1px solid var(--border); }
@@ -1771,19 +1774,19 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   /* 手机端恢复每组「统计月 · 人名」，卡头月份隐藏避免同一屏重复；问号弹窗仍保留统计月份 */
   .as-wallet-card #walletMonthTag { display: none; }
   .as-formula-month { display: block; margin-bottom: 8px; }
-  /* 手机端：人员标题与钱包磁贴组成完整分组卡。标题区与 body 上下拼接，共用淡紫灰底；
+  /* 手机端：人员标题与钱包磁贴组成完整分组卡。标题区与 body 上下拼接，共用浅蓝灰底；
      body 内部仍为两列，钱包磁贴用更浅底色，保留层级。overflow 必须 visible，避免三点菜单被裁。 */
   .as-wallet-list { display: flex; flex-direction: column; gap: 0; }
   .as-wallet-list .as-wallet-cols { display: none; }
   .as-wallet-list .as-wallet-group {
     margin: 14px 0 0; padding: 11px 12px 9px;
-    background: var(--surface-2); border: 1px solid var(--surface-group-border); border-bottom: 0;
+    background: var(--surface-group); border: 1px solid var(--surface-group-border); border-bottom: 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
   }
   .as-wallet-list .as-wallet-group__body {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
     padding: 0 10px 10px; overflow: visible;
-    background: var(--surface-2); border: 1px solid var(--surface-group-border); border-top: 0;
+    background: var(--surface-group); border: 1px solid var(--surface-group-border); border-top: 0;
     border-radius: 0 0 var(--r-lg) var(--r-lg);
   }
   .as-wallet-list .as-wallet-group__month,
