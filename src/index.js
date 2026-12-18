@@ -49,7 +49,7 @@ import {
   widgetWeight, publicWidgetWeight
 } from './api/weight.api.js';
 import {
-  listWallets, createWallet, updateWallet, removeWallet, getWalletShareLink,
+  listWallets, createWallet, updateWallet, transferWalletOwner, removeWallet, getWalletShareLink,
   saveRecord, updateRecord as updateAssetRecord, removeRecord as removeAssetRecord, assetReport, getGoal, setGoal,
   listAnalyses as listAssetAnalyses, getAnalysis as getAssetAnalysis,
   saveAnalysis as saveAssetAnalysis, removeAnalysis as removeAssetAnalysis,
@@ -285,6 +285,7 @@ router.get('/api/public/weight-widget/:token', publicWidgetWeight);
 // --- 资产报表 API ---
 router.get('/api/asset/wallets', listWallets);
 router.post('/api/asset/wallets', createWallet);
+router.put('/api/asset/owners', transferWalletOwner);
 router.get('/api/asset/wallets/:id/share-link', getWalletShareLink);
 router.put('/api/asset/wallets/:id', updateWallet);
 router.delete('/api/asset/wallets/:id', removeWallet);

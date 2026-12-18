@@ -9494,7 +9494,7 @@ function renderWallets(list) {
     if (!sorted.length) {
       cardList.innerHTML = '';
     } else {
-      // 按所属人分组：本人组('')最前，其余按人名排序；组头「统计月 · 人名」在手机两列磁贴间跨两列
+      // 按所属人分组：本人组('')最前，其余按人名排序；PC 仅人名，手机额外显示统计月，手机分组跨两列
       var ownerGroups = [], ownerMap = {};
       sorted.forEach(function(w){
         var key = w.owner_name || '';
@@ -9506,9 +9506,16 @@ function renderWallets(list) {
         if (!b.key) return 1;
         return a.name.localeCompare(b.name, 'zh');
       });
-      cardList.innerHTML = ownerGroups.map(function(g){
-        return '<div class="as-wallet-group">' + (month ? month + ' · ' : '') + '<b>' + esc(g.name) + '</b></div>' +
-          g.items.map(function(w){
+      cardList.innerHTML = (sorted.length ? '<div class="as-wallet-cols"><span>钱包</span><span>余额</span><span>较上月</span><span>操作</span></div>' : '') +
+        ownerGroups.map(function(g){
+        var manage = g.key
+          ? '<button type="button" class="as-wallet-group__manage" data-owner-manage="' + esc(g.name) + '" aria-label="管理人员 ' + esc(g.name) + '">管理</button>'
+          : '';
+        var monthLabel = month
+          ? '<span class="as-wallet-group__month">' + esc(month) + '</span><span class="as-wallet-group__sep" aria-hidden="true">·</span>'
+          : '';
+        return '<div class="as-wallet-group">' + monthLabel + '<b>' + esc(g.name) + '</b>' + manage + '</div>' +
+          '<div class="as-wallet-group__body">' + g.items.map(function(w){
         var amt = curMap[w.id];
         var prev = prevMap[w.id];
         var diff = null, unrecorded = false;
@@ -9550,7 +9557,7 @@ function renderWallets(list) {
           '<div class="as-wallet-money">' + amtText + '</div>' +
           '<div class="as-wallet-delta ' + diffCls + '"><span class="as-wallet-chip">' + diffText + '</span></div>' +
           '<div class="as-wallet-ops">' + ops + '</div></div>';
-      }).join('');
+        }).join('') + '</div>';
       }).join('');
       if (fullReport) {
         cardList.innerHTML += '<div class="as-wallet-row as-wallet-total">' +
@@ -10088,7 +10095,7 @@ window.wEdit = function(id){
   openModal('编辑钱包',
     '<label for="eType">类型</label><select id="eType">' + opts + '</select>' +
     '<label for="eName">名称</label><input id="eName" value="' + esc(w.name) + '">' +
-    '<label for="eOwner">所属人</label><select id="eOwner">' + ownerOptionsHtml(w.owner_name || '') + '</select>' +
+    '<label for="eOwner">所属人（谁的钱包）</label><select id="eOwner">' + ownerOptionsHtml(w.owner_name || '') + '</select>' +
     '<input id="eOwnerNew" placeholder="输入人员名字" maxlength="30" style="display:none;">' +
     (w.archived ? '<p class="muted" style="margin-top:8px;">该钱包已封存（不进入统计与月报，仍可录入）；如需解封，请点「记录」按钮。</p>' : '') +
     '<div style="margin-top:12px;"><button class="btn" id="eConfirm">保存</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
@@ -10159,12 +10166,46 @@ function resolveOwnerInput(selId, inputId) {
   if (!v) { alertModal('请输入人员名字', {ok:false}); return null; }
   return v;
 }
+// 人员管理：改名（整组批量更新）或转移给本人/其他人员后删除该人员；钱包与记录不动
+function ownerManage(name) {
+  var count = wallets.filter(function(w){ return (w.owner_name || '') === name; }).length;
+  var others = [];
+  wallets.forEach(function(w){
+    var n = w.owner_name || '';
+    if (n && n !== name && others.indexOf(n) < 0) others.push(n);
+  });
+  others.sort(function(a,b){ return a.localeCompare(b, 'zh'); });
+  var targetOpts = '<option value="">本人</option>' +
+    others.map(function(n){ return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
+  openModal('管理人员 · ' + esc(name),
+    '<p class="muted" style="margin-bottom:10px;">名下 ' + count + ' 个钱包；改名或转移不会影响余额与月度记录。</p>' +
+    '<label for="oRename">重命名为</label><input id="oRename" maxlength="30" value="' + esc(name) + '">' +
+    '<div style="margin-top:10px;"><button class="btn" id="oRenameSave">保存改名</button></div>' +
+    '<div style="border-top:1px solid var(--border);margin:16px 0;"></div>' +
+    '<label for="oTransferTo">转移给</label><select id="oTransferTo">' + targetOpts + '</select>' +
+    '<p class="asset-small muted" style="margin:8px 0 0;">转移后原人员从分组和下拉中消失；若新名称已有钱包，将合并为同一组。</p>' +
+    '<div style="margin-top:12px;"><button class="btn danger" id="oTransfer">转移并删除该人员</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
+  async function submit(to, emptyMsg) {
+    var target = (to || '').trim();
+    if (emptyMsg && !target) { alertModal(emptyMsg, {ok:false}); return; }
+    try {
+      await api('/api/asset/owners', { method:'PUT', body:{ from: name, to: target } });
+      closeModal(); await loadAll();
+    } catch(e) { alertModal(e.message, {ok:false}); }
+  }
+  document.getElementById('oRenameSave').addEventListener('click', function(){
+    submit(document.getElementById('oRename').value, '请输入新的人员名字');
+  });
+  document.getElementById('oTransfer').addEventListener('click', function(){
+    submit(document.getElementById('oTransferTo').value, '');
+  });
+}
 function openWalletForm(){
   var opts = Object.keys(TYPE_LABEL).map(function(k){ return '<option value="'+k+'">'+TYPE_LABEL[k]+'</option>'; }).join('');
   openModal('新建钱包',
     '<label for="nType">类型</label><select id="nType">' + opts + '</select>' +
-    '<label for="nName">名称（如：AA的招商银行）</label><input id="nName">' +
-    '<label for="nOwner">所属人</label><select id="nOwner">' + ownerOptionsHtml('') + '</select>' +
+    '<label for="nName">钱包名称（如：招商银行储蓄卡）</label><input id="nName">' +
+    '<label for="nOwner">所属人（谁的钱包）</label><select id="nOwner">' + ownerOptionsHtml('') + '</select>' +
     '<input id="nOwnerNew" placeholder="输入人员名字" maxlength="30" style="display:none;">' +
     '<div style="margin-top:12px;"><button class="btn" id="nConfirm">创建</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
   bindOwnerSwitch('nOwner', 'nOwnerNew');
@@ -10181,6 +10222,9 @@ var walletCardListEl = document.getElementById('walletCardList');
 if (walletCardListEl) walletCardListEl.addEventListener('click', function (e) {
   var t = e.target;
   if (!t || !t.closest) return;
+  // 所属人组头「管理」：打开改名/转移弹窗，不触发金额单位切换
+  var manageBtn = t.closest('[data-owner-manage]');
+  if (manageBtn) { ownerManage(manageBtn.getAttribute('data-owner-manage')); return; }
   // 脱敏金额（合计净资产）交给 MoneyMask 控制显隐，不触发智能/精确单位切换
   if (t.closest('.js-money-mask')) return;
   if (t.closest('.as-wallet-money, .as-wallet-delta')) window.toggleWalletUnit();

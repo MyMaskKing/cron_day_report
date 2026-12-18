@@ -84,6 +84,21 @@ async function updateWallet({ request, env, params }) {
   return json({ success: true, message: '钱包已更新' });
 }
 
+/** PUT /api/asset/owners  人员改名/转移：批量改其名下钱包归属  body: { from, to }（to=''=本人） */
+async function transferWalletOwner({ request, env }) {
+  const auth = await requireAuth(request, env);
+  if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  const from = String(body.from == null ? '' : body.from).trim();
+  if (!from) return error('原所属人不能为空');
+  const to = String(body.to == null ? '' : body.to).trim().slice(0, 30);
+  const storage = getStorage(env);
+  const dc = await requireDataContext(storage, auth, 'asset', request);
+  if (dc instanceof Response) return dc;
+  await storage.asset.updateWalletsOwner(dc.uid, from, to);
+  return json({ success: true, message: '所属人已更新' });
+}
+
 /** DELETE /api/asset/wallets/:id  删除钱包 */
 async function removeWallet({ request, env, params }) {
   const auth = await requireAuth(request, env);
@@ -413,7 +428,7 @@ async function publicWidgetAsset({ env, params }) {
 }
 
 export {
-  listWallets, createWallet, updateWallet, removeWallet, getWalletShareLink,
+  listWallets, createWallet, updateWallet, transferWalletOwner, removeWallet, getWalletShareLink,
   saveRecord, updateRecord, removeRecord, assetReport, getGoal, setGoal,
   listAnalyses, getAnalysis, saveAnalysis, removeAnalysis,
   publicWalletInfo, publicSaveRecord, publicAssetReport,

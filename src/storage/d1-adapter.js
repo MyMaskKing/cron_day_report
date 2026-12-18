@@ -860,6 +860,11 @@ function createD1Adapter(env) {
         await db.prepare('UPDATE wallets SET type=?, name=?, owner_name=?, archived=? WHERE id=? AND user_id=?')
           .bind(w.type, w.name, w.owner_name || '', w.archived ? 1 : 0, id, userId).run();
       },
+      // 人员改名/转移：批量更新该用户下所有原所属人相同的钱包（toName='' 即转为本人）
+      async updateWalletsOwner(userId, fromName, toName) {
+        await db.prepare('UPDATE wallets SET owner_name=? WHERE user_id=? AND owner_name=?')
+          .bind(toName || '', userId, fromName).run();
+      },
       async removeWallet(id, userId) {
         // 先删该钱包的月度记录, 再删钱包, 避免外键约束失败
         await db.prepare('DELETE FROM wallet_records WHERE wallet_id=? AND user_id=?').bind(id, userId).run();

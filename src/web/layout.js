@@ -174,6 +174,9 @@ const BASE_CSS = `
   --faint: #8e95a8;         /* 完成删除线/最弱 */
   --surface: #fbfbfd;       /* 中性偏冷柔和白(非纯白不刺眼、不带黄): 弹窗/菜单/卡片 */
   --surface-2: #f4f4f8;     /* 次级容器: root 行/面包屑 */
+  --surface-group: #f2eff6; /* 钱包所属人分组：低饱和淡紫，明暗不变 */
+  --surface-group-border: #e7e2ec;
+  --wallet-tile-bg: #fdfcfe;
   --surface-3: #f6f6fa;     /* 统计条 */
   --surface-done: #f3f3f7;  /* 已完成卡片底 */
   --card-glass: rgba(255,255,255,.72);   /* 玻璃卡片底 */
@@ -264,6 +267,9 @@ const BASE_CSS = `
   --faint: #8288a8;
   --surface: #22242e;
   --surface-2: #292c38;
+  --surface-group: #24222f;
+  --surface-group-border: #373346;
+  --wallet-tile-bg: #2b2e3a;
   --surface-3: #262936;
   --surface-done: #20222d;
   --card-glass: rgba(34,36,46,.72);
@@ -348,6 +354,9 @@ const BASE_CSS = `
   --faint: #8f8466;
   --surface: #faf6ea;
   --surface-2: #f3eddb;
+  --surface-group: #eee7d6;
+  --surface-group-border: #ddd2bd;
+  --wallet-tile-bg: #faf6ea;
   --surface-3: #f5f0e0;
   --surface-done: #f5efe0;
   --card-glass: rgba(250,246,234,.72);
@@ -1588,10 +1597,15 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-composition .asset-donut { width: 160px; height: 160px; }
 .as-composition .asset-legend-list { width: 100%; }
 
-/* 钱包卡片行：类型名称 / 金额 / 环比 / 操作均分对齐 */
-.as-wallet-list { display: flex; flex-direction: column; gap: 8px; }
+/* 钱包卡片行：类型名称 / 金额 / 环比 / 操作均分对齐；PC 列头与行共用同一网格 */
+.as-wallet-list { --as-wallet-grid: minmax(0, 1.2fr) minmax(96px, 1fr) minmax(96px, .8fr) 150px; display: flex; flex-direction: column; gap: 8px; }
+.as-wallet-cols {
+  display: grid; grid-template-columns: var(--as-wallet-grid); gap: 10px;
+  padding: 0 15px 2px; color: var(--muted); font-size: 11.5px; font-weight: 600;
+}
+.as-wallet-cols span:last-child { text-align: right; }
 .as-wallet-row {
-  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(96px, 1fr) minmax(96px, .8fr) auto;
+  display: grid; grid-template-columns: var(--as-wallet-grid);
   align-items: center; gap: 10px; padding: 11px 14px;
   border-radius: var(--r-md); background: var(--surface-soft, var(--surface-2));
 }
@@ -1611,9 +1625,31 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-wallet-ops .btn { margin: 0; padding: 4px 10px; font-size: 12px; }
 .as-wallet-row.is-archived .as-wallet-name, .as-wallet-row.is-archived .as-wallet-money { color: var(--muted); }
 .as-wallet-total { background: var(--brand-tint); font-weight: 800; }
-/* 所属人分组头：统计月 · 人名（renderWallets 分组输出）；手机两列磁贴间跨两列由 MQ 控制 */
-.as-wallet-group { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.as-wallet-group b { color: var(--text-strong); font-size: 12.5px; }
+/* 所属人分组头：PC 只显示人名；手机由 MQ 显示「统计月 · 人名」。手机两列磁贴间跨两列 */
+.as-wallet-group {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px;
+  margin-top: 10px; padding: 0 2px;
+  font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.as-wallet-cols + .as-wallet-group { margin-top: 2px; }
+.as-wallet-group__month, .as-wallet-group__sep { display: none; }
+.as-wallet-group__month { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.as-wallet-group b { color: var(--text-strong); font-size: 14px; font-weight: 800; min-width: 0; overflow-wrap: anywhere; }
+.as-wallet-group__manage { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; padding: 4px 6px; cursor: pointer; }
+.as-wallet-group__manage:hover:not(:active) { color: var(--brand-text); text-decoration: underline; }
+/* PC：同一人的钱包合并为一个浅底容器，内部用分隔线，不再每人一串独立灰块 */
+.as-wallet-group__body {
+  overflow: hidden; border: 1px solid var(--surface-group-border); border-radius: var(--r-md);
+  background: var(--surface-group);
+}
+.as-wallet-group__body .as-wallet-row { background: transparent; border-radius: 0; }
+.as-wallet-group__body .as-wallet-row + .as-wallet-row { border-top: 1px solid var(--border); }
+@media (min-width: 641px) {
+  .as-wallet-chip { padding: 0; border-radius: 0; background: transparent; }
+  .as-wallet-delta.is-up .as-wallet-chip,
+  .as-wallet-delta.is-down .as-wallet-chip,
+  .as-wallet-delta.is-flat .as-wallet-chip { background: transparent; }
+}
 .as-wallet-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 22px 0; }
 /* 手机磁贴增强元素：PC 端一律隐藏，保持上面的原始行渲染不变（切换只在 ≤640 媒体查询内进行） */
 .as-wallet-ic, .as-w-more, .as-w-btn-ic { display: none; }
@@ -1735,11 +1771,27 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-custom-months label { flex: 1 1 0; gap: 4px; min-width: 0; }
   .as-custom-months input { width: 100%; min-width: 0; flex: 1 1 auto; padding: 0 6px; font-size: 11px; }
   /* 钱包：手机一行两个磁贴（仅本段生效，PC 规则不参与）；图标与名称同在 main 内 flex 紧挨 */
-  /* 标题月份收进问号弹窗：标题行隐藏 #walletMonthTag，弹窗内 .as-formula-month 改显示 */
+  /* 手机端恢复每组「统计月 · 人名」，卡头月份隐藏避免同一屏重复；问号弹窗仍保留统计月份 */
   .as-wallet-card #walletMonthTag { display: none; }
   .as-formula-month { display: block; margin-bottom: 8px; }
-  .as-wallet-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .as-wallet-list .as-wallet-group { grid-column: 1 / -1; margin-top: 2px; }
+  /* 手机端：人员标题与钱包磁贴组成完整分组卡。标题区与 body 上下拼接，共用淡紫灰底；
+     body 内部仍为两列，钱包磁贴用更浅底色，保留层级。overflow 必须 visible，避免三点菜单被裁。 */
+  .as-wallet-list { display: flex; flex-direction: column; gap: 0; }
+  .as-wallet-list .as-wallet-cols { display: none; }
+  .as-wallet-list .as-wallet-group {
+    margin: 14px 0 0; padding: 11px 12px 9px;
+    background: var(--surface-group); border: 1px solid var(--surface-group-border); border-bottom: 0;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+  }
+  .as-wallet-list .as-wallet-group__body {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+    padding: 0 10px 10px; overflow: visible;
+    background: var(--surface-group); border: 1px solid var(--surface-group-border); border-top: 0;
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+  }
+  .as-wallet-list .as-wallet-group__month,
+  .as-wallet-list .as-wallet-group__sep { display: inline; }
+  .as-wallet-list .as-wallet-cols + .as-wallet-group { margin-top: 2px; }
   .as-wallet-list .as-wallet-row {
     position: relative; display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1748,7 +1800,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
       "money money money"
       "delta delta ops";
     gap: 8px 7px; padding: 11px;
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+    background: var(--wallet-tile-bg); border: 1px solid var(--surface-group-border); border-radius: var(--r-md);
   }
   .as-wallet-main { grid-area: main; gap: 7px; }
   .as-wallet-dot { display: none; }
@@ -1801,10 +1853,11 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
      grid-template-areas:none 清掉普通卡继承的三行命名区域，否则空轨道+row-gap 撑出底部空白行；
      子项 grid-area:auto 按 DOM 顺序归位，空 ops 整块隐藏 */
   .as-wallet-row.as-wallet-total {
-    grid-column: 1 / -1; display: grid;
+    grid-column: auto; display: grid; margin-top: 12px;
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: none;
     align-items: center; gap: 10px; padding: 11px 14px;
+    border: 1px solid var(--brand-border); border-radius: var(--r-md);
   }
   .as-wallet-total .as-wallet-main,
   .as-wallet-total .as-wallet-money,
