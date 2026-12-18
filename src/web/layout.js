@@ -1611,6 +1611,9 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-wallet-ops .btn { margin: 0; padding: 4px 10px; font-size: 12px; }
 .as-wallet-row.is-archived .as-wallet-name, .as-wallet-row.is-archived .as-wallet-money { color: var(--muted); }
 .as-wallet-total { background: var(--brand-tint); font-weight: 800; }
+/* 所属人分组头：统计月 · 人名（renderWallets 分组输出）；手机两列磁贴间跨两列由 MQ 控制 */
+.as-wallet-group { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.as-wallet-group b { color: var(--text-strong); font-size: 12.5px; }
 .as-wallet-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 22px 0; }
 /* 手机磁贴增强元素：PC 端一律隐藏，保持上面的原始行渲染不变（切换只在 ≤640 媒体查询内进行） */
 .as-wallet-ic, .as-w-more, .as-w-btn-ic { display: none; }
@@ -1736,6 +1739,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-wallet-card #walletMonthTag { display: none; }
   .as-formula-month { display: block; margin-bottom: 8px; }
   .as-wallet-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .as-wallet-list .as-wallet-group { grid-column: 1 / -1; margin-top: 2px; }
   .as-wallet-list .as-wallet-row {
     position: relative; display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

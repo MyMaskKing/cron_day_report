@@ -9494,7 +9494,21 @@ function renderWallets(list) {
     if (!sorted.length) {
       cardList.innerHTML = '';
     } else {
-      cardList.innerHTML = sorted.map(function(w){
+      // 按所属人分组：本人组('')最前，其余按人名排序；组头「统计月 · 人名」在手机两列磁贴间跨两列
+      var ownerGroups = [], ownerMap = {};
+      sorted.forEach(function(w){
+        var key = w.owner_name || '';
+        if (!ownerMap[key]) { ownerMap[key] = { key: key, name: key || '本人', items: [] }; ownerGroups.push(ownerMap[key]); }
+        ownerMap[key].items.push(w);
+      });
+      ownerGroups.sort(function(a,b){
+        if (!a.key) return -1;
+        if (!b.key) return 1;
+        return a.name.localeCompare(b.name, 'zh');
+      });
+      cardList.innerHTML = ownerGroups.map(function(g){
+        return '<div class="as-wallet-group">' + (month ? month + ' · ' : '') + '<b>' + esc(g.name) + '</b></div>' +
+          g.items.map(function(w){
         var amt = curMap[w.id];
         var prev = prevMap[w.id];
         var diff = null, unrecorded = false;
@@ -9536,6 +9550,7 @@ function renderWallets(list) {
           '<div class="as-wallet-money">' + amtText + '</div>' +
           '<div class="as-wallet-delta ' + diffCls + '"><span class="as-wallet-chip">' + diffText + '</span></div>' +
           '<div class="as-wallet-ops">' + ops + '</div></div>';
+      }).join('');
       }).join('');
       if (fullReport) {
         cardList.innerHTML += '<div class="as-wallet-row as-wallet-total">' +
@@ -9925,7 +9940,7 @@ function drawCharts(report) {
   });
 }
 function renderMonthTable(wlist, records) {
-  var nameOf = {}, typeOf = {}, arcOf = {}; wlist.forEach(function(w){ nameOf[w.id] = w.name; typeOf[w.id] = w.type; arcOf[w.id] = w.archived; });
+  var nameOf = {}, typeOf = {}, arcOf = {}, ownerOf = {}; wlist.forEach(function(w){ nameOf[w.id] = w.name; typeOf[w.id] = w.type; arcOf[w.id] = w.archived; ownerOf[w.id] = w.owner_name || ''; });
   var tb = document.getElementById('recTbody');
   // 排序：月度倒序，同月内按创建时间倒序（最新录入在最上）
   var sorted = records.slice().sort(function(a,b){
@@ -9937,7 +9952,7 @@ function renderMonthTable(wlist, records) {
   tb.innerHTML = sorted.map(function(r){
     return '<tr><td data-label="月份">' + r.month + '</td>' +
       '<td data-label="类型">' + (TYPE_LABEL[typeOf[r.wallet_id]] || '') + '</td>' +
-      '<td data-label="钱包">' + esc(nameOf[r.wallet_id]||'') + (arcOf[r.wallet_id] ? ' <span class="muted" style="font-size:12px;">(封存)</span>' : '') + '</td>' +
+      '<td data-label="钱包">' + esc(nameOf[r.wallet_id]||'') + (ownerOf[r.wallet_id] ? ' <span class="muted" style="font-size:12px;">(' + esc(ownerOf[r.wallet_id]) + ')</span>' : '') + (arcOf[r.wallet_id] ? ' <span class="muted" style="font-size:12px;">(封存)</span>' : '') + '</td>' +
       '<td data-label="金额">' + fmtMoney(r.balance, {frac:2}) + (r.principal||r.profit ? ' <span class="muted">(本金'+ fmtMoney(r.principal, {frac:2}) +'/收益'+ fmtMoney(r.profit, {frac:2}) +')</span>' : '') + '</td>' +
       '<td data-label="更新时间" class="muted">' + fmtDbTime(r.created_at) + '</td>' +
       '<td data-label="操作"><button class="btn sm gray" onclick="recEditRow(' + r.id + ')">修改</button> ' +
@@ -10073,10 +10088,15 @@ window.wEdit = function(id){
   openModal('编辑钱包',
     '<label for="eType">类型</label><select id="eType">' + opts + '</select>' +
     '<label for="eName">名称</label><input id="eName" value="' + esc(w.name) + '">' +
+    '<label for="eOwner">所属人</label><select id="eOwner">' + ownerOptionsHtml(w.owner_name || '') + '</select>' +
+    '<input id="eOwnerNew" placeholder="输入人员名字" maxlength="30" style="display:none;">' +
     (w.archived ? '<p class="muted" style="margin-top:8px;">该钱包已封存（不进入统计与月报，仍可录入）；如需解封，请点「记录」按钮。</p>' : '') +
     '<div style="margin-top:12px;"><button class="btn" id="eConfirm">保存</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
+  bindOwnerSwitch('eOwner', 'eOwnerNew');
   document.getElementById('eConfirm').addEventListener('click', async function(){
-    try { await api('/api/asset/wallets/' + id, { method:'PUT', body:{ type: document.getElementById('eType').value, name: document.getElementById('eName').value } }); closeModal(); await loadAll(); }
+    var owner = resolveOwnerInput('eOwner', 'eOwnerNew');
+    if (owner === null) return;
+    try { await api('/api/asset/wallets/' + id, { method:'PUT', body:{ type: document.getElementById('eType').value, name: document.getElementById('eName').value, owner_name: owner } }); closeModal(); await loadAll(); }
     catch(e){ alertModal(e.message, {ok:false}); }
   });
 };
@@ -10113,14 +10133,45 @@ window.wShare = async function(id, reset){
 };
 window.aCopy = function(){ var el=document.getElementById('aShareUrl'); el.select(); try{document.execCommand('copy');alertModal('已复制');}catch(e){alertModal('请手动复制', {ok:false});} };
 
+// 所属人下拉选项：本人('') + 已有人名 + 「＋新建人员…」；selected 为当前值（新建传 ''）
+function ownerOptionsHtml(selected) {
+  var names = [];
+  wallets.forEach(function(w){
+    var n = w.owner_name || '';
+    if (n && names.indexOf(n) < 0) names.push(n);
+  });
+  names.sort(function(a,b){ return a.localeCompare(b, 'zh'); });
+  return '<option value=""' + (!selected ? ' selected' : '') + '>本人</option>' +
+    names.map(function(n){ return '<option value="' + esc(n) + '"' + (n === selected ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
+    '<option value="__new">＋新建人员…</option>';
+}
+// 选「＋新建人员…」时显出输入框
+function bindOwnerSwitch(selId, inputId) {
+  var sel = document.getElementById(selId), inp = document.getElementById(inputId);
+  if (!sel || !inp) return;
+  sel.addEventListener('change', function(){ inp.style.display = sel.value === '__new' ? 'block' : 'none'; });
+}
+// 取最终 owner_name：选已有人员返回其值；选新加时取输入框文本（trim ≤30），空输入提示并返回 null 中止提交
+function resolveOwnerInput(selId, inputId) {
+  var sel = document.getElementById(selId);
+  if (sel.value !== '__new') return sel.value;
+  var v = (document.getElementById(inputId).value || '').trim().slice(0, 30);
+  if (!v) { alertModal('请输入人员名字', {ok:false}); return null; }
+  return v;
+}
 function openWalletForm(){
   var opts = Object.keys(TYPE_LABEL).map(function(k){ return '<option value="'+k+'">'+TYPE_LABEL[k]+'</option>'; }).join('');
   openModal('新建钱包',
     '<label for="nType">类型</label><select id="nType">' + opts + '</select>' +
     '<label for="nName">名称（如：AA的招商银行）</label><input id="nName">' +
+    '<label for="nOwner">所属人</label><select id="nOwner">' + ownerOptionsHtml('') + '</select>' +
+    '<input id="nOwnerNew" placeholder="输入人员名字" maxlength="30" style="display:none;">' +
     '<div style="margin-top:12px;"><button class="btn" id="nConfirm">创建</button> <button class="btn gray" onclick="closeModal()">取消</button></div>', null, true);
+  bindOwnerSwitch('nOwner', 'nOwnerNew');
   document.getElementById('nConfirm').addEventListener('click', async function(){
-    try { await api('/api/asset/wallets', { method:'POST', body:{ type: document.getElementById('nType').value, name: document.getElementById('nName').value } }); closeModal(); await loadAll(); }
+    var owner = resolveOwnerInput('nOwner', 'nOwnerNew');
+    if (owner === null) return;
+    try { await api('/api/asset/wallets', { method:'POST', body:{ type: document.getElementById('nType').value, name: document.getElementById('nName').value, owner_name: owner } }); closeModal(); await loadAll(); }
     catch(e){ alertModal(e.message, {ok:false}); }
   });
 }

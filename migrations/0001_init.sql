@@ -267,11 +267,13 @@ CREATE INDEX IF NOT EXISTS idx_weight_team_members_user ON weight_team_members(u
 -- type: bank(银行卡) | alipay(支付宝) | wechat(微信) | investment(投资) | credit(信用支付, 负债) | cash(现金)
 -- share_token: 免密录入链接 token
 -- archived: 0=正常, 1=封存(不进入统计与推送, 仍可录入/查看)
+-- owner_name: 钱包所属人；''=本人，多人共用面板区分归属，列表按所属人分组
 CREATE TABLE IF NOT EXISTS wallets (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id     INTEGER NOT NULL,
   type        TEXT NOT NULL,
   name        TEXT NOT NULL,
+  owner_name  TEXT NOT NULL DEFAULT '',
   share_token TEXT,
   archived    INTEGER NOT NULL DEFAULT 0,
   created_at  TEXT NOT NULL DEFAULT (datetime('now')),

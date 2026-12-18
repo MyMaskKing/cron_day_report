@@ -46,7 +46,7 @@ async function listWallets({ request, env }) {
   return json({ success: true, wallets });
 }
 
-/** POST /api/asset/wallets  新建钱包  body: { type, name } */
+/** POST /api/asset/wallets  新建钱包  body: { type, name, owner_name? } */
 async function createWallet({ request, env }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
@@ -54,14 +54,16 @@ async function createWallet({ request, env }) {
   if (!WALLET_TYPES.includes(body.type)) return error('钱包类型非法');
   const name = (body.name || '').trim();
   if (!name) return error('请填写钱包名称');
+  // 所属人：''=本人；前端下拉选已有人员或当场新加
+  const ownerName = (body.owner_name || '').trim().slice(0, 30);
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'asset', request);
   if (dc instanceof Response) return dc;
-  const id = await storage.asset.createWallet(dc.uid, { type: body.type, name });
+  const id = await storage.asset.createWallet(dc.uid, { type: body.type, name, owner_name: ownerName });
   return json({ success: true, message: '钱包已创建', id });
 }
 
-/** PUT /api/asset/wallets/:id  更新钱包  body: { type, name, archived? } */
+/** PUT /api/asset/wallets/:id  更新钱包  body: { type, name, archived?, owner_name? } */
 async function updateWallet({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
@@ -75,9 +77,10 @@ async function updateWallet({ request, env, params }) {
   const id = parseInt(params.id, 10);
   const w = await storage.asset.findWallet(id);
   if (!w || w.user_id !== dc.uid) return error('钱包不存在', 404);
-  // archived 未传时保留现值（编辑弹窗之外的调用不会误解封）
+  // archived / owner_name 未传时保留现值（编辑弹窗之外的调用不会误解封/误改归属）
   const archived = body.archived != null ? !!body.archived : !!w.archived;
-  await storage.asset.updateWallet(id, dc.uid, { type: body.type, name, archived });
+  const ownerName = body.owner_name != null ? (body.owner_name || '').trim().slice(0, 30) : (w.owner_name || '');
+  await storage.asset.updateWallet(id, dc.uid, { type: body.type, name, owner_name: ownerName, archived });
   return json({ success: true, message: '钱包已更新' });
 }
 

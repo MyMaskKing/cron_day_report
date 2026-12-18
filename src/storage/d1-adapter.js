@@ -852,13 +852,13 @@ function createD1Adapter(env) {
       },
       async createWallet(userId, w) {
         const res = await db.prepare(
-          'INSERT INTO wallets (user_id, type, name) VALUES (?, ?, ?)'
-        ).bind(userId, w.type, w.name).run();
+          'INSERT INTO wallets (user_id, type, name, owner_name) VALUES (?, ?, ?, ?)'
+        ).bind(userId, w.type, w.name, w.owner_name || '').run();
         return res.meta.last_row_id;
       },
       async updateWallet(id, userId, w) {
-        await db.prepare('UPDATE wallets SET type=?, name=?, archived=? WHERE id=? AND user_id=?')
-          .bind(w.type, w.name, w.archived ? 1 : 0, id, userId).run();
+        await db.prepare('UPDATE wallets SET type=?, name=?, owner_name=?, archived=? WHERE id=? AND user_id=?')
+          .bind(w.type, w.name, w.owner_name || '', w.archived ? 1 : 0, id, userId).run();
       },
       async removeWallet(id, userId) {
         // 先删该钱包的月度记录, 再删钱包, 避免外键约束失败
