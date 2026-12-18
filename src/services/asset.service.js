@@ -43,13 +43,13 @@ function calcNetWorth(records, walletType) {
 
 /**
  * 构建月度趋势报表
- * @param {Array} wallets - 用户钱包 [{ id, type, name }]
+ * @param {Array} wallets - 用户钱包 [{ id, type, name, owner_name }]
  * @param {Array} records - 全部月度记录 [{ wallet_id, month, balance }]
  * @returns {Object} { months, netWorthSeries, savingSeries, latest, latestMonth,
  *   prevMonth, prevNetWorth, netWorthChange, byType }
  *   netWorthSeries: 各月净资产
  *   savingSeries:   各月净存（本月净资产 − 上月净资产），首月为 null；正=净存，负=减少
- *   byType: 按钱包类型分组的当月/上月对比 [{ type, wallets:[{ id, name, cur, prev }] }]
+ *   byType: 按钱包类型分组的本期/上期对比 [{ type, wallets:[{ id, name, owner_name, cur, prev }] }]
  *   byTypeTotal: 各类型最新月合计 [{ type, balance, principal, profit }]
  *   monthlyTypeTotals: 月度各类型合计 { types:[type], rows:[{ month, totals:{type:balance}, net }] }
  */
@@ -88,22 +88,22 @@ function buildAssetReportData(wallets, records) {
     ? calcNetWorth(byMonth.get(latestMonth), walletType)
     : { assets: 0, debt: 0, netWorth: 0 };
   const prevNetWorth = prevMonth ? netWorthSeries[netWorthSeries.length - 2] : null;
-  // 本月净资产较上月涨幅金额（正=增长）
+  // 本期净资产较上一有记录期的变化金额（正=增长）
   const netWorthChange = prevNetWorth != null ? round2(latest.netWorth - prevNetWorth) : null;
 
-  // 按钱包类型分组：当月 vs 上月各钱包余额（同钱包同月多条累加）
-  const curMap = new Map();  // wallet_id -> balance（当月合计）
-  const prevMap = new Map(); // wallet_id -> balance（上月合计）
+  // 按钱包类型分组：本期 vs 上一有记录期各钱包余额（同钱包同月多条累加）
+  const curMap = new Map();  // wallet_id -> balance（本期合计）
+  const prevMap = new Map(); // wallet_id -> balance（上一有记录期合计）
   if (latestMonth) for (const r of byMonth.get(latestMonth)) curMap.set(r.wallet_id, (curMap.get(r.wallet_id) || 0) + (r.balance || 0));
   if (prevMonth) for (const r of byMonth.get(prevMonth)) prevMap.set(r.wallet_id, (prevMap.get(r.wallet_id) || 0) + (r.balance || 0));
   const typeOrder = [];
-  const typeGroup = new Map(); // type -> [{ id, name, cur, prev }]
+  const typeGroup = new Map(); // type -> [{ id, name, owner_name, cur, prev }]
   for (const w of wallets) {
-    // 只展示当月或上月有记录的钱包
+    // 只展示本期或上一有记录期有记录的钱包
     if (!curMap.has(w.id) && !prevMap.has(w.id)) continue;
     if (!typeGroup.has(w.type)) { typeGroup.set(w.type, []); typeOrder.push(w.type); }
     typeGroup.get(w.type).push({
-      id: w.id, name: w.name,
+      id: w.id, name: w.name, owner_name: w.owner_name || '',
       cur: curMap.has(w.id) ? round2(curMap.get(w.id)) : null,
       prev: prevMap.has(w.id) ? round2(prevMap.get(w.id)) : null
     });

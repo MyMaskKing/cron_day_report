@@ -213,6 +213,13 @@ function fmtSign2(n) {
   return (n >= 0 ? '+' : '') + n;
 }
 
+/** 资产钱包名称/所属人进入邮件 HTML 前转义 */
+function escapeAssetHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 /**
  * 生成资产月报文本/HTML
  * @param {Object} reportData - buildAssetReportData 结果
@@ -235,17 +242,19 @@ function buildAssetReport(reportData, format = 'text', chartLink = '', target = 
   t += `资产合计：${latest.assets}\n`;
   t += `负债(信用)：${latest.debt}\n`;
   t += `净资产：${latest.netWorth}\n`;
-  if (netWorthChange != null) t += `较上月(${prevMonth})：${fmtSign2(netWorthChange)}\n`;
+  if (netWorthChange != null) t += `较上期(${prevMonth})：${fmtSign2(netWorthChange)}\n`;
   if (remaining != null) t += `年度目标：${round2(target)} · 还差：${remaining}\n`;
-  // 各类型当月 vs 上月明细
+  // 各类型本期 vs 上一有记录期明细
   if (byType && byType.length) {
-    t += `${line}\n【当月 vs 上月】\n`;
+    const compareTitle = prevMonth ? `${latestMonth || '当期'} vs ${prevMonth}` : (latestMonth || '当期');
+    t += `${line}\n【${compareTitle}】\n`;
     for (const g of byType) {
       t += `\n◆ ${TYPE_LABEL[g.type] || g.type}\n`;
       for (const w of g.wallets) {
         const cur = w.cur != null ? w.cur : '—';
         const prev = w.prev != null ? w.prev : '—';
-        t += `　${w.name}：${cur}（上月 ${prev}）\n`;
+        const owner = w.owner_name || '本人';
+        t += `　${owner} · ${w.name}：${cur}（上期 ${prev}）\n`;
       }
     }
   }
@@ -262,17 +271,19 @@ function buildAssetReportMarkdown(reportData, chartLink, target, remaining, wall
   let m = `## 💰 资产月报 ${latestMonth || ''}\n`;
   m += `资产合计：**${latest.assets}** · 负债：${latest.debt}\n`;
   m += `净资产：**${latest.netWorth}**\n`;
-  if (netWorthChange != null) m += `较上月(${prevMonth})：${fmtSign2(netWorthChange)}\n`;
+  if (netWorthChange != null) m += `较上期(${prevMonth})：${fmtSign2(netWorthChange)}\n`;
   if (remaining != null) m += `🎯 年度目标 ${round2(target)} · 还差 **${remaining}**\n`;
-  // 各类型当月 vs 上月：降级为列表
+  // 各类型本期 vs 上一有记录期：降级为列表
   if (byType && byType.length) {
+    if (prevMonth) m += `\n钱包余额：${latestMonth || '当期'} vs ${prevMonth}\n`;
     for (const g of byType) {
       m += `\n**${TYPE_LABEL[g.type] || g.type}**\n`;
       for (const w of g.wallets) {
         const cur = w.cur != null ? w.cur : '—';
         const prev = w.prev != null ? w.prev : '—';
+        const owner = w.owner_name || '本人';
         const link = walletLinkMap && walletLinkMap[w.id] ? ` [录入](${walletLinkMap[w.id]})` : '';
-        m += `- ${w.name}：${cur}（上月 ${prev}）${link}\n`;
+        m += `- ${owner} · ${w.name}：${cur}（上期 ${prev}）${link}\n`;
       }
     }
   }
@@ -291,28 +302,31 @@ function buildAssetReportHTML(reportData, chartLink, target, remaining, walletLi
     <p style="margin:4px 0;">资产合计: <b>${latest.assets}</b> · 负债: ${latest.debt}</p>
     <p style="margin:4px 0;font-weight:bold;color:#4a6cf7;font-size:16px;">净资产: ${latest.netWorth}</p>`;
   if (netWorthChange != null) {
-    h += `<p style="margin:4px 0;color:${changeColor};">较上月(${prevMonth}): ${fmtSign2(netWorthChange)} 元</p>`;
+    h += `<p style="margin:4px 0;color:${changeColor};">较上期(${prevMonth}): ${fmtSign2(netWorthChange)} 元</p>`;
   }
   if (remaining != null) {
     h += `<p style="margin:4px 0;">🎯 年度目标 ${round2(target)} · 还差 <b style="color:#cf1322;">${remaining}</b> 元</p>`;
   }
-  // 各类型当月 vs 上月响应式表格
+  // 各类型本期 vs 上一有记录期响应式表格
   if (byType && byType.length) {
+    const curMonthLabel = latestMonth || '当期';
+    const prevMonthLabel = prevMonth || '上期';
     for (const g of byType) {
       h += `<h3 style="font-size:15px;margin:14px 0 6px;">${TYPE_LABEL[g.type] || g.type}</h3>`;
       h += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;">
         <thead><tr style="background:#f5f7ff;">
           <th style="text-align:left;padding:6px 8px;border-bottom:1px solid #e6e8f0;word-break:break-all;">钱包</th>
-          <th style="text-align:right;padding:6px 8px;border-bottom:1px solid #e6e8f0;width:28%;">当月</th>
-          <th style="text-align:right;padding:6px 8px;border-bottom:1px solid #e6e8f0;width:28%;">上月</th>
+          <th style="text-align:right;padding:6px 8px;border-bottom:1px solid #e6e8f0;width:28%;">${curMonthLabel}</th>
+          <th style="text-align:right;padding:6px 8px;border-bottom:1px solid #e6e8f0;width:28%;">${prevMonthLabel}</th>
         </tr></thead><tbody>`;
       for (const w of g.wallets) {
         const cur = w.cur != null ? w.cur : '—';
         const prev = w.prev != null ? w.prev : '—';
+        const owner = w.owner_name || '本人';
         const link = walletLinkMap && walletLinkMap[w.id]
           ? ` <a href="${walletLinkMap[w.id]}" style="color:#4a6cf7;font-size:12px;">录入</a>` : '';
         h += `<tr>
-          <td style="text-align:left;padding:6px 8px;border-bottom:1px solid #f0f0f0;word-break:break-all;">${w.name}${link}</td>
+          <td style="text-align:left;padding:6px 8px;border-bottom:1px solid #f0f0f0;word-break:break-all;"><span style="color:#6f7079;font-weight:600;">${escapeAssetHtml(owner)}</span> · ${escapeAssetHtml(w.name)}${link}</td>
           <td style="text-align:right;padding:6px 8px;border-bottom:1px solid #f0f0f0;">${cur}</td>
           <td style="text-align:right;padding:6px 8px;border-bottom:1px solid #f0f0f0;color:#999;">${prev}</td>
         </tr>`;
