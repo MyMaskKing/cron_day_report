@@ -9141,6 +9141,7 @@ bindQuickLogin('weight-report');
 const ASSET_REPORT_JS = `
 var token = location.pathname.split('/').filter(Boolean).pop();
 var TYPE_LABEL = { bank:'银行卡', alipay:'支付宝', wechat:'微信', investment:'投资', credit:'信用支付', cash:'现金' };
+var TYPE_COLOR = { bank:'#7C3AED', alipay:'#34b34a', wechat:'#0ea5e9', cash:'#f97316', investment:'#A855F7', credit:'#cf1322' };
 (async function(){
   try {
     var d = await api('/api/public/asset-report/' + token);
@@ -9181,6 +9182,11 @@ function renderTypeTotal(list, latestMonth) {
   var tag = latestMonth ? '（' + latestMonth + '）' : '';
   box.innerHTML = '<div class="muted" style="margin-bottom:6px;">各类型余额合计' + tag + '</div><div class="grid-stats">'+cells+'</div>';
 }
+function recordTypeOwnerHtml(type, owner) {
+  var typeColor = TYPE_COLOR[type] || 'var(--muted)';
+  return '<span class="as-rec-type-owner"><span class="as-rec-owner">' + esc(owner || '本人') + '</span>' +
+    '<span class="as-rec-type-pill" style="background:' + typeColor + ';border-color:' + typeColor + ';">' + esc(TYPE_LABEL[type] || type || '') + '</span></span>';
+}
 function renderMonthDetail(wlist, records, recentSet) {
   var body = document.getElementById('mttBody');
   if (!body) return;
@@ -9189,8 +9195,8 @@ function renderMonthDetail(wlist, records, recentSet) {
   wlist.forEach(function(w){ if (!w.archived) activeIds[w.id] = 1; });
   wlist = wlist.filter(function(w){ return !w.archived; });
   records = records.filter(function(r){ return activeIds[r.wallet_id]; });
-  var nameOf = {}, typeOf = {};
-  wlist.forEach(function(w){ nameOf[w.id] = w.name; typeOf[w.id] = w.type; });
+  var nameOf = {}, typeOf = {}, ownerOf = {};
+  wlist.forEach(function(w){ nameOf[w.id] = w.name; typeOf[w.id] = w.type; ownerOf[w.id] = w.owner_name || ''; });
   // 仅最近 12 个月；排序：月份倒序 → 类型 → 钱包名 → 录入时间倒序（对齐登录页 renderMonthTable）
   var sorted = records.filter(function(r){ return recentSet[r.month]; }).sort(function(a,b){
     if (a.month !== b.month) return b.month < a.month ? -1 : 1;
@@ -9202,7 +9208,7 @@ function renderMonthDetail(wlist, records, recentSet) {
   });
   body.innerHTML = sorted.map(function(r){
     return '<tr><td data-label="月份">' + r.month + '</td>' +
-      '<td data-label="类型">' + (TYPE_LABEL[typeOf[r.wallet_id]] || '') + '</td>' +
+      '<td data-label="所属">' + recordTypeOwnerHtml(typeOf[r.wallet_id], ownerOf[r.wallet_id]) + '</td>' +
       '<td data-label="钱包">' + esc(nameOf[r.wallet_id]||'') + '</td>' +
       '<td data-label="金额">' + fmtMoney(r.balance, {frac:2}) + (r.principal||r.profit ? ' <span class="muted">(本金'+ fmtMoney(r.principal, {frac:2}) +'/收益'+ fmtMoney(r.profit, {frac:2}) +')</span>' : '') + '</td>' +
       '<td data-label="更新时间" class="muted">' + fmtDbTime(r.created_at) + '</td></tr>';
@@ -9948,6 +9954,11 @@ function drawCharts(report) {
     options:{ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ legend:{ display:false } } }
   });
 }
+function recordTypeOwnerHtml(type, owner) {
+  var typeColor = TYPE_COLOR[type] || 'var(--muted)';
+  return '<span class="as-rec-type-owner"><span class="as-rec-owner">' + esc(owner || '本人') + '</span>' +
+    '<span class="as-rec-type-pill" style="background:' + typeColor + ';border-color:' + typeColor + ';">' + esc(TYPE_LABEL[type] || type || '') + '</span></span>';
+}
 function renderMonthTable(wlist, records) {
   var nameOf = {}, typeOf = {}, arcOf = {}, ownerOf = {}; wlist.forEach(function(w){ nameOf[w.id] = w.name; typeOf[w.id] = w.type; arcOf[w.id] = w.archived; ownerOf[w.id] = w.owner_name || ''; });
   var tb = document.getElementById('recTbody');
@@ -9960,8 +9971,8 @@ function renderMonthTable(wlist, records) {
   if (recordsSummary) recordsSummary.textContent = sorted.length ? (sorted.length + ' 笔') : '';
   tb.innerHTML = sorted.map(function(r){
     return '<tr><td data-label="月份">' + r.month + '</td>' +
-      '<td data-label="类型">' + (TYPE_LABEL[typeOf[r.wallet_id]] || '') + '</td>' +
-      '<td data-label="钱包">' + esc(nameOf[r.wallet_id]||'') + (ownerOf[r.wallet_id] ? ' <span class="muted" style="font-size:12px;">(' + esc(ownerOf[r.wallet_id]) + ')</span>' : '') + (arcOf[r.wallet_id] ? ' <span class="muted" style="font-size:12px;">(封存)</span>' : '') + '</td>' +
+      '<td data-label="所属">' + recordTypeOwnerHtml(typeOf[r.wallet_id], ownerOf[r.wallet_id]) + '</td>' +
+      '<td data-label="钱包">' + esc(nameOf[r.wallet_id]||'') + (arcOf[r.wallet_id] ? ' <span class="muted" style="font-size:12px;">(封存)</span>' : '') + '</td>' +
       '<td data-label="金额">' + fmtMoney(r.balance, {frac:2}) + (r.principal||r.profit ? ' <span class="muted">(本金'+ fmtMoney(r.principal, {frac:2}) +'/收益'+ fmtMoney(r.profit, {frac:2}) +')</span>' : '') + '</td>' +
       '<td data-label="更新时间" class="muted">' + fmtDbTime(r.created_at) + '</td>' +
       '<td data-label="操作"><button class="btn sm gray" onclick="recEditRow(' + r.id + ')">修改</button> ' +
@@ -9969,13 +9980,20 @@ function renderMonthTable(wlist, records) {
   }).join('') || '<tr><td colspan="6" class="muted cell-empty">暂无记录</td></tr>';
 }
 
+// 钱包归属与类型上下文：所属人深色加粗，类型灰色加粗；''=本人，所有动态文本先转义
+function walletOwnerTypeHtml(w) {
+  var owner = (w && w.owner_name) || '本人';
+  var type = (w && TYPE_LABEL[w.type]) || (w && w.type) || '';
+  return '<p class="as-rec-wallet-type"><b>' + esc(owner) + '</b>' +
+    (type ? '<span class="as-rec-wallet-type__kind">（' + esc(type) + '）</span>' : '') + '</p>';
+}
 // 录入/修改某月记录。preset: 预填 { balance | total, profit }
 // editId: 传入=修改该条记录(PUT)；不传=新增一条(POST, 弹窗内可直接选月, 保存后保留弹窗可连续录入)
 function openRecModal(id, type, month, preset, editId) {
   var w = wallets.filter(function(x){return x.id===id;})[0];
   preset = preset || {};
   // 与全站日历选择器保持一致；资产记录按月保存
-  var typeMeta = '<p class="as-rec-wallet-type">钱包类型：<b>' + esc(TYPE_LABEL[type] || type) + '</b></p>';
+  var typeMeta = walletOwnerTypeHtml(w);
   var monthField = '<label for="fMonth">月份</label><input id="fMonth" type="month" value="' + month + '">';
   var fields = type === 'investment'
     ? '<label for="fTotal">当前总资产(元)</label><input id="fTotal" type="number" step="0.01" value="' + (preset.total != null ? preset.total : '') + '">' +
@@ -10062,6 +10080,7 @@ window.wLogs = function(id){
   }).join('') || '<tr><td colspan="3" class="muted">该区间暂无记录</td></tr>';
   var rangeTag = (s || e) ? '（' + (s || '更早') + ' ~ ' + (e || '至今') + '）' : '';
   openModal('记录 · ' + w.name + rangeTag,
+    walletOwnerTypeHtml(w) +
     '<table><thead><tr><th>月份</th><th>金额</th><th>更新时间</th></tr></thead><tbody>' + rows + '</tbody></table>' +
     '<div class="asset-record-admin"><button class="btn sm gray" onclick="closeModal();wShare(' + id + ')">录入链接</button>' +
     '<button class="btn sm gray" onclick="closeModal();toggleWalletArchived(' + id + ',' + (w.archived ? 1 : 0) + ')">' + (w.archived ? '解封' : '封存') + '</button>' +
@@ -10079,12 +10098,12 @@ window.recEditRow = function(recId){
   var preset = { balance: rec.balance, total: rec.balance, profit: rec.profit };
   openRecModal(rec.wallet_id, w.type, rec.month, preset, recId);
 };
-// 删除某条月度记录（确认弹窗展示该条内容：月份/类型/钱包/金额）
+// 删除某条月度记录（确认弹窗展示该条内容：月份/所属人/类型/钱包/金额）
 window.recDelRow = async function(id){
   var rec = fullRecords.filter(function(r){ return r.id===id; })[0];
   var w = rec ? wallets.filter(function(x){return x.id===rec.wallet_id;})[0] : null;
   var info = rec
-    ? rec.month + ' · ' + (w ? (TYPE_LABEL[w.type]||w.type) + ' · ' + w.name : '未知钱包') +
+    ? rec.month + ' · ' + (w ? (w.owner_name || '本人') + ' · ' + (TYPE_LABEL[w.type]||w.type) + ' · ' + w.name : '未知钱包') +
       ' · 金额 ' + fmtMoney(rec.balance, {frac:2}) +
       (rec.principal||rec.profit ? '（本金' + fmtMoney(rec.principal, {frac:2}) + '/收益' + fmtMoney(rec.profit, {frac:2}) + '）' : '')
     : '';
@@ -10604,7 +10623,9 @@ async function loadInfo() {
   try {
     var d = await api('/api/public/asset/' + token);
     wType = d.wallet.type;
-    document.getElementById('walletName').textContent = d.wallet.name + ' (' + TYPE_LABEL[d.wallet.type] + ')';
+    document.getElementById('walletName').textContent = d.wallet.name;
+    document.getElementById('walletOwnerName').textContent = d.wallet.owner_name || '本人';
+    document.getElementById('walletTypeName').textContent = '（' + (TYPE_LABEL[d.wallet.type] || d.wallet.type) + '）';
     document.getElementById('monthLabel').textContent = d.month + ' 月';
     // 封存提示：录入成功后 loadInfo 会重跑，用固定 id 防止重复插入
     var arcBox = document.getElementById('content');

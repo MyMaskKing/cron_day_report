@@ -327,7 +327,7 @@ async function publicWalletInfo({ env, params }) {
     .map(([m, bal]) => ({ month: m, balance: Math.round((bal + Number.EPSILON) * 100) / 100 }));
   return json({
     success: true,
-    wallet: { id: w.id, type: w.type, name: w.name, archived: w.archived ? 1 : 0 },
+    wallet: { id: w.id, type: w.type, name: w.name, owner_name: w.owner_name || '', archived: w.archived ? 1 : 0 },
     month, year, series
   });
 }

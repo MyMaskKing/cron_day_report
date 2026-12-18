@@ -1585,7 +1585,7 @@ function assetPage(user) {
       <div class="as-pane" id="paneRec">
         <div class="scroll-box">
           <table class="asset-table">
-            <thead><tr><th>月份</th><th>类型</th><th>钱包</th><th>金额</th><th>更新时间</th><th>操作</th></tr></thead>
+            <thead><tr><th>月份</th><th>所属</th><th>钱包</th><th>金额</th><th>更新时间</th><th>操作</th></tr></thead>
             <tbody id="recTbody"></tbody>
           </table>
         </div>
@@ -1618,6 +1618,7 @@ function publicAssetPage(showQuickLogin = true) {
   const body = `<main class="login-wrap" style="max-width:420px;" id="mainContent" tabindex="-1">
     <div class="card">
       <h1 style="text-align:center;color:var(--brand-text);font-size:20px;margin-bottom:6px;">${ICO_WALLET}<span id="walletName"></span></h1>
+      <p class="as-rec-wallet-type public-wallet-meta"><b id="walletOwnerName"></b><span class="as-rec-wallet-type__kind" id="walletTypeName"></span></p>
       <p style="text-align:center;color:var(--muted);font-size:13px;margin-bottom:16px;">录入 <span id="monthLabel"></span>金额</p>
       ${showQuickLogin ? `<div style="text-align:center;margin-bottom:12px;"><button class="btn sm gray" id="quickLoginBtn">${ICO_KEY}用本人账号登录</button></div>` : ''}
       <div id="msg" class="msg"></div>
@@ -1661,7 +1662,7 @@ function assetReportPage(showQuickLogin = true) {
       <div class="card"><h2>${ICO_CLIPBOARD}月度记录 <span class="muted" style="font-size:13px;font-weight:normal;">（最近12个月）</span></h2>
         <div class="scroll-box">
           <table>
-            <thead><tr><th>月份</th><th>类型</th><th>钱包</th><th>金额</th><th>更新时间</th></tr></thead>
+            <thead><tr><th>月份</th><th>所属</th><th>钱包</th><th>金额</th><th>更新时间</th></tr></thead>
             <tbody id="mttBody"></tbody>
           </table>
         </div>

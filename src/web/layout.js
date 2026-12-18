@@ -1627,9 +1627,20 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 .as-wallet-ops .btn { margin: 0; padding: 4px 10px; font-size: 12px; }
 .as-wallet-row.is-archived .as-wallet-name, .as-wallet-row.is-archived .as-wallet-money { color: var(--muted); }
 .as-wallet-total { background: var(--surface-group); border: 1px solid var(--surface-group-border); font-weight: 800; }
-/* 录入余额时的钱包类型上下文：只读文字，不在记录弹窗里修改钱包定义 */
+/* 录入/记录弹窗的钱包归属：所属人深色加粗，类型灰色加粗；不在记录弹窗里修改钱包定义 */
 .as-rec-wallet-type { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; }
 .as-rec-wallet-type b { color: var(--text-strong); font-weight: 700; }
+.as-rec-wallet-type__kind { color: var(--muted); font-weight: 700; }
+.public-wallet-meta { text-align: center; margin: -2px 0 8px; font-size: 13px; }
+/* 月度记录：所属人灰色加粗，类型胶囊复用钱包 TYPE_COLOR，二者合并在「所属」列 */
+.as-rec-type-owner { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 7px; min-width: 0; }
+.as-rec-type-pill {
+  display: inline-flex; align-items: center; padding: 2px 8px; flex: none;
+  border: 1px solid transparent; border-radius: 999px;
+  color: #fff;
+  font-size: 11.5px; font-weight: 700; line-height: 1.5; white-space: nowrap;
+}
+.as-rec-owner { color: var(--muted); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
 /* 所属人分组头：PC 只显示人名；手机由 MQ 显示「统计月 · 人名」。手机两列磁贴间跨两列 */
 .as-wallet-group {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px;
@@ -1655,6 +1666,8 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
   .as-wallet-delta.is-up .as-wallet-chip,
   .as-wallet-delta.is-down .as-wallet-chip,
   .as-wallet-delta.is-flat .as-wallet-chip { background: transparent; }
+  /* PC 月度记录的类型胶囊收紧尺寸，避免抢过所属人与钱包名 */
+  .as-rec-type-pill { padding: 0 6px; font-size: 11px; line-height: 1.45; }
   /* PC 宽屏不铺整块浅色：组标题、留白与分隔线负责分组，避免后台表格感 */
   .as-wallet-list { gap: 0; }
   .as-wallet-cols { padding: 0 8px 8px; border-bottom: 1px solid var(--border); }
