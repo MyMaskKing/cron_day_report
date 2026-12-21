@@ -4617,6 +4617,40 @@ body { padding-bottom: var(--kb-inset, 0px); }
   margin-bottom: 5px; /* 覆盖全局 textarea margin-bottom:12px；padding/border/background 走全局普通输入框 */
 }
 .tform-title::placeholder { color: var(--faint, var(--muted)); font-weight: 400; }
+/* contenteditable 新建标题：value 由 JS 适配，外观沿用对应原生输入框 */
+.todo-title-editor {
+  display: block; width: 100%; box-sizing: border-box; margin: 0;
+  color: var(--text); background: var(--input-bg);
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+  outline: none; cursor: text;
+}
+.todo-title-editor.is-empty::before {
+  content: attr(data-placeholder); color: var(--muted);
+  pointer-events: none; font-weight: 400;
+}
+.tform-title.todo-title-editor {
+  border: 1px solid var(--border-input); border-radius: 8px;
+  padding: 9px 12px; margin-bottom: 5px;
+}
+.tform-title.todo-title-editor:focus {
+  border-color: var(--brand-text); background: var(--surface);
+  box-shadow: 0 0 0 3px var(--brand-tint);
+}
+.todo-date-token {
+  display: inline-flex; align-items: center; gap: 2px; vertical-align: baseline;
+  margin: 0 2px; padding: 1px 3px 1px 7px; border: 1px solid var(--brand-border);
+  border-radius: 7px; background: var(--brand-tint); color: var(--brand-text);
+  font-size: .86em; font-weight: 600; line-height: 1.45; white-space: nowrap;
+  user-select: none; -webkit-user-select: none;
+}
+.todo-date-token__label { pointer-events: none; }
+.todo-date-token .todo-date-token__x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; min-width: 20px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: inherit;
+  font-size: 14px; font-weight: 400; line-height: 1; cursor: pointer;
+}
+.todo-date-token .todo-date-token__x:hover:not(:active) { background: var(--brand-border); }
 .tform-desc {
   display: block; width: 100%; text-align: left; border: 0; background: transparent;
   color: var(--label); font-size: 15px; font-family: inherit; padding: 1px 0; cursor: pointer;
@@ -5763,14 +5797,20 @@ html[data-bg]:not([data-bg=""]) .bg-sp-row.root { border-left-color: #8b5cf6; }
 .todo-quick-add:focus-within {
   border-color: var(--brand-strong); box-shadow: 0 0 0 3px var(--brand-tint);
 }
-.todo-quick-add input {
+.todo-quick-add input, .todo-quick-add .todo-title-editor {
   flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text);
   font-size: 14px; font-family: inherit; padding: 6px 2px; margin: 0; outline: none;
 }
-.todo-quick-add input::placeholder { color: var(--muted); }
+.todo-quick-add input::placeholder,
+.todo-quick-add .todo-title-editor.is-empty::before { color: var(--muted); }
+.todo-quick-add .todo-title-editor {
+  white-space: nowrap; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.todo-quick-add .todo-title-editor::-webkit-scrollbar { display: none; }
 .todo-quick-due {
   flex: none; padding: 3px 8px; border-radius: 999px;
-  background: var(--brand-tint); color: var(--brand-strong);
+  background: var(--brand-tint); color: var(--brand-text);
   font-size: 12px; line-height: 1.4; white-space: nowrap;
 }
 .todo-quick-due[hidden] { display: none; }

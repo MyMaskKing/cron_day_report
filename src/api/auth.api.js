@@ -89,6 +89,8 @@ const THEMES = ['light', 'dark', 'eye'];
 const DEFAULT_HOMES = ['todo', 'dashboard'];
 // 金额脱敏默认态合法值：hidden=进页面默认眼睛隐藏，shown=默认直接显示；非法回退 hidden
 const MASK_DEFAULTS = ['hidden', 'shown'];
+// 待办标题自然语言日期：chip=原文位置显示可删除胶囊，remove=识别后直接删除日期文字
+const TODO_DUE_INPUT_MODES = ['chip', 'remove'];
 // 界面背景合法值（与 html data-bg 一致）：空串=默认；命名=渐变；solid-*=纯色；非法值回退空串
 const BG_THEMES = ['', 'aurora', 'dawn', 'matcha', 'sea', 'dusk',
   'solid-indigo','solid-steel','solid-teal','solid-green','solid-brown','solid-rose','solid-purple','solid-slate','solid-mint','solid-sky'];
@@ -137,10 +139,10 @@ function normalizeTodoViewList(raw) {
 
 // 待办全屏「显示」菜单排序合法值（与前端 todoSortMode 一致）；非法回退 default
 const TODO_SORT_MODES = ['default', 'due_asc', 'due_desc'];
-// 菜单设置缺省值：与前端历史行为一致（手动排序 / 隐藏已完成开 / 到期分组关 / 时间轴补齐关）
-const TODO_VIEW_OPTS_DEFAULT = { sort: 'default', hide_done: true, group_by_due: false, timeline_full_axis: false, card_preview: false, timeline_compact: false };
+// 待办视图与标题输入设置缺省值：沿用历史视图行为，日期词默认显示原位胶囊
+const TODO_VIEW_OPTS_DEFAULT = { sort: 'default', hide_done: true, group_by_due: false, timeline_full_axis: false, card_preview: false, timeline_compact: false, due_input_mode: 'chip' };
 /**
- * 归一化待办全屏「显示」菜单设置：解析 JSON 串/对象 → 六字段白名单校验 + 缺省填充。
+ * 归一化待办全屏「显示」菜单与标题输入设置：解析 JSON 串/对象 → 七字段白名单校验 + 缺省填充。
  * 非法/空 → 全默认对象（永不返回 null/缺字段）；未知字段剥离。
  */
 function normalizeTodoViewOpts(raw) {
@@ -159,7 +161,8 @@ function normalizeTodoViewOpts(raw) {
     timeline_full_axis: typeof o.timeline_full_axis === 'boolean' ? o.timeline_full_axis : false,
     // 卡片进度预览/时间轴紧凑模式：opt-in，仅显式 true 才开启，缺省/老数据默认关
     card_preview: o.card_preview === true,
-    timeline_compact: o.timeline_compact === true
+    timeline_compact: o.timeline_compact === true,
+    due_input_mode: TODO_DUE_INPUT_MODES.includes(o.due_input_mode) ? o.due_input_mode : 'chip'
   };
 }
 
@@ -848,7 +851,7 @@ async function updateTodoViewList({ request, env }) {
 
 /**
  * PUT /api/auth/todo-view-opts  保存待办全屏「显示」菜单设置（整包）
- * body: { sort?, hide_done?, group_by_due?, timeline_full_axis? }；返回归一化后的完整对象
+ * body: { sort?, hide_done?, group_by_due?, timeline_full_axis?, card_preview?, timeline_compact?, due_input_mode? }；返回归一化后的完整对象
  */
 async function updateTodoViewOpts({ request, env }) {
   const token = getTokenFromRequest(request);
@@ -857,8 +860,31 @@ async function updateTodoViewOpts({ request, env }) {
   const body = await request.json().catch(() => ({}));
   const opts = normalizeTodoViewOpts(body);
   const storage = getStorage(env);
+  // 旧页面整包提交时可能没有 due_input_mode：保留账号已存选择，避免被默认 chip 覆盖
+  if (!body || body.due_input_mode === undefined) {
+    const u = await storage.users.findById(session.user_id);
+    if (u) opts.due_input_mode = normalizeTodoViewOpts(u.todo_view_opts).due_input_mode;
+  }
   await storage.users.updateTodoViewOpts(session.user_id, JSON.stringify(opts));
   return json({ success: true, message: '设置已保存', opts });
+}
+
+/**
+ * PUT /api/auth/todo-due-input-mode  保存待办标题日期词的展示模式  body: { mode: 'chip'|'remove' }
+ * 复用 todo_view_opts JSON，读出完整对象后只改这一个字段，避免覆盖其他视图偏好。
+ */
+async function updateTodoDueInputMode({ request, env }) {
+  const token = getTokenFromRequest(request);
+  const session = await getSession(env, token);
+  if (!session) return error('未登录', 401);
+  const body = await request.json().catch(() => ({}));
+  if (!body || !TODO_DUE_INPUT_MODES.includes(body.mode)) return error('日期输入模式非法', 400);
+  const storage = getStorage(env);
+  const u = await storage.users.findById(session.user_id);
+  const opts = normalizeTodoViewOpts(u ? u.todo_view_opts : null);
+  opts.due_input_mode = body.mode;
+  await storage.users.updateTodoViewOpts(session.user_id, JSON.stringify(opts));
+  return json({ success: true, message: '设置已保存', mode: body.mode });
 }
 
 /**
@@ -968,7 +994,7 @@ export {
   getProfile, updateProfile, changePassword, selfChangePassword, quickLoginByToken, resolvePublicOwnerId,
   sendEmailCode, bindEmail, forgotPassword, resetTokenStatus, passwordReset,
   updateQuickloginRestrict, updateShowQuickloginButton,
-  updateTheme, updateBg, updateTodoAutoParent, updateTodoViewList, updateTodoViewOpts, updateMotto, markMottoSeen,
+  updateTheme, updateBg, updateTodoAutoParent, updateTodoViewList, updateTodoViewOpts, updateTodoDueInputMode, updateMotto, markMottoSeen,
   updateDefaultHome, updateMoneyMask,
   listSessions, kickSession, updateLoginLimit
 };

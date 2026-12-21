@@ -1318,6 +1318,14 @@ function settingsPage(user) {
         </label>
         <p class="muted" style="font-size:12px;">开启后（默认），当一个任务的所有子任务都勾选完成时，其父任务会自动标记完成并逐级向上；反之取消勾选某个子任务时，已完成的父任务会自动恢复为未完成。关闭则父子勾选完全独立，互不影响。</p>
         <div style="margin-top:16px;">
+          <label for="todoDueInputMode" style="font-weight:600;">输入标题时识别到日期</label>
+          <select id="todoDueInputMode" style="width:auto;margin-top:6px;">
+            <option value="chip">显示为可删除胶囊（默认）</option>
+            <option value="remove">直接删除日期文字</option>
+          </select>
+          <p class="muted" style="font-size:12px;margin:4px 0 0;">胶囊保留在原文位置，点 ✕ 可移除日期标记并取消截止日期；选择“直接删除日期文字”则识别后立即从标题中移除。</p>
+        </div>
+        <div style="margin-top:16px;">
           <label id="lbl-viewCycleList" style="font-weight:600;">视图循环</label>
           <p class="muted" style="font-size:12px;margin:2px 0 6px;">进入待办时显示列表首项（默认视图），全屏顶栏按此顺序循环切换。未自定义时为 卡片 → 完整树 → 手风琴 → 速览 → 时间轴。</p>
           <div id="viewCycleList" role="group" aria-labelledby="lbl-viewCycleList"></div>
@@ -1742,7 +1750,7 @@ function todoPage(user) {
         <div id="statsHint" class="muted todo-list-card__hint"></div>
       </div>
       <div class="todo-quick-add">
-        <input id="todoQuickInput" type="text" maxlength="120" placeholder="输入待办事项，可写“明天”“11月1号”，按回车快速添加…">
+        <div id="todoQuickInput" class="todo-title-editor" contenteditable="true" role="textbox" aria-multiline="false" maxlength="120" data-placeholder="输入待办事项，可写“明天”“11月1号”，按回车快速添加…"></div>
         <span id="todoQuickDue" class="todo-quick-due" role="status" aria-live="polite" hidden></span>
         <button type="button" class="btn sm" id="todoQuickBtn">添加</button>
       </div>
