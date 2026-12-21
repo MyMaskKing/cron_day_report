@@ -1742,7 +1742,8 @@ function todoPage(user) {
         <div id="statsHint" class="muted todo-list-card__hint"></div>
       </div>
       <div class="todo-quick-add">
-        <input id="todoQuickInput" type="text" maxlength="120" placeholder="输入待办事项，按回车快速添加…">
+        <input id="todoQuickInput" type="text" maxlength="120" placeholder="输入待办事项，可写“明天”“11月1号”，按回车快速添加…">
+        <span id="todoQuickDue" class="todo-quick-due" role="status" aria-live="polite" hidden></span>
         <button type="button" class="btn sm" id="todoQuickBtn">添加</button>
       </div>
       <div class="todo-range todo-filter" id="todoFilter">

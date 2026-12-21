@@ -14577,6 +14577,10 @@ function openInlineAddChild(btnEl, parentNode, submitFn, options) {
   }
   host.parentNode.insertBefore(box, host.nextSibling);
   autoGrowTextarea(titleEl); autoGrowTextarea(noteEl);
+  if (dueEl) todoBindNaturalDue(titleEl, function(d) {
+    dueEl.value = d;
+    dueEl.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   // 单例: 注册关闭动作(打开本框会自动关掉画面上其它添加框); 键盘弹起时把输入框抬到可视区
   function onVV() { if (box.isConnected) todoLiftIntoView(box); }
   var suppress = false; // 本次 close 是否由保存触发(需解除恢复锁)
@@ -14790,6 +14794,10 @@ function mountDetailAdder(container, parentNode, submitFn, onAddForRoot) {
   wrap.appendChild(placeholder); wrap.appendChild(editor);
   container.appendChild(wrap);
   autoGrowTextarea(titleEl); autoGrowTextarea(noteEl);
+  if (dueEl) todoBindNaturalDue(titleEl, function(d) {
+    dueEl.value = d;
+    dueEl.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   // 键盘弹起时把输入框抬到可视区(修复手机上被键盘盖住)
   function onVV() {
     if (!wrap.isConnected) { if (window.visualViewport) window.visualViewport.removeEventListener('resize', onVV); return; }
@@ -15586,6 +15594,13 @@ function todoInitTform(box) {
     }
     sync();
   }
+  var titleEl = document.getElementById('tfTitle');
+  if (titleEl && due && dueIc) {
+    todoBindNaturalDue(titleEl, function(d) { setDue(d); }, function() {
+      var cdEl = document.getElementById('tfChildDue');
+      return !cdEl || !cdEl.checked;
+    });
+  }
   function setRecur(v) {
     var sel = document.getElementById('tfRecur');
     if (sel.value !== v) {
@@ -15929,6 +15944,99 @@ function todoAlarmReconcile(rows, full) {
   catch (e) {}
 }
 function todoTodayStr(){ var d = new Date(Date.now() + 8*3600*1000); return d.toISOString().slice(0,10); }
+// 从任务标题中识别中文截止日期。today 为 YYYY-MM-DD；返回 { due, index, length }，不修改原串。
+// 无年份的月日取今天或之后最近的有效日期；显式年份严格校验，非法日期不识别、不删字。
+function todoParseNaturalDue(text, today) {
+  var raw = String(text || '');
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(today || '')) return null;
+  var base = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
+  if (!isFinite(base)) return null;
+  var DAY = 86400000;
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  function ymd(dt) { return dt.getUTCFullYear() + '-' + pad(dt.getUTCMonth() + 1) + '-' + pad(dt.getUTCDate()); }
+  function validDate(y, m, d) {
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+    return dt;
+  }
+  function monthDay(m, d) {
+    var mon = +m, day = +d, y = +today.slice(0, 4), dt = null;
+    for (var k = 0; k <= 8; k++) {
+      var cand = validDate(y + k, mon, day);
+      if (cand && cand.getTime() >= base) { dt = cand; break; }
+    }
+    return dt ? ymd(dt) : null;
+  }
+  var weekNums = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 0, '天': 0 };
+  var rules = [
+    { re: /([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})[日号]/, get: function(m) {
+      var dt = validDate(+m[1], +m[2], +m[3]);
+      return dt ? ymd(dt) : null;
+    }},
+    { re: /([0-9]{1,2})月([0-9]{1,2})[日号]/, get: function(m) { return monthDay(m[1], m[2]); }},
+    { re: /(大后天|后天|明天|明日|今天|今日)/, get: function(m) {
+      var offsets = { '今天': 0, '今日': 0, '明天': 1, '明日': 1, '后天': 2, '大后天': 3 };
+      return ymd(new Date(base + offsets[m[1]] * DAY));
+    }},
+    { re: /(下下|下个|下|本|这)?(?:星期|周|礼拜)([一二三四五六日天])/, get: function(m) {
+      var target = weekNums[m[2]];
+      var baseDow = new Date(base).getUTCDay();
+      var monday = base - ((baseDow + 6) % 7) * DAY;
+      var prefix = m[1] || '';
+      var dt;
+      if (prefix === '下' || prefix === '下个' || prefix === '下下') {
+        dt = monday + (prefix === '下下' ? 14 : 7) * DAY + ((target + 6) % 7) * DAY;
+      } else if (prefix === '本' || prefix === '这') {
+        dt = monday + ((target + 6) % 7) * DAY;
+      } else {
+        dt = base + ((target - baseDow + 7) % 7) * DAY;
+      }
+      return ymd(new Date(dt));
+    }}
+  ];
+  for (var i = 0; i < rules.length; i++) {
+    var match = rules[i].re.exec(raw);
+    if (!match) continue;
+    var due = rules[i].get(match);
+    if (!due) return null;
+    return { due: due, index: match.index, length: match[0].length };
+  }
+  return null;
+}
+// 输入时识别并删除日期词；composition 期间不处理，避免打断中文输入法。
+// canParse 返回 false（如备忘录、跟随上级、各自截止）时保留原文。
+function todoBindNaturalDue(input, onDate, canParse) {
+  if (!input || input.__todoNaturalDueBound) return;
+  input.__todoNaturalDueBound = 1;
+  var composing = false;
+  function process() {
+    if (composing || (canParse && !canParse())) return;
+    var parsed = todoParseNaturalDue(input.value, todoTodayStr());
+    if (!parsed) return;
+    var start = parsed.index, end = start + parsed.length;
+    var before = input.value.slice(0, start), after = input.value.slice(end);
+    if (start === 0 && after.charAt(0) === ' ') end += 1;
+    else if (end === input.value.length && before.charAt(before.length - 1) === ' ') start -= 1;
+    else if (before.charAt(before.length - 1) === ' ' && after.charAt(0) === ' ') end += 1;
+    var oldStart = input.selectionStart, oldEnd = input.selectionEnd;
+    var removedLen = end - start;
+    input.value = input.value.slice(0, start) + input.value.slice(end);
+    if (typeof input.setSelectionRange === 'function' && oldStart != null) {
+      function shift(pos) {
+        var next = pos <= start ? pos : (pos >= end ? pos - removedLen : start);
+        return Math.max(0, Math.min(input.value.length, next));
+      }
+      input.setSelectionRange(shift(oldStart), shift(oldEnd == null ? oldStart : oldEnd));
+    }
+    if (typeof onDate === 'function') onDate(parsed.due);
+  }
+  input.addEventListener('compositionstart', function() { composing = true; });
+  input.addEventListener('compositionend', function() { composing = false; process(); });
+  input.addEventListener('input', function(e) {
+    if (e && e.isComposing) return;
+    process();
+  });
+}
 // 待办日期选择器：独立浮层（.tdp-mask）叠在任务弹窗之上，选完只关浮层、弹窗保留。
 // 形态由 CSS 响应式决定：手机底部 sheet，PC 居中弹窗。
 // 纯 UTC 日期运算，周起始为周日（与体重页 renderCalendar 一致）。
@@ -18273,21 +18381,34 @@ bindClickBusy(document.getElementById('pushSend'), async function(){
   }
 })();
 
-// 顶栏「一句话回车快录」：直接以今日到期添加顶层任务
+// 顶栏「一句话回车快录」：默认今日到期，标题中的日期词会实时识别为截止日期
 (function bindTodoQuickAdd() {
   var inp = document.getElementById('todoQuickInput');
   var btn = document.getElementById('todoQuickBtn');
   if (!inp || !btn) return;
+  var dueDate = todayStr();
+  var dueChip = document.getElementById('todoQuickDue');
+  function syncDueChip() {
+    if (!dueChip) return;
+    var isToday = dueDate === todayStr();
+    dueChip.hidden = isToday;
+    if (!isToday) dueChip.textContent = '截止 ' + tfDateShort(dueDate);
+  }
+  todoBindNaturalDue(inp, function(d) { dueDate = d; syncDueChip(); });
+  syncDueChip();
   async function submitQuick() {
     var title = (inp.value || '').trim();
     if (!title) { inp.focus(); return; }
+    var submittedDue = dueDate || todayStr();
     btn.disabled = true;
     try {
-      await api('/api/todo', { method: 'POST', body: { title: title, due_date: todayStr() }, silent: true });
+      await api('/api/todo', { method: 'POST', body: { title: title, due_date: submittedDue }, silent: true });
       inp.value = '';
+      dueDate = todayStr();
+      syncDueChip();
       await loadTodos();
       await loadChart();
-      todoToast('已添加今日待办');
+      todoToast(submittedDue === todayStr() ? '已添加今日待办' : '已添加，截止 ' + tfDateShort(submittedDue));
     } catch (err) {
       alertModal(err.message || '添加失败', { ok: false });
     } finally {

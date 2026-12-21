@@ -5768,6 +5768,12 @@ html[data-bg]:not([data-bg=""]) .bg-sp-row.root { border-left-color: #8b5cf6; }
   font-size: 14px; font-family: inherit; padding: 6px 2px; margin: 0; outline: none;
 }
 .todo-quick-add input::placeholder { color: var(--muted); }
+.todo-quick-due {
+  flex: none; padding: 3px 8px; border-radius: 999px;
+  background: var(--brand-tint); color: var(--brand-strong);
+  font-size: 12px; line-height: 1.4; white-space: nowrap;
+}
+.todo-quick-due[hidden] { display: none; }
 .todo-quick-add .btn { margin-bottom: 0; flex-shrink: 0; }
 
 /* ============ 全模块手机端渐进式披露（PC >640px 完全隐藏这些辅助元素） ============ */
