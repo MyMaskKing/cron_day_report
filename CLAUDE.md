@@ -160,7 +160,7 @@ Android 端二次开发先读 **`android/DEV_GUIDE.md`**：构建环境（JDK 17
 4. **推送格式降级**：`config.js#effectiveFormat` 自动处理——email 把 markdown 降级为 text，wechat/webhook 把 html 降级为 text。企业微信 markdown 单条 4096 字节截断。
 5. **PUBLIC_BASE_URL**：DB 设置优先，其次 `wrangler.toml` `[vars]` / 容器环境变量，最后 `request.url` origin。Docker 首次启动登录后到「系统设置」里填实际访问地址。
 6. **wrangler.toml 不入库**：`.gitignore` 忽略 `wrangler.toml`（本地实际配置，首次 deploy 后含自动回写的真实 D1/KV ID），入库的模板是 `wrangler.toml.example`（无 ID）。新机器先 `cp wrangler.toml.example wrangler.toml`；D1/KV 首次部署自动创建，R2 bucket 需手工建。
-7. **全局规约**：遵循用户 `~/.claude/CLAUDE.md` 的精简执行规约——正确性 > 最小修改 > 一致性 > 性能；修改前读最新文件；复用优先；不做无关重构；不执行 git 操作（仅可提供 commit message 建议）。
+7. **全局规约**：遵循用户 `~/.claude/CLAUDE.md` 的精简执行规约——正确性 > 最小修改 > 一致性 > 性能；修改前读最新文件；复用优先；不做无关重构。VERIFY 通过后按全局第 5 节直接提交、推送、走既有 `Deploy Docker` 发布并通知，无需逐次审批；仅暂存本任务文件，`.ai/` 不入库，确有必要暂停的场景按全局第 5 节处理。
 8. **共享数据源**：fund/weight/asset/todo 的登录态 handler 数据归属用 `requireDataContext(...).uid`，不要直接用 `auth.user_id` 查业务数据（详见上文「家庭数据共享」）。
 9. **主题色用 CSS 变量**：三套主题 light / dark / eye，服务端按 `users.theme` 在 `<html data-theme>` 直出，变量定义在 `layout.js` 的 BASE_CSS；新增颜色必须走变量，勿写死色值，暗色/护眼模式才不会破。
 10. **静态资源走 `/s/:name`**：`web/static.js` 白名单 + 内容 hash `?v=` 强缓存（immutable）；改 assets/layout 字符串后无需手动 bump 版本，新增资源必须登记白名单，且跨模块常量只能在函数体内访问（`static.js` 与 `layout.js` 循环依赖）。
