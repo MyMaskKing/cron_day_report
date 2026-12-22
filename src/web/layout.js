@@ -4644,6 +4644,10 @@ body { padding-bottom: var(--kb-inset, 0px); }
   user-select: none; -webkit-user-select: none;
 }
 .todo-date-token__label { pointer-events: none; }
+::highlight(todo-date-preview) {
+  background-color: var(--brand-tint);
+  color: var(--brand-text);
+}
 .todo-date-token .todo-date-token__x {
   display: inline-flex; align-items: center; justify-content: center;
   width: 20px; height: 20px; min-width: 20px; min-height: 0; margin: 0; padding: 0;
