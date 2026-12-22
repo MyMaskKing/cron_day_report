@@ -16285,12 +16285,14 @@ function todoSyncNaturalDueChip(input, due) {
   var label = chip.querySelector('.todo-date-token__label');
   if (label) label.textContent = todoNaturalDueLabel(due);
 }
-function todoClearNaturalDue(input) {
+// 移除日期胶囊：传 fallbackDue（点击 ✕ 时为今天）则截止日期回落到该日期，否则清空（如勾选各自截止）
+function todoClearNaturalDue(input, fallbackDue) {
   if (!input || !input.__todoDateChip) return;
+  var due = fallbackDue || '';
   todoRemoveDateChip(input);
   input.__todoNaturalTouched = 1;
-  input.__todoNaturalDue = '';
-  if (typeof input.__todoNaturalOnDate === 'function') input.__todoNaturalOnDate('');
+  input.__todoNaturalDue = due;
+  if (typeof input.__todoNaturalOnDate === 'function') input.__todoNaturalOnDate(due);
 }
 // 输入时识别日期；composition 期间不处理，避免打断中文输入法。
 // canParse 返回 false（如备忘录、跟随上级、各自截止）时保留原文。
@@ -16317,7 +16319,7 @@ function todoBindNaturalDue(input, onDate, canParse) {
     x.addEventListener('click', function(e) {
       e.preventDefault(); e.stopPropagation();
       var caret = todoEditorSelection(input).start;
-      todoClearNaturalDue(input);
+      todoClearNaturalDue(input, todoTodayStr());
       todoEditorSetCaret(input, caret);
       var ev = new Event('input', { bubbles: true });
       ev.__todoSkipNatural = 1;
