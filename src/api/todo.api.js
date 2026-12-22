@@ -11,7 +11,7 @@ import { resolveBaseUrl } from '../config.js';
 import { requireDataContext } from './share.api.js';
 import { getFileStore } from '../storage/file-store.js';
 import { attachmentJson, saveFile, REF_KINDS, pruneRefFiles } from './file.api.js';
-import { countStats, reminderActionTargets, buildWidgetGroups, buildChartSeries, buildAnalysis, CHART_RANGES } from '../services/todo.service.js';
+import { countStats, reminderActionTargets, buildWidgetGroups, buildChartSeries, buildAnalysis, CHART_RANGES, normalizeNewTodoTitle } from '../services/todo.service.js';
 
 /** 取北京时区当天 YYYY-MM-DD */
 function todayCN() {
@@ -159,7 +159,7 @@ async function createTodo({ request, env }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
-  const title = (body.title || '').trim();
+  const title = normalizeNewTodoTitle(body.title);
   if (!title) return error('请填写任务标题');
 
   const storage = getStorage(env);
@@ -810,7 +810,7 @@ async function publicAddTodo({ request, env, params }) {
   const root = await storage.todo.findByShareToken(params.token);
   if (!root) return error('链接无效或已失效', 404);
   const body = await request.json().catch(() => ({}));
-  const title = (body.title || '').trim();
+  const title = normalizeNewTodoTitle(body.title);
   if (!title) return error('请填写任务标题');
 
   // 子树内合法 id 集合（含 root），校验 parent 归属，防越权挂载
@@ -1122,7 +1122,7 @@ async function publicAllAdd({ request, env, params }) {
   const userId = await resolveUserByReportToken(storage, params.token);
   if (userId == null) return error('链接无效或已失效', 404);
   const body = await request.json().catch(() => ({}));
-  const title = (body.title || '').trim();
+  const title = normalizeNewTodoTitle(body.title);
   if (!title) return error('请填写任务标题');
 
   let parentId = null;

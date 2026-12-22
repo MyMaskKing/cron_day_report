@@ -5,6 +5,30 @@
  * 数据取用仍在 api 层经 getStorage 调用。
  */
 
+// ============ 新建标题语音口头语清理 ============
+// 只去句首填充音/有停顿的话语词和句末语气词，不删句中成分；编辑已有任务不走这里。
+const TITLE_LEAD_SEPARATORS = '\\s,，、。．.!！?？:：;；';
+const TITLE_LEAD_SOUND_RE = new RegExp(
+  `^(?:[嗯呃诶唉啊哦噢哎呀]+|额+(?=$|[${TITLE_LEAD_SEPARATORS}]))[${TITLE_LEAD_SEPARATORS}]*`
+);
+const TITLE_LEAD_DISCOURSE_RE = new RegExp(
+  `^(?:那个|这个|就是|然后)(?=$|[${TITLE_LEAD_SEPARATORS}])[${TITLE_LEAD_SEPARATORS}]*`
+);
+const TITLE_TRAILING_RE = /[啊呀呢嘛哦噢嗯呃诶啦哟]+(?=[\s,，、。．.!！?？:：;；…~～”’」』）)]*$)/;
+
+function normalizeNewTodoTitle(value) {
+  let title = String(value || '').trim();
+  if (!title) return '';
+  // 循环处理“嗯，那个，…”这类多个句首填充词；每次必然缩短，不会死循环。
+  for (;;) {
+    const before = title;
+    title = title.replace(TITLE_LEAD_SOUND_RE, '').replace(TITLE_LEAD_DISCOURSE_RE, '').trimStart();
+    if (title === before) break;
+  }
+  // “吧”可能是“酒吧/网吧”等名词尾，保守不删；其余仅在句末清理。
+  return title.replace(TITLE_TRAILING_RE, '').trim();
+}
+
 // ============ 日期 label（网页 UI 与日报共用的显示语义） ============
 // 语义: 昨天/今天/明天/后天 → 中文; 本周内(ISO 周, 周一为首) → 本周一~本周日;
 //       范围外: 本年 MM/DD, 跨年 yy/MM/DD(2 位年, 如 26/08/01)
@@ -914,4 +938,4 @@ function shiftDate(dueDate, recurrence, jumpToCurrent, todayStr, interval, nth, 
   return dueDate;
 }
 
-export { buildTree, flattenPending, countStats, reminderActionTargets, buildWidgetGroups, buildChartSeries, buildAnalysis, buildInsight, CHART_RANGES, shiftDate, todoDateLabel, todoDateBadge, effDueOf, rootDueOf };
+export { buildTree, flattenPending, countStats, reminderActionTargets, buildWidgetGroups, buildChartSeries, buildAnalysis, buildInsight, CHART_RANGES, shiftDate, todoDateLabel, todoDateBadge, effDueOf, rootDueOf, normalizeNewTodoTitle };
