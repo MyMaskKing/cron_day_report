@@ -16555,10 +16555,9 @@ function todoBindNaturalDue(input, onDate, canParse) {
     if (!parsed) {
       if (input.__todoDatePreview) {
         todoEditorClearPreview(input);
-        var resetToday = todoTodayStr();
         input.__todoNaturalTouched = 1;
-        input.__todoNaturalDue = resetToday;
-        if (typeof onDate === 'function') onDate(resetToday);
+        input.__todoNaturalDue = '';
+        if (typeof onDate === 'function') onDate('');
       }
       return;
     }
