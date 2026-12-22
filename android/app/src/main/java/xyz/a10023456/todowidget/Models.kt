@@ -39,6 +39,8 @@ data class WidgetGroup(
     val shared: Boolean = false,
     /** 投影祖先壳（别人个人树的主任务）：只读，标题加 🔒、不显示添子＋ */
     val ghost: Boolean = false,
+    /** 直接父是否勾选“各自截止”：决定快速添加子任务时能否填写/识别日期；旧后端缺省为 false。 */
+    val child_due: Boolean = false,
     /** 主任务自身绑定日期的徽章；自身未绑定时为空串（区别于 due_label 的聚合/继承口径）。 */
     val own_due_label: String = "",
     val children: List<WidgetItem> = emptyList()

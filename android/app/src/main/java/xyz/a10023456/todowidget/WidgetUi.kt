@@ -74,12 +74,12 @@ private fun W(dark: Boolean): WColors = if (dark) WDark else WLight
 private fun openUrlOf(ctx: Context, baseUrl: String, token: String): String =
     if (Prefs.isLoggedIn(ctx) || token.isBlank()) "$baseUrl/todo" else "$baseUrl/tr/$token"
 
-/** 点击「新增」：跳到 App 待办页并由网页识别 ?add=1 自动弹出新建表单。 */
+/** 快速新增面板里的「更多选项」：跳 App 待办页并由网页识别 ?add=1 自动弹出完整新建表单。 */
 private fun addUrlOf(ctx: Context, baseUrl: String, token: String): String =
     openUrlOf(ctx, baseUrl, token) + "?add=1"
 
 /**
- * 主任务行「＋」添加子任务：先进该主任务的子任务详情（?root），再在详情上弹添加表单（?addChild）。
+ * 快速添加子任务面板里的「更多选项」：先进该主任务的子任务详情（?root），再弹添加表单（?addChild）。
  * 登录态 /todo，未登录 /tr/:token。
  */
 private fun addChildUrlOf(ctx: Context, baseUrl: String, token: String, rootId: Long): String =
@@ -422,7 +422,7 @@ private fun GroupTitleRow(g: WidgetGroup, widgetId: Int, isCollapsed: Boolean, f
     val ctx = androidx.glance.LocalContext.current
     val baseUrl = Prefs.getBaseUrl(ctx, widgetId)
     val token = Prefs.getToken(ctx, widgetId)
-    // 整行进 App 主任务详情；「＋」快速添加子任务（跳 App 深链，网页识别 root/addChild）
+    // 整行进 App 主任务详情；「＋」打开原生快速添加子任务面板
     val detailUrl = rootDetailUrlOf(ctx, baseUrl, token, g.id)
     val addChildUrl = addChildUrlOf(ctx, baseUrl, token, g.id)
     val rowModifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(
@@ -483,7 +483,14 @@ private fun GroupTitleRow(g: WidgetGroup, widgetId: Int, isCollapsed: Boolean, f
                 "＋",
                 style = TextStyle(fontSize = fs(fontScale, 15), color = w.brand, fontWeight = FontWeight.Bold),
                 modifier = GlanceModifier.clickable(
-                    actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to addChildUrl))
+                    actionStartActivity<QuickAddActivity>(
+                        actionParametersOf(
+                            Keys.AppWidgetId to widgetId,
+                            Keys.RootId to g.id,
+                            Keys.ChildDue to g.child_due,
+                            Keys.Url to addChildUrl
+                        )
+                    )
                 )
             )
         }
@@ -566,7 +573,13 @@ private fun Header(data: WidgetResponse?, widgetId: Int, opacity: Int, fontScale
             "＋",
             style = TextStyle(fontSize = fs(fontScale, 17), color = w.brand, fontWeight = FontWeight.Bold),
             modifier = GlanceModifier.clickable(
-                actionStartActivity<MainActivity>(actionParametersOf(Keys.Url to addUrl))
+                actionStartActivity<QuickAddActivity>(
+                    actionParametersOf(
+                        Keys.AppWidgetId to widgetId,
+                        Keys.ChildDue to true,
+                        Keys.Url to addUrl
+                    )
+                )
             )
         )
         Spacer(GlanceModifier.width(12.dp))
@@ -709,5 +722,6 @@ object Keys {
     val AppWidgetId = ActionParameters.Key<Int>("appWidgetId")
     val ItemId = ActionParameters.Key<Long>("itemId")
     val RootId = ActionParameters.Key<Long>("rootId")
+    val ChildDue = ActionParameters.Key<Boolean>("childDue")
     val Url = ActionParameters.Key<String>("extra_url")
 }

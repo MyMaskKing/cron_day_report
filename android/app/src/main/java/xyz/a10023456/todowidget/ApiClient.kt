@@ -166,6 +166,41 @@ object ApiClient {
         }
     }
 
+    /** 小组件快速新增：parentId>0 时添加子任务；dueDate 为 YYYY-MM-DD，null 表示不带日期。 */
+    fun createTodo(
+        baseUrl: String,
+        sid: String,
+        token: String,
+        title: String,
+        parentId: Long = -1L,
+        dueDate: String? = null
+    ): DoneResponse {
+        val base = baseUrlOf(baseUrl)
+        val url = if (sid.isNotBlank())
+            "$base/api/todo"
+        else
+            "$base/api/public/todo-all/$token"
+        val payload = JSONObject().apply {
+            put("title", title)
+            if (parentId > 0) put("parent_id", parentId)
+            if (dueDate != null) put("due_date", dueDate)
+        }.toString()
+        val req = Request.Builder().url(url)
+            .post(payload.toRequestBody(JSON_MEDIA))
+            .auth(sid, token)
+            .build()
+        execute(req).use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val err = runCatching { json.decodeFromString<ErrorResponse>(body) }.getOrNull()
+                throw RuntimeException(err?.message ?: "POST $url → HTTP ${resp.code}")
+            }
+            val result = json.decodeFromString<DoneResponse>(body)
+            if (!result.success) throw RuntimeException(result.message ?: "添加失败")
+            return result
+        }
+    }
+
     /** 勾选完成（已完成的重复任务由后端自动滚动到下一次）。 */
     fun markDone(baseUrl: String, sid: String, token: String, id: Long): DoneResponse {
         val base = baseUrlOf(baseUrl)

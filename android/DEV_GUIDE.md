@@ -31,7 +31,7 @@
 | `MainActivity.kt` | App 主体：原生壳 + 单 WebView + 底部 5 Tab（待办/基金/体重/资产/我的）。含 sid Cookie 同步、深链总线、`todoChanged` JS 桥、软键盘高度注入、下拉刷新冲突处理 |
 | `MeScreen.kt` | 「我的」原生菜单：服务器地址修改、浏览器打开、主题、退出登录 |
 | `AppConfig.kt` | **全局服务器地址**（SP `app_config`），含 `normalize()` 规范化 |
-| `ApiClient.kt` | OkHttp 网络层：`fetchWidget`（待办小组件数据）、`fetchWeightWidget/fetchFundWidget/fetchAssetWidget`（三模块小组件，sid/token 双口径）、`markDone`（勾选）；10s 超时、手动跟随 3xx 重定向（防 PUT 被降级 GET） |
+| `ApiClient.kt` | OkHttp 网络层：`fetchWidget`（待办小组件数据）、`fetchWeightWidget/fetchFundWidget/fetchAssetWidget`（三模块小组件，sid/token 双口径）、`createTodo`（快速新增）、`markDone`（勾选）；10s 超时、手动跟随 3xx 重定向（防 PUT 被降级 GET） |
 | `WidgetRepo.kt` | 待办小组件数据仓储：拉取、写缓存、失败记录；`friendlyErrorMsg()` 错误信息友好映射（四模块共用） |
 | `Prefs.kt` | **全部持久化**：按 `appWidgetId` 存 token/scope/缓存/折叠/UI 设置，全局存 sid/主题/服务器地址（SP `todo_widget_prefs`）。三模块私有数据走 `wgt_/fnd_/ast_` 前缀方法（`setModuleCache/getModuleFailedMsg/setSelectedMember/...`），通用配置（token/不透明度/字号/主题）四模块共用无前缀键 |
 | `WidgetStateStore.kt` | 待办进程级 `StateFlow<WidgetFrame>`：组合内 `collectAsState` 订阅驱动重组；SP 是唯一持久层，`publish()` 每次从 SP 全量重读 |
@@ -48,6 +48,7 @@
 | `WeightWidgetUi.kt` / `FundWidgetUi.kt` / `AssetWidgetUi.kt` | 三个 `GlanceAppWidget`（体重/基金/资产）：各自 Root/Small(4×2)/Large(4×4) 布局、状态分支与语义色（基金红涨绿跌、资产增长绿、体重增重红） |
 | `RefreshWorker.kt` | 三种刷新入口：周期 30 分钟 WorkManager、立即一次性任务、`refreshAllNow()` 进程内直连；**一个 Worker 刷四类小组件**，四类全空才取消调度 |
 | `ConfigActivity.kt` | 小组件配置面板（底部弹窗）：intent extra `widgetModule` 区分模块（缺省待办）；三模块隐藏 scope/换行/显示模式项，仅留 token/不透明度/字号/主题/测试连接，save/test 按模块路由 |
+| `QuickAddActivity.kt` / `TodoDateParser.kt` | 小组件「＋」快速新增面板与自然语言日期识别：标题日期只高亮不改写，支持今天/明天/周日期/月日；成功后调用 `RefreshWorker.refreshAllNow()` |
 | `Actions.kt` | `TodoAppWidgetReceiver`：生命周期（onUpdate 注册周期刷新、onDeleted 清理 SP） |
 | `Models.kt` | `@Serializable` 数据模型（`WidgetResponse/WidgetGroup/WidgetItem/...`） |
 | `GlanceUtils.kt` | `GlanceId.resolveAppWidgetId()` 等 Glance 扩展工具 |
@@ -98,9 +99,10 @@ App 涉及三类凭证，**普通用户只需登录，不用手动管 token**：
 | 登录态 | `GET /api/todo-widget?scope=&limit=` | App 已登录（sid Cookie）；含共享分类 |
 | 免密 | `GET /api/public/todo-widget/:token?scope=&limit=` | report_token；仅个人任务 |
 | 勾选 | `PUT /api/todo/:id/done` 或 `PUT /api/public/todo-all/:token/:id/done` | body `{"done":true}`；重复任务由后端自动滚动到下一次 |
+| 快速新增 | `POST /api/todo` 或 `POST /api/public/todo-all/:token` | body `{"title","parent_id"?,"due_date"?}`；`parent_id` 缺省为顶层任务，日期门控与网页新建一致 |
 
 - `scope ∈ cur(默认,今日+逾期) | today | overdue | all`；`limit` 默认 20，clamp [1,50]。
-- 响应体：`{ success, owner_name, today, stats, groups[] }`；`groups[].children[]` 为任务行（无子任务的主任务以 `id == 分组 id` 的回退行下发）。改字段时同步改 `Models.kt`（`ignoreUnknownKeys = true`，后端加字段不会崩旧版）。
+- 响应体：`{ success, owner_name, today, stats, groups[] }`；`groups[].children[]` 为任务行（无子任务的主任务以 `id == 分组 id` 的回退行下发）；`groups[].child_due` 表示该主任务是否允许直接子任务自设日期，快速添子据此启用日期识别。改字段时同步改 `Models.kt`（`ignoreUnknownKeys = true`，后端加字段不会崩旧版）。
 
 三模块小组件（体重/基金/资产，v1 只读，写入全部走深链跳 App/免密网页）：
 

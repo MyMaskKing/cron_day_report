@@ -353,6 +353,8 @@ function buildWidgetGroups(rows, today, scope, limit) {
       // 共享分类任务(shared_cat_id 非空)标记; groups 结构其余不变, Android 旧版本自动忽略该字段
       shared: root.shared_cat_id != null,
       ghost: root._ghost === 1,
+      // 供安卓小组件快速添子判断能否自设日期（直接父门控）；旧客户端忽略新增字段
+      child_due: !!root.child_due,
       collapsible: items.length > 1 || items[0].id !== root.id,
       children: items
     });
