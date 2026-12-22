@@ -10944,7 +10944,10 @@ function todoBindFormDraft() {
   var d = todoDraftGet(scope);
   var noteEl = document.getElementById('tfNote');
   if (d) {
-    if (d.raw_title || d.title) titleEl.value = d.raw_title || d.title;
+    if (d.raw_title || d.title) {
+      titleEl.value = d.raw_title || d.title;
+      if (d.suppressed) titleEl.__todoSuppressedRanges = d.suppressed;
+    }
     if (d.note && noteEl) noteEl.value = d.note;
     if (d.natural_due !== undefined) titleEl.__todoNaturalDraftDue = d.natural_due;
     titleEl.dispatchEvent(new Event('input'));
@@ -14649,6 +14652,7 @@ function openInlineAddChild(btnEl, parentNode, submitFn, options) {
       parent: parentNode.id,
       title: titleEl.value || '',
       raw_title: draftExtra ? draftExtra.raw_title : (titleEl.value || ''),
+      suppressed: draftExtra && draftExtra.suppressed ? draftExtra.suppressed : [],
       note: noteEl.value || '',
       due: dueEl ? dueEl.value : ''
     });
@@ -14659,6 +14663,7 @@ function openInlineAddChild(btnEl, parentNode, submitFn, options) {
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onVV);
   if (restoring) {
     titleEl.value = _rec0.raw_title || _rec0.title || '';
+    if (_rec0.suppressed) titleEl.__todoSuppressedRanges = _rec0.suppressed;
     noteEl.value = _rec0.note || '';
     if (_rec0.note) noteCtl.show(false);
     if (dueEl && typeof _rec0.due === 'string') dueEl.value = _rec0.due;
@@ -14866,6 +14871,7 @@ function mountDetailAdder(container, parentNode, submitFn, onAddForRoot) {
       if (!t && !n && !rawTitle) { localStorage.removeItem(DRAFT_KEY); return; }
       localStorage.setItem(DRAFT_KEY, JSON.stringify({
         title: t, raw_title: rawTitle,
+        suppressed: draftExtra && draftExtra.suppressed ? draftExtra.suppressed : [],
         note: n, due: dueEl ? dueEl.value : ''
       }));
     } catch (e) {}
@@ -14878,7 +14884,9 @@ function mountDetailAdder(container, parentNode, submitFn, onAddForRoot) {
   // 进程重建后重挂载: 有草稿则展开回填(不抢焦点, 避免切回就弹键盘); 无草稿时沿用连续录入态
   var _draft = draftLoad();
   if (!_todoAddRestoreLocked && _draft && (_draft.title || _draft.note || _draft.raw_title)) {
-    titleEl.value = _draft.raw_title || _draft.title || ''; noteEl.value = _draft.note || '';
+    titleEl.value = _draft.raw_title || _draft.title || '';
+    if (_draft.suppressed) titleEl.__todoSuppressedRanges = _draft.suppressed;
+    noteEl.value = _draft.note || '';
     if (_draft.note) noteCtl.show(false);
     if (dueEl && typeof _draft.due === 'string') dueEl.value = _draft.due;
     titleEl.dispatchEvent(new Event('input'));
@@ -16041,15 +16049,15 @@ function todoParseNaturalDue(text, today) {
   }
   var weekNums = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 0, '天': 0 };
   var rules = [
-    { re: /([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})[日号]?/, get: function(m) {
+    { re: /([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})(?![0-9])[日号]?/, get: function(m) {
       var dt = validDate(+m[1], +m[2], +m[3]);
       return dt ? ymd(dt) : null;
     }},
-    { re: /([0-9]{4})[\/.\-]([0-9]{1,2})[\/.\-]([0-9]{1,2})[日号]?/, get: function(m) {
+    { re: /([0-9]{4})[\/.\-]([0-9]{1,2})[\/.\-]([0-9]{1,2})(?![0-9])[日号]?/, get: function(m) {
       var dt = validDate(+m[1], +m[2], +m[3]);
       return dt ? ymd(dt) : null;
     }},
-    { re: /([0-9]{1,2})(?:月|[\/.\-])([0-9]{1,2})[日号]?/, get: function(m) { return monthDay(m[1], m[2]); }},
+    { re: /([0-9]{1,2})(?:月|[\/.\-])([0-9]{1,2})(?![0-9])[日号]?/, get: function(m) { return monthDay(m[1], m[2]); }},
     { re: /(大后天|后天|明天|明日|今天|今日)/, get: function(m) {
       var offsets = { '今天': 0, '今日': 0, '明天': 1, '明日': 1, '后天': 2, '大后天': 3 };
       return ymd(new Date(base + offsets[m[1]] * DAY));
@@ -16183,12 +16191,15 @@ function todoPrepareTitleEditor(el, options) {
     configurable: true,
     get: function() { return todoEditorNodeText(el); },
     set: function(v) {
+      if (el.__todoNaturalCancel) el.__todoNaturalCancel();
       while (el.firstChild) el.removeChild(el.firstChild);
       el.__todoDateChip = null;
       el.__todoDatePos = 0;
       el.__todoNaturalTouched = 0;
       el.__todoNaturalDue = '';
+      el.__todoSuppressedRanges = [];
       todoEditorAppendText(el, v == null ? '' : v);
+      el.__todoLastRaw = el.value;
       syncEmpty();
     }
   });
@@ -16252,6 +16263,7 @@ function todoNaturalDueLabel(due) {
 // 保存任务标题：胶囊未点 ✕ 时保留用户输入的日期原文；点 ✕ 后胶囊消失，标题自然不含日期词。
 function todoEditorSaveTitle(input) {
   if (!input) return '';
+  if (typeof input.__todoNaturalFlush === 'function') input.__todoNaturalFlush();
   return (input.__todoTitlePrepared ? todoEditorNodeText(input, true) : (input.value || '')).trim();
 }
 // 草稿需要保留日期原文与自然日期状态。
@@ -16259,6 +16271,7 @@ function todoEditorDraftExtra(input) {
   if (!input) return null;
   var extra = { raw_title: input.__todoTitlePrepared ? todoEditorNodeText(input, true) : input.value };
   if (input.__todoNaturalTouched) extra.natural_due = input.__todoNaturalDue || '';
+  if (input.__todoSuppressedRanges && input.__todoSuppressedRanges.length) extra.suppressed = input.__todoSuppressedRanges;
   return extra;
 }
 function todoEditorChipPos(input) {
@@ -16268,6 +16281,81 @@ function todoEditorChipPos(input) {
   range.selectNodeContents(input);
   range.setEndBefore(chip);
   return todoEditorNodeText(range.cloneContents()).length;
+}
+// 删除键解除胶囊后，原文以普通文本留在标题里；用纯文本区间屏蔽这段原文，避免下次输入时被再次识别。
+function todoEditorSuppressedMask(input, raw) {
+  var ranges = input && input.__todoSuppressedRanges;
+  if (!ranges || !ranges.length) return raw;
+  var chars = raw.split('');
+  for (var i = 0; i < ranges.length; i++) {
+    var r = ranges[i];
+    for (var j = Math.max(0, r.start); j < Math.min(raw.length, r.end); j++) chars[j] = '\u0001';
+  }
+  return chars.join('');
+}
+function todoEditorSuppressedAdjustEdit(input, oldRaw, newRaw) {
+  var ranges = input && input.__todoSuppressedRanges;
+  if (!ranges || !ranges.length) return;
+  var oldLen = oldRaw.length, newLen = newRaw.length;
+  var p = 0;
+  while (p < oldLen && p < newLen && oldRaw.charAt(p) === newRaw.charAt(p)) p++;
+  var s = 0;
+  while (s < oldLen - p && s < newLen - p && oldRaw.charAt(oldLen - 1 - s) === newRaw.charAt(newLen - 1 - s)) s++;
+  var cs = p, ce = oldLen - s, delta = newLen - oldLen;
+  var out = [];
+  for (var i = 0; i < ranges.length; i++) {
+    var r = ranges[i];
+    if (ce <= r.start) out.push({ start: r.start + delta, end: r.end + delta, text: r.text });
+    else if (cs >= r.end) out.push(r);
+  }
+  input.__todoSuppressedRanges = out;
+}
+function todoEditorSuppressedRemove(input, start, end) {
+  var ranges = input && input.__todoSuppressedRanges;
+  if (!ranges || !ranges.length || end <= start) return;
+  var len = end - start, out = [];
+  for (var i = 0; i < ranges.length; i++) {
+    var r = ranges[i];
+    if (r.end <= start) out.push(r);
+    else if (r.start >= end) out.push({ start: r.start - len, end: r.end - len, text: r.text });
+  }
+  input.__todoSuppressedRanges = out;
+}
+function todoEditorSuppressedInsert(input, pos, len, text) {
+  if (!input || !len) return;
+  var ranges = input.__todoSuppressedRanges || [];
+  var out = [];
+  for (var i = 0; i < ranges.length; i++) {
+    var r = ranges[i];
+    if (r.start >= pos) out.push({ start: r.start + len, end: r.end + len, text: r.text });
+    else out.push(r);
+  }
+  out.push({ start: pos, end: pos + len, text: text });
+  input.__todoSuppressedRanges = out;
+}
+// 删除键解除胶囊：还原原文为普通文本，截止日期回落到今天；原文进入屏蔽区间，输入新日期后仍会重新成胶囊。
+function todoEditorUnchipToText(input, side) {
+  var chip = input && input.__todoDateChip;
+  if (!chip || !input.contains(chip)) return;
+  var source = chip.getAttribute('data-source');
+  if (!source) {
+    var label = chip.querySelector('.todo-date-token__label');
+    source = label ? (label.textContent || '') : '';
+  }
+  var pos = todoEditorChipPos(input);
+  if (chip.parentNode) chip.parentNode.replaceChild(document.createTextNode(source), chip);
+  input.__todoDateChip = null;
+  todoEditorSuppressedInsert(input, pos, source.length, source);
+  var today = todoTodayStr();
+  input.__todoNaturalTouched = 1;
+  input.__todoNaturalDue = today;
+  if (typeof input.__todoNaturalOnDate === 'function') input.__todoNaturalOnDate(today);
+  if (input.__todoSyncEmpty) input.__todoSyncEmpty();
+  input.__todoLastRaw = input.value;
+  todoEditorSetCaret(input, side === 'after' ? pos + source.length : pos);
+  var ev = new Event('input', { bubbles: true });
+  ev.__todoSkipNatural = 1;
+  input.dispatchEvent(ev);
 }
 function todoRemoveDateChip(input) {
   var chip = input && input.__todoDateChip;
@@ -16301,6 +16389,11 @@ function todoBindNaturalDue(input, onDate, canParse) {
   input.__todoNaturalDueBound = 1;
   input.__todoNaturalOnDate = onDate;
   var composing = false;
+  var pendingTimer = null;
+  function clearPending() { if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; } }
+  function flushPending() { clearPending(); process(null, true); }
+  input.__todoNaturalCancel = clearPending;
+  input.__todoNaturalFlush = flushPending;
   function makeChip(due) {
     var chip = document.createElement('span');
     chip.className = 'todo-date-token';
@@ -16329,6 +16422,10 @@ function todoBindNaturalDue(input, onDate, canParse) {
     return chip;
   }
   function mountChip(before, after, due, source) {
+    var oldRawLen = input.value.length;
+    var removeStart = before.length;
+    var removeEnd = oldRawLen - after.length;
+    if (removeEnd > removeStart) todoEditorSuppressedRemove(input, removeStart, removeEnd);
     while (input.firstChild) input.removeChild(input.firstChild);
     todoEditorAppendText(input, before);
     var chip = makeChip(due);
@@ -16339,6 +16436,7 @@ function todoBindNaturalDue(input, onDate, canParse) {
     input.__todoDatePos = before.length;
     input.__todoNaturalTouched = 1;
     input.__todoNaturalDue = due;
+    input.__todoLastRaw = input.value;
     if (input.__todoSyncEmpty) input.__todoSyncEmpty();
     return chip;
   }
@@ -16360,11 +16458,18 @@ function todoBindNaturalDue(input, onDate, canParse) {
     if (sel.start > end) next -= parsed.length;
     todoEditorSetCaret(input, next);
   }
-  function process(e) {
+  function process(e, force) {
     if (e && e.__todoSkipNatural) return;
-    if (composing || (canParse && !canParse())) return;
+    if (composing || (canParse && !canParse())) { clearPending(); return; }
+    var raw = input.value;
+    var prevRaw = typeof input.__todoLastRaw === 'string' ? input.__todoLastRaw : raw;
+    if (prevRaw !== raw) {
+      todoEditorSuppressedAdjustEdit(input, prevRaw, raw);
+      input.__todoLastRaw = raw;
+    }
     var hadFocus = document.activeElement === input;
     if (input.__todoDateChip) {
+      clearPending();
       if (input.contains(input.__todoDateChip)) {
         input.__todoDatePos = todoEditorChipPos(input);
         return;
@@ -16388,9 +16493,16 @@ function todoBindNaturalDue(input, onDate, canParse) {
       } else if (typeof onDate === 'function') onDate('');
       return;
     }
-    var raw = input.value;
-    var parsed = todoParseNaturalDue(raw, todoTodayStr());
-    if (!parsed) return;
+    var parseRaw = todoEditorSuppressedMask(input, raw);
+    var parsed = todoParseNaturalDue(parseRaw, todoTodayStr());
+    if (!parsed) { clearPending(); return; }
+    // 数字日期停在末尾时先等输入停顿，避免输入 12/23 到 12/2 就被提前识别
+    if (!force && parsed.index + parsed.length === raw.length && /[0-9]$/.test(raw)) {
+      clearPending();
+      pendingTimer = setTimeout(function() { pendingTimer = null; process(null, true); }, 600);
+      return;
+    }
+    clearPending();
     var start = parsed.index, end = start + parsed.length;
     var before = raw.slice(0, start), after = raw.slice(end);
     if (start === 0 && after.charAt(0) === ' ') end += 1;
@@ -16403,6 +16515,7 @@ function todoBindNaturalDue(input, onDate, canParse) {
       var oldStart = input.selectionStart, oldEnd = input.selectionEnd;
       var removedLen = end - start;
       input.value = before + after;
+      input.__todoLastRaw = input.value;
       if (typeof input.setSelectionRange === 'function' && oldStart != null && (nativeInput || hadFocus)) {
         function shift(pos) {
           var next = pos <= start ? pos : (pos >= end ? pos - removedLen : start);
@@ -16435,13 +16548,10 @@ function todoBindNaturalDue(input, onDate, canParse) {
     var beforeChip = range.compareBoundaryPoints(Range.START_TO_START, edge) === 0;
     if ((e.key === 'Backspace' && afterChip) || (e.key === 'Delete' && beforeChip)) {
       e.preventDefault();
-      var rr = document.createRange();
-      if (e.key === 'Backspace') rr.setStartBefore(chip);
-      else rr.setStartAfter(chip);
-      rr.collapse(true);
-      sel.removeAllRanges(); sel.addRange(rr);
+      todoEditorUnchipToText(input, e.key === 'Backspace' ? 'after' : 'before');
     }
   });
+  input.addEventListener('blur', flushPending);
   input.addEventListener('compositionstart', function() { composing = true; });
   input.addEventListener('compositionend', function() { composing = false; process(); });
   input.addEventListener('input', function(e) {
