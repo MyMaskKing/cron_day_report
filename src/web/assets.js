@@ -16091,6 +16091,18 @@ function todoParseNaturalDue(text, today) {
 function todoLooksLikeDateText(text) {
   return /[0-9]+[./月年-]|[0-9]+[日号]|(?:星期|周|礼拜)[一二三四五六日天]|大后天|后天|明天|明日|今天|今日/.test(String(text || ''));
 }
+// 提交时移除标题中的日期文字（remove 模式），顺带清理相邻空格
+function todoStripNaturalDate(raw) {
+  var text = String(raw || '');
+  var parsed = todoParseNaturalDue(text, todoTodayStr());
+  if (!parsed) return text;
+  var start = parsed.index, end = start + parsed.length;
+  var before = text.slice(0, start), after = text.slice(end);
+  if (start === 0 && after.charAt(0) === ' ') end += 1;
+  else if (end === text.length && before.charAt(before.length - 1) === ' ') start -= 1;
+  else if (before.charAt(before.length - 1) === ' ' && after.charAt(0) === ' ') end += 1;
+  return text.slice(0, start) + text.slice(end);
+}
 // ============ 新建标题：日期高亮编辑器 ============
 // contenteditable 只用于新建标题；value 返回纯文本供光标/识别使用，日期只高亮不改写原文。
 // 普通文字与 BR 自行序列化。
@@ -16264,11 +16276,13 @@ function todoNaturalDueLabel(due) {
   if (due === after) return '后天';
   return tfDateShort(due);
 }
-// 保存任务标题：日期仅高亮显示，不改写标题，保留用户输入的日期原文。
+// 保存任务标题：高亮模式保留用户输入的日期原文；remove 模式提交时移除日期文字。
 function todoEditorSaveTitle(input) {
   if (!input) return '';
   if (typeof input.__todoNaturalFlush === 'function') input.__todoNaturalFlush();
-  return (input.__todoTitlePrepared ? todoEditorNodeText(input, true) : (input.value || '')).trim();
+  var raw = input.__todoTitlePrepared ? todoEditorNodeText(input, true) : (input.value || '');
+  if (_todoDueInputMode === 'remove') raw = todoStripNaturalDate(raw);
+  return raw.trim();
 }
 // 草稿需要保留日期原文与自然日期状态。
 function todoEditorDraftExtra(input) {
@@ -16486,7 +16500,7 @@ function todoBindNaturalDue(input, onDate, canParse) {
       return;
     }
     var nativeInput = input.tagName === 'TEXTAREA' || input.tagName === 'INPUT';
-    if (nativeInput || _todoDueInputMode === 'remove') {
+    if (nativeInput && _todoDueInputMode !== 'remove') {
       todoEditorClearPreview(input);
       var start = parsed.index, end = start + parsed.length;
       var before = raw.slice(0, start), after = raw.slice(end);
@@ -16512,8 +16526,8 @@ function todoBindNaturalDue(input, onDate, canParse) {
       if (typeof onDate === 'function') onDate(parsed.due);
       return;
     }
-    // 高亮模式：不改写标题 DOM，保留日期原文并实时高亮识别范围
-    todoEditorSetPreview(input, parsed.index, parsed.index + parsed.length, parsed.due);
+    // 高亮模式：不改写标题 DOM，保留日期原文并实时高亮识别范围；remove 模式提交时再移除日期文字
+    if (!nativeInput) todoEditorSetPreview(input, parsed.index, parsed.index + parsed.length, parsed.due);
     input.__todoNaturalTouched = 1;
     input.__todoNaturalDue = parsed.due;
     if (typeof onDate === 'function') onDate(parsed.due);

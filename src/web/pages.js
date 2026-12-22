@@ -1321,9 +1321,9 @@ function settingsPage(user) {
           <label for="todoDueInputMode" style="font-weight:600;">输入标题时识别到日期</label>
           <select id="todoDueInputMode" style="width:auto;margin-top:6px;">
             <option value="chip">选中高亮日期（默认）</option>
-            <option value="remove">直接删除日期文字</option>
+            <option value="remove">提交时移除日期文字</option>
           </select>
-          <p class="muted" style="font-size:12px;margin:4px 0 0;">识别到标题中的日期后，用选中样式高亮日期文字并实时更新截止日期；选择“直接删除日期文字”则识别后立即从标题中移除。</p>
+          <p class="muted" style="font-size:12px;margin:4px 0 0;">识别到标题中的日期后，用选中样式高亮日期文字并实时更新截止日期；选择“提交时移除日期文字”则保存任务时从标题中去掉日期文字。</p>
         </div>
         <div style="margin-top:16px;">
           <label id="lbl-viewCycleList" style="font-weight:600;">视图循环</label>
