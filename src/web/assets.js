@@ -15330,8 +15330,8 @@ function todoFormHtml(t, isNew, isChild, fopts) {
   var SVG_MORE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
   var SVG_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   var draftScope = '<input type="hidden" id="tfDraftScope" value="' + (t.id ? 'edit:' + t.id : 'new') + '">';
-  // 可设日期的新建标题用 contenteditable 承载原位日期胶囊；编辑/备忘录/跟随上级仍用原生 textarea
-  var titleHtml = (isNew && !memoMode && !lockedChild)
+  // 可设日期的标题用 contenteditable 承载日期高亮；备忘录/跟随上级仍用原生 textarea
+  var titleHtml = (!memoMode && !lockedChild)
       ? '<div id="tfTitle" class="tform-title todo-title-editor" data-autogrow="1" data-placeholder="准备做什么？">' + esc(t.title || '') + '</div>'
       : '<textarea id="tfTitle" class="tform-title" rows="1" data-autogrow="1" placeholder="准备做什么？">' + esc(t.title || '') + '</textarea>';
   // 抓手 + 标题 + 折叠的描述
@@ -15413,7 +15413,7 @@ function todoFormHtml(t, isNew, isChild, fopts) {
         '<span class="tf-catnew" id="tfCatNewWrap2"><input id="tfCatNewGui" placeholder="新分类名称，回车确认"><button type="button" id="tfCatNewOk" class="tf-catnew-ok" title="确认添加">＋</button></span>' +
       '</span>' +
     '</div>' : '';
-  return '<div class="tform">' + draftScope + head + dueNative + recurNative + priNative + catNative
+  return '<div class="tform"' + (lockMode && childDueOn ? ' data-child-due-locked="1"' : '') + '>' + draftScope + head + dueNative + recurNative + priNative + catNative
     + bar + dueStrip + recurStrip + moreStrip + '</div>';
 }
 // 编辑弹窗：旧表单外观。常显 标题 / 截止日期+闹钟 / 重复 / 各自截止；
@@ -15433,8 +15433,11 @@ function todoEditFormHtml(t, isChild, fopts) {
   // 日期/闹钟仍输出隐藏值载体(空值), 保存口径不变
   var memoEdit = !isChild && !lockedChild && !lockMode && !t.child_due && !defDue;
   var draftScope = '<input type="hidden" id="tfDraftScope" value="edit:' + t.id + '">';
-  var s = '<label for="tfTitle">标题</label>' +
-    '<textarea id="tfTitle" rows="2" data-autogrow="1" placeholder="要做什么？（支持换行）" style="resize:vertical;">' + esc(t.title || '') + '</textarea>';
+  // 备忘录与跟随上级任务不启用自然日期识别，保留原生 textarea；其余编辑态复用高亮标题编辑器
+  var titleField = (!memoEdit && !lockedChild)
+    ? '<div id="tfTitle" class="tform-title todo-title-editor" data-autogrow="1" data-placeholder="要做什么？（支持换行）">' + esc(t.title || '') + '</div>'
+    : '<textarea id="tfTitle" rows="2" data-autogrow="1" placeholder="要做什么？（支持换行）" style="resize:vertical;">' + esc(t.title || '') + '</textarea>';
+  var s = '<label for="tfTitle">标题</label>' + titleField;
   // 截止日期 + 闹钟（常显）
   if (lockedChild) {
     s += '<div style="padding:7px 10px;border:1px solid var(--border,#ddd);border-radius:8px;background:var(--muted-bg,#f7f7f7);color:var(--muted,#888);font-size:13px;line-height:1.5;">'
@@ -15672,9 +15675,10 @@ function todoInitTform(box) {
   }
   if (titleEl && due && dueIc) {
     todoBindNaturalDue(titleEl, function(d) { setDue(d); }, function() {
+      if (root.getAttribute('data-child-due-locked') === '1') return false;
       var cdEl = document.getElementById('tfChildDue');
       return !cdEl || !cdEl.checked;
-    });
+    }, !!document.getElementById('tfSave'));
   }
   function setRecur(v) {
     var sel = document.getElementById('tfRecur');
@@ -16281,7 +16285,9 @@ function todoEditorSaveTitle(input) {
   if (!input) return '';
   if (typeof input.__todoNaturalFlush === 'function') input.__todoNaturalFlush();
   var raw = input.__todoTitlePrepared ? todoEditorNodeText(input, true) : (input.value || '');
-  if (_todoDueInputMode === 'remove') raw = todoStripNaturalDate(raw);
+  var canParse = input.__todoNaturalCanParse;
+  var naturalEnabled = !!input.__todoNaturalDueBound && (!canParse || canParse());
+  if (_todoDueInputMode === 'remove' && naturalEnabled) raw = todoStripNaturalDate(raw);
   return raw.trim();
 }
 // 草稿需要保留日期原文与自然日期状态。
@@ -16456,11 +16462,15 @@ function todoRemoveDateChip(input) {
   if (input && input.__todoSyncEmpty) input.__todoSyncEmpty();
 }
 // 手动改选日期时同步自然日期状态；无日期时清除高亮
-function todoSyncNaturalDueChip(input, due) {
+function todoSyncNaturalDueChip(input, due, restorePreview) {
   if (input && input.__todoNaturalTouched) input.__todoNaturalDue = due || '';
   if (!input) return;
   if (!due) { todoEditorClearPreview(input); return; }
   if (input.__todoDatePreview) input.__todoDatePreview.due = due;
+  else if (restorePreview && input.__todoTitlePrepared && (!input.__todoNaturalCanParse || input.__todoNaturalCanParse())) {
+    var parsed = todoParseNaturalDue(input.value, todoTodayStr());
+    if (parsed) todoEditorSetPreview(input, parsed.index, parsed.index + parsed.length, due);
+  }
 }
 // 清除自然日期状态与高亮；fallbackDue 为空则清空截止日期（如勾选各自截止）
 function todoClearNaturalDue(input, fallbackDue) {
@@ -16473,14 +16483,15 @@ function todoClearNaturalDue(input, fallbackDue) {
 }
 // 输入时识别日期；composition 期间不处理，避免打断中文输入法。
 // canParse 返回 false（如备忘录、跟随上级、各自截止）时保留原文。
-function todoBindNaturalDue(input, onDate, canParse) {
+function todoBindNaturalDue(input, onDate, canParse, skipInitialSync) {
   if (!input || input.__todoNaturalDueBound) return;
   input.__todoNaturalDueBound = 1;
   input.__todoNaturalOnDate = onDate;
+  input.__todoNaturalCanParse = canParse || null;
   var composing = false;
   input.__todoNaturalCancel = function() { todoEditorClearPreview(input); };
   input.__todoNaturalFlush = function() { process(null, true); };
-  function process(e, force) {
+  function process(e, force, silent) {
     if (e && e.__todoSkipNatural) return;
     if (composing || (canParse && !canParse())) { todoEditorClearPreview(input); return; }
     var raw = input.value;
@@ -16492,11 +16503,16 @@ function todoBindNaturalDue(input, onDate, canParse) {
     if (!parsed) {
       // 日期解析失败（含删到不完整日期）：清除高亮并回落今天
       todoEditorClearPreview(input);
-      if (hadPreview || todoLooksLikeDateText(raw)) {
+      if (!silent && (hadPreview || todoLooksLikeDateText(raw))) {
         input.__todoNaturalTouched = 1;
         input.__todoNaturalDue = today;
         if (typeof onDate === 'function') onDate(today);
       }
+      return;
+    }
+    // 编辑态首次打开只回显高亮，不用标题里的日期覆盖任务已保存的截止日期
+    if (silent) {
+      if (input.__todoTitlePrepared) todoEditorSetPreview(input, parsed.index, parsed.index + parsed.length, parsed.due);
       return;
     }
     var nativeInput = input.tagName === 'TEXTAREA' || input.tagName === 'INPUT';
@@ -16539,14 +16555,15 @@ function todoBindNaturalDue(input, onDate, canParse) {
     if (e && e.isComposing) return;
     process(e);
   });
-  // 草稿/预填标题可能在绑定前已写入 value，立即补识别一次
-  process();
+  // 草稿/预填标题可能在绑定前已写入 value，立即补识别一次；编辑已有任务时仅高亮
+  process(null, false, !!skipInitialSync);
   if (Object.prototype.hasOwnProperty.call(input, '__todoNaturalDraftDue')) {
     var draftDue = input.__todoNaturalDraftDue;
     delete input.__todoNaturalDraftDue;
     input.__todoNaturalTouched = 1;
     input.__todoNaturalDue = draftDue || '';
     if (!draftDue) todoEditorClearPreview(input);
+    else if (input.__todoDatePreview) input.__todoDatePreview.due = draftDue;
     if (typeof onDate === 'function') onDate(draftDue || '');
   }
 }
@@ -17882,8 +17899,39 @@ function openTodoEdit(node) {
   }
   // 确认清空：表单当场进入备忘录态（日期/闹钟/重复/各自截止/优先级清值隐藏，文本分类与共享归属保留）
   var _memoEntering = false;
+  var _editTitle = document.getElementById('tfTitle');
+  if (_editTitle && _dueEl && _editTitle.__todoTitlePrepared) {
+    todoBindNaturalDue(_editTitle, function(d) {
+      if (_dueEl.value !== d) {
+        _dueEl.value = d;
+        _dueEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      _syncDueClear();
+    }, function() {
+      var cd = document.getElementById('tfChildDue');
+      return !_memoEntering && (!cd || !cd.checked);
+    }, true);
+    _dueEl.addEventListener('change', function() { todoSyncNaturalDueChip(_editTitle, _dueEl.value); });
+    var _editChildDue = document.getElementById('tfChildDue');
+    if (_editChildDue) _editChildDue.addEventListener('change', function() {
+      if (_editChildDue.checked) {
+        _editTitle.__todoNaturalTouched = 1;
+        _editTitle.__todoNaturalDue = '';
+        todoEditorClearPreview(_editTitle);
+        return;
+      }
+      // 取消「各自截止」后按当前标题重新识别一次
+      _editTitle.__todoLastRaw = null;
+      _editTitle.__todoNaturalFlush();
+    });
+  }
   function _enterEditMemo() {
     _memoEntering = true;
+    if (_editTitle) {
+      _editTitle.__todoNaturalTouched = 1;
+      _editTitle.__todoNaturalDue = '';
+      todoEditorClearPreview(_editTitle);
+    }
     var _er = document.querySelector('.tfedit');
     if (_er) _er.classList.add('is-memo');
     if (_dueEl) _dueEl.value = '';
@@ -17928,6 +17976,7 @@ function openTodoEdit(node) {
     _dueCf.querySelector('#tfDueClearNo').addEventListener('click', function(){
       _dueCf.style.display = 'none';
       if (!_dueEl.value && _lastDue) _dueEl.value = _lastDue; // 键盘清空路径：恢复
+      if (_editTitle) todoSyncNaturalDueChip(_editTitle, _dueEl.value, true);
       _syncDueClear();
     });
     _dueCf.querySelector('#tfDueClearOk').addEventListener('click', function(){
