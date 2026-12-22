@@ -14675,7 +14675,7 @@ function openInlineAddChild(btnEl, parentNode, submitFn, options) {
   }
 
   async function submit() {
-    var title = (titleEl.value || '').trim();
+    var title = todoEditorSaveTitle(titleEl);
     if (!title) { alertModal('请填写子任务标题', { ok: false }); titleEl.focus(); return; }
     // child_due 模式: 截止日期必填(默认今天, 被清空则拦截)
     if (childDueMode && dueEl && !dueEl.value) { alertModal('请选择截止日期（默认今天）', { ok: false }); dueEl.focus(); return; }
@@ -14861,10 +14861,11 @@ function mountDetailAdder(container, parentNode, submitFn, onAddForRoot) {
   function draftSave() {
     try {
       var t = titleEl.value || '', n = noteEl.value || '';
-      if (!t && !n) { localStorage.removeItem(DRAFT_KEY); return; }
       var draftExtra = todoEditorDraftExtra(titleEl);
+      var rawTitle = draftExtra ? draftExtra.raw_title : t;
+      if (!t && !n && !rawTitle) { localStorage.removeItem(DRAFT_KEY); return; }
       localStorage.setItem(DRAFT_KEY, JSON.stringify({
-        title: t, raw_title: draftExtra ? draftExtra.raw_title : t,
+        title: t, raw_title: rawTitle,
         note: n, due: dueEl ? dueEl.value : ''
       }));
     } catch (e) {}
@@ -14944,7 +14945,7 @@ function mountDetailAdder(container, parentNode, submitFn, onAddForRoot) {
     todoUnregisterAddForm(collapse);
   }
   async function submit() {
-    var title = (titleEl.value || '').trim();
+    var title = todoEditorSaveTitle(titleEl);
     if (!title) { alertModal('请填写子任务标题', { ok: false }); titleEl.focus(); return; }
     // child_due 模式: 截止日期必填(默认今天, 被清空则拦截)
     if (childDueMode && dueEl && !dueEl.value) { alertModal('请选择截止日期（默认今天）', { ok: false }); dueEl.focus(); return; }
@@ -15506,7 +15507,7 @@ function todoFormRead() {
   var sharedCatId = (catVal && catVal.indexOf('sc:') === 0) ? parseInt(catVal.slice(3), 10) : null;
   var priEl = document.querySelector('input[name="tfPri"]:checked');
   var out = {
-    title: document.getElementById('tfTitle').value.trim(),
+    title: todoEditorSaveTitle(document.getElementById('tfTitle')),
     priority: priEl ? parseInt(priEl.value, 10) : -1,
     due_date: dueEl ? (dueEl.value || null) : null,
     category: (!sharedCatId && catVal) ? catVal : null,
@@ -16079,7 +16080,7 @@ function todoParseNaturalDue(text, today) {
   return null;
 }
 // ============ 新建标题：原位日期胶囊编辑器 ============
-// contenteditable 只用于新建标题；value 仍返回不含日期胶囊的任务正文，兼容草稿/保存逻辑。
+// contenteditable 只用于新建标题；value 返回不含日期胶囊的正文供光标/识别使用，保存时由 todoEditorSaveTitle 还原日期原文。
 // 普通文字与 BR 自行序列化，胶囊对 value 贡献 0 个字符。
 var TODO_NL = String.fromCharCode(10);
 function todoEditorNodeText(node, includeDateSource) {
@@ -16088,7 +16089,14 @@ function todoEditorNodeText(node, includeDateSource) {
     if (n.nodeType === 3) { out += n.nodeValue || ''; return; }
     if (n.nodeType !== 1 && n.nodeType !== 11) return;
     if (n.classList && n.classList.contains('todo-date-token')) {
-      if (includeDateSource) out += n.getAttribute('data-source') || '';
+      if (includeDateSource) {
+        var source = n.getAttribute('data-source');
+        if (!source) {
+          var label = n.querySelector('.todo-date-token__label');
+          source = label ? (label.textContent || '') : '';
+        }
+        out += source || '';
+      }
       return;
     }
     if (n.tagName === 'BR') { out += TODO_NL; return; }
@@ -16241,7 +16249,12 @@ function todoNaturalDueLabel(due) {
   if (due === after) return '后天';
   return tfDateShort(due);
 }
-// 草稿需要保留日期原文与自然日期状态；任务正文保存仍读不含胶囊的 value。
+// 保存任务标题：胶囊未点 ✕ 时保留用户输入的日期原文；点 ✕ 后胶囊消失，标题自然不含日期词。
+function todoEditorSaveTitle(input) {
+  if (!input) return '';
+  return (input.__todoTitlePrepared ? todoEditorNodeText(input, true) : (input.value || '')).trim();
+}
+// 草稿需要保留日期原文与自然日期状态。
 function todoEditorDraftExtra(input) {
   if (!input) return null;
   var extra = { raw_title: input.__todoTitlePrepared ? todoEditorNodeText(input, true) : input.value };
@@ -18806,7 +18819,7 @@ bindClickBusy(document.getElementById('pushSend'), async function(){
   todoBindNaturalDue(inp, function(d) { dueDate = d; syncDueChip(); });
   syncDueChip();
   async function submitQuick() {
-    var title = (inp.value || '').trim();
+    var title = todoEditorSaveTitle(inp);
     if (!title) { inp.focus(); return; }
     var submittedDue = dueDate;
     btn.disabled = true;
