@@ -11,20 +11,26 @@ const AI_CSS = `
   font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .ai-fab {
-  display: none; position: fixed; right: 20px; z-index: 1001;
+  display: inline-flex; position: fixed; right: 20px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 1001;
   width: 48px; height: 48px; border-radius: 16px;
   align-items: center; justify-content: center; cursor: pointer;
   border: 1px solid var(--brand-border); color: var(--brand-text);
   background: var(--surface); box-shadow: 0 8px 22px rgba(20, 20, 40, .16);
   transition: transform .2s ease, opacity .2s ease;
+  touch-action: none;
 }
 .ai-fab svg { width: 23px; height: 23px; }
 .ai-fab:active { transform: scale(.94); }
+.ai-fab.is-dragging { transform: none; transition: none; }
 .ai-todo-entry { display: none; }
 @media (max-width: 640px) {
-  .ai-fab { display: inline-flex; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .ai-fab { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   .ai-fab--app { bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
-  .ai-fab--todo { display: none; }
+  /* 手机待办的 AI 钮默认叠在新建 FAB 上方：新建 bottom=82、高 54，留 12px 间距。 */
+  .ai-fab--todo { bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+  /* App 壳无底部 Tab，新建 FAB bottom=20，同样上叠 12px。 */
+  .ai-fab--app.ai-fab--todo { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
   .todo-topbar__intro:has(.ai-todo-entry) { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1 0 100%; }
   .ai-todo-entry {
     display: inline-flex; align-items: center; justify-content: center; gap: 3px;
@@ -163,8 +169,8 @@ const AI_CSS = `
   #aiAnalyzeBtn { padding-left: 16px; padding-right: 16px; }
 }
 @media (min-width: 641px) {
-  /* 待办默认进入全屏时会隐藏应用侧栏，桌面端也需要保留可见 AI 入口。 */
-  body.todo-fs-on .ai-fab { display: inline-flex; right: 24px; bottom: 24px; }
+  /* 待办全屏隐藏应用侧栏后，AI 悬浮按钮仍停留在右下角。 */
+  body.todo-fs-on .ai-fab { right: 24px; bottom: 24px; }
   body.todo-detail .ai-fab,
   body.todo-opmenu .ai-fab,
   body:has(.todo-drawer.open) .ai-fab,
@@ -747,6 +753,115 @@ const AI_JS = `
     if (!dialog.open) return;
     dialog.close();
     finishClose();
+  }
+
+  // 悬浮按钮拖动：Pointer Events 统一鼠标/触摸；位移超过 6px 才判定拖动，否则保留原生点击与键盘语义。
+  var aiFab = document.querySelector('.ai-fab');
+  if (aiFab) {
+    var FAB_POS_KEY = 'aiFabPos';
+    var FAB_DRAG_THRESHOLD = 6;
+    var fabPointer = null, fabStartX = 0, fabStartY = 0, fabOriginLeft = 0, fabOriginTop = 0;
+    var fabMoved = false, fabPositioned = false, fabSuppressClick = false, fabPrevUserSelect = '';
+
+    function fabSize() {
+      return { w: aiFab.offsetWidth || 48, h: aiFab.offsetHeight || 48 };
+    }
+    function applyFabPosition(left, top) {
+      var size = fabSize();
+      // clientWidth 排除桌面滚动条，避免把按钮夹到滚动条下面；移动端与 innerWidth 相同。
+      var viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      var maxLeft = Math.max(4, viewportWidth - size.w - 4);
+      var maxTop = Math.max(4, window.innerHeight - size.h - 4);
+      var next = {
+        left: Math.max(4, Math.min(maxLeft, left)),
+        top: Math.max(4, Math.min(maxTop, top))
+      };
+      aiFab.style.left = next.left + 'px';
+      aiFab.style.top = next.top + 'px';
+      aiFab.style.right = 'auto';
+      aiFab.style.bottom = 'auto';
+      fabPositioned = true;
+      return next;
+    }
+    function restoreFabPos() {
+      try {
+        var pos = JSON.parse(localStorage.getItem(FAB_POS_KEY) || 'null');
+        if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+          applyFabPosition(pos.left, pos.top);
+        }
+      } catch (e) { /* 损坏的存储值回落 CSS 默认位置 */ }
+    }
+    function clampFabOnResize() {
+      if (!fabPositioned) return;
+      var left = parseFloat(aiFab.style.left);
+      var top = parseFloat(aiFab.style.top);
+      if (Number.isFinite(left) && Number.isFinite(top)) applyFabPosition(left, top);
+    }
+    restoreFabPos();
+    window.addEventListener('resize', clampFabOnResize);
+
+    aiFab.addEventListener('pointerdown', function(e) {
+      if (e.button !== 0 || fabPointer !== null) return;
+      var rect = aiFab.getBoundingClientRect();
+      fabPointer = e.pointerId;
+      fabStartX = e.clientX;
+      fabStartY = e.clientY;
+      fabOriginLeft = rect.left;
+      fabOriginTop = rect.top;
+      fabMoved = false;
+      fabSuppressClick = false;
+      try { aiFab.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    function moveFabDrag(e) {
+      if (e.pointerId !== fabPointer) return;
+      var dx = e.clientX - fabStartX, dy = e.clientY - fabStartY;
+      if (!fabMoved) {
+        if (Math.abs(dx) <= FAB_DRAG_THRESHOLD && Math.abs(dy) <= FAB_DRAG_THRESHOLD) return;
+        fabMoved = true;
+        aiFab.classList.add('is-dragging');
+        fabPrevUserSelect = document.body.style.userSelect;
+        document.body.style.userSelect = 'none';
+      }
+      if (e.cancelable) e.preventDefault();
+      applyFabPosition(fabOriginLeft + dx, fabOriginTop + dy);
+    }
+    function endFabDrag(e) {
+      if (e.pointerId !== fabPointer) return;
+      var wasMoved = fabMoved;
+      fabPointer = null;
+      fabMoved = false;
+      aiFab.classList.remove('is-dragging');
+      document.body.style.userSelect = fabPrevUserSelect;
+      if (aiFab.hasPointerCapture && aiFab.hasPointerCapture(e.pointerId)) {
+        try { aiFab.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+      if (wasMoved) {
+        var left = parseFloat(aiFab.style.left), top = parseFloat(aiFab.style.top);
+        try {
+          localStorage.setItem(FAB_POS_KEY, JSON.stringify({
+            left: Math.round(left), top: Math.round(top)
+          }));
+        } catch (err) {}
+        // 拖动后浏览器仍会补发 click：捕获阶段吞掉，避免误开弹窗；无 click 时由下一次 pointerdown 复位。
+        fabSuppressClick = true;
+      }
+    }
+    // 移动/结束挂在 window：即使指针快速离开按钮或捕获未生效，拖动也不会中断。
+    window.addEventListener('pointermove', function(e) {
+      if (e.pointerId === fabPointer) moveFabDrag(e);
+    });
+    window.addEventListener('pointerup', endFabDrag);
+    window.addEventListener('pointercancel', endFabDrag);
+    document.addEventListener('click', function(e) {
+      if (!fabSuppressClick) return;
+      var target = e.target && e.target.closest ? e.target.closest('.ai-fab') : null;
+      if (target !== aiFab) return;
+      // 键盘/辅助技术触发的 click detail=0，不属于拖动后补发的鼠标/触摸 click。
+      if (e.detail === 0) { fabSuppressClick = false; return; }
+      e.preventDefault();
+      e.stopPropagation();
+      fabSuppressClick = false;
+    }, true);
   }
 
   document.querySelectorAll('[data-ai-open]').forEach(function(btn) {

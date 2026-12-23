@@ -131,9 +131,11 @@ async function analyze(ai) {
     model: provider.model,
     apiKey: provider.apiKey,
     messages,
-    maxTokens: 900
+    maxTokens: 2000
   });
-  const model = extractModelJsonObject(result.content);
+  const model = extractModelJsonObject(result.content, {
+    truncated: result.finishReason === 'length'
+  });
   const analysis = normalizeAnalysisOutput(model);
   return {
     ...base,
@@ -167,9 +169,12 @@ async function draft(ai) {
     model: provider.model,
     apiKey: provider.apiKey,
     messages,
-    maxTokens: 400
+    maxTokens: 700
   });
-  const model = extractModelJsonObject(result.content);
+  const model = extractModelJsonObject(result.content, {
+    truncated: result.finishReason === 'length',
+    draft: true
+  });
   const normalized = normalizeModelDraft(model, sanitizedText, url);
   const warnings = [];
   if (normalized.invalid) {

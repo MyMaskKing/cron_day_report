@@ -178,7 +178,10 @@ async function todoDraft(ai) {
     messages,
     maxTokens: 800
   });
-  const raw = extractModelJsonObject(completion.content);
+  const raw = extractModelJsonObject(completion.content, {
+    truncated: completion.finishReason === 'length',
+    draft: true
+  });
   const normalized = normalizeAiDraftContent(raw, {
     today,
     categoryNames: categories,
@@ -229,7 +232,9 @@ async function todoAnalyze(ai) {
     messages: buildAnalysisMessages({ snapshot, question }),
     maxTokens: 2000
   });
-  const parsed = parseAnalysisContent(completion.content);
+  const parsed = parseAnalysisContent(completion.content, {
+    truncated: completion.finishReason === 'length'
+  });
   return {
     empty: false,
     analysis: parsed,

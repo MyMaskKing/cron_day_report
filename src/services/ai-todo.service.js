@@ -362,8 +362,8 @@ function buildAnalysisMessages({ snapshot, question = '' }) {
   ];
 }
 
-function parseAnalysisContent(content) {
-  const value = extractModelJsonObject(content);
+function parseAnalysisContent(content, options = {}) {
+  const value = extractModelJsonObject(content, options);
   try {
     return normalizeAnalysisOutput(value);
   } catch (err) {

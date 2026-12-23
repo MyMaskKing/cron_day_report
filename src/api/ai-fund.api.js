@@ -140,9 +140,11 @@ async function analyze(ai) {
     model: provider.model,
     apiKey: provider.apiKey,
     messages,
-    maxTokens: 900
+    maxTokens: 2000
   });
-  const model = extractModelJsonObject(result.content);
+  const model = extractModelJsonObject(result.content, {
+    truncated: result.finishReason === 'length'
+  });
   const analysisOutput = normalizeAnalysisOutput(model);
   return {
     ...base,
@@ -203,7 +205,10 @@ async function draft(ai) {
     messages,
     maxTokens: 700
   });
-  const model = extractModelJsonObject(result.content);
+  const model = extractModelJsonObject(result.content, {
+    truncated: result.finishReason === 'length',
+    draft: true
+  });
   const normalized = normalizeModelDraft(input.action, model, today);
   const fields = normalized.draft;
   const warnings = [];

@@ -112,7 +112,7 @@ async function fetchChatCompletion({ env, baseUrl, model, apiKey, messages, maxT
     }
     return { role: message.role, content: message.content };
   });
-  const tokenLimit = Number.isInteger(maxTokens) && maxTokens > 0 && maxTokens <= 2000 ? maxTokens : 800;
+  const tokenLimit = Number.isInteger(maxTokens) && maxTokens > 0 && maxTokens <= 4000 ? maxTokens : 2000;
   return requestProviderJson(`${normalized}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -126,9 +126,7 @@ async function chatCompletion(options) {
   if (!choice || !choice.message || typeof choice.message.content !== 'string') {
     throw providerError(502, 'AI_BAD_RESPONSE', 'AI 服务返回缺少有效内容');
   }
-  if (choice.finish_reason === 'length') {
-    throw providerError(502, 'AI_BAD_RESPONSE', 'AI 回复被长度限制截断，请缩小问题范围后重试');
-  }
+  // length 不再一律失败：完整内容仍可使用；严格 JSON 调用方在解析失败时按自身用途给出明确错误。
   const usage = data.usage && typeof data.usage === 'object' ? {
     prompt_tokens: Number.isFinite(data.usage.prompt_tokens) ? data.usage.prompt_tokens : null,
     completion_tokens: Number.isFinite(data.usage.completion_tokens) ? data.usage.completion_tokens : null,

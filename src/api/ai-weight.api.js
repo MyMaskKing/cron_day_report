@@ -120,7 +120,7 @@ async function callModel(ai, messages, maxTokens = 900) {
     ],
     maxTokens
   });
-  return result.content;
+  return result;
 }
 
 function draftResponse(ai, action, draft, extra = {}) {
@@ -151,8 +151,10 @@ async function draft(ai) {
     member = await assertWritableMember(ai, memberId);
   }
 
-  const content = await callModel(ai, buildDraftMessages({ action, text, defaultUnit }), 700);
-  const parsed = parseDraftModelOutput(action, content, defaultUnit);
+  const completion = await callModel(ai, buildDraftMessages({ action, text, defaultUnit }), 700);
+  const parsed = parseDraftModelOutput(action, completion.content, defaultUnit, {
+    truncated: completion.finishReason === 'length'
+  });
 
   if (action === 'create_member') {
     if (!parsed.name) {
@@ -230,11 +232,13 @@ async function analyze(ai) {
     return { ...result, context };
   }
 
-  const content = await callModel(ai, buildAnalysisMessages({
+  const completion = await callModel(ai, buildAnalysisMessages({
     snapshot: result.snapshot,
     question: request.question
-  }), 1000);
-  const analysis = normalizeAnalysisOutput(extractModelJsonObject(content));
+  }), 2000);
+  const analysis = normalizeAnalysisOutput(extractModelJsonObject(completion.content, {
+    truncated: completion.finishReason === 'length'
+  }));
   return {
     empty: false,
     range: result.range,

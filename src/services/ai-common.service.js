@@ -177,9 +177,13 @@ async function readJsonBody(request, maxBytes = 32768) {
   return body;
 }
 
-function extractModelJsonObject(content) {
+function extractModelJsonObject(content, { truncated = false, draft = false } = {}) {
+  // 只有上游 finish_reason=length 且 JSON 确实无法解析时才提示截断；完整 JSON 仍可正常使用。
+  const truncatedMessage = draft
+    ? '模型输出过长被截断，请把需求说得更具体，或分步操作'
+    : '模型输出过长被截断，请缩小分析范围或重试';
   if (typeof content !== 'string' || content.length > 65536) {
-    throw aiError('AI_BAD_RESPONSE', '模型返回内容不完整，请重试', 502);
+    throw aiError('AI_BAD_RESPONSE', truncated ? truncatedMessage : '模型返回内容不完整，请重试', 502);
   }
   let text = content.trim();
   const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
@@ -189,7 +193,11 @@ function extractModelJsonObject(content) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not object');
     return value;
   } catch {
-    throw aiError('AI_BAD_RESPONSE', '模型返回格式无法识别，请重试', 502);
+    throw aiError(
+      'AI_BAD_RESPONSE',
+      truncated ? truncatedMessage : '模型返回格式无法识别，请重试',
+      502
+    );
   }
 }
 

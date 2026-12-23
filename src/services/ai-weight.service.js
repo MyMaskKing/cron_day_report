@@ -254,8 +254,8 @@ function buildDraftMessages({ action, text, defaultUnit, today = weightToday() }
   };
 }
 
-function parseDraftModelOutput(action, content, defaultUnit) {
-  const obj = extractModelJsonObject(content);
+function parseDraftModelOutput(action, content, defaultUnit, { truncated = false } = {}) {
+  const obj = extractModelJsonObject(content, { truncated, draft: true });
   if (action === 'create_member') {
     const name = obj.name === undefined || obj.name === null ? '' : optionalText(obj.name, 30, '成员名称');
     return { name };

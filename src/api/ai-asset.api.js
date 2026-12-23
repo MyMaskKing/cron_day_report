@@ -76,7 +76,7 @@ async function findOwnedWallet(ai, walletId) {
   return w;
 }
 
-async function modelJson(ai, system, user, maxTokens = 700) {
+async function modelJson(ai, system, user, maxTokens = 700, { draft = false } = {}) {
   const provider = await resolveAiProvider(ai);
   await consumeProviderRateLimit(ai);
   const result = await requestChatCompletion({
@@ -91,7 +91,10 @@ async function modelJson(ai, system, user, maxTokens = 700) {
     maxTokens,
     timeoutMs: 30000
   });
-  return extractModelJsonObject(result.content);
+  return extractModelJsonObject(result.content, {
+    truncated: result.finishReason === 'length',
+    draft
+  });
 }
 
 function modelText(value, maxLength) {
@@ -129,7 +132,7 @@ type 只能是 bank、alipay、wechat、investment、credit、cash；name 是钱
 只输出 JSON，例如 {"type":"bank","name":"招商银行储蓄卡","owner_name":null}。`;
 
 async function draftWallet(ai, text) {
-  const output = await modelJson(ai, WALLET_DRAFT_SYSTEM, text, 400);
+  const output = await modelJson(ai, WALLET_DRAFT_SYSTEM, text, 700, { draft: true });
   const type = WALLET_TYPES.includes(output.type) ? output.type : null;
   const name = modelText(output.name, 40);
   const ownerName = modelText(output.owner_name, 30) || '';
@@ -183,7 +186,7 @@ async function draftRecord(ai, text) {
   const output = await modelJson(ai, RECORD_DRAFT_SYSTEM, JSON.stringify({
     wallet_type: w.type,
     user_text: text
-  }), 500);
+  }), 700, { draft: true });
 
   let month = explicitMonth;
   if (!month && output.month !== undefined && output.month !== null && output.month !== '') {
@@ -333,7 +336,7 @@ async function analyze(ai) {
     question: question || '请分析当前资产状况、变化、类型构成、目标进度和需要关注的问题。',
     metrics
   });
-  const output = await modelJson(ai, ANALYSIS_SYSTEM, snapshot, 900);
+  const output = await modelJson(ai, ANALYSIS_SYSTEM, snapshot, 2000);
   const analysis = normalizeAnalysisOutput(output);
   const warnings = [];
   if (focusType) {
