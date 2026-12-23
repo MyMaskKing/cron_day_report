@@ -1,11 +1,14 @@
 /**
  * AI Key 保险库：AES-GCM + AAD(auth.user_id)。
- * 主密钥只来自 AI_CREDENTIAL_SECRET（base64 编码的 32 字节），不进数据库和备份。
+ * 主密钥保存在 app_settings.ai_credential_secret（base64 编码的 32 字节），由超管在
+ * 「系统设置 → AI 主密钥」配置，不再走环境变量；它会随超管全量备份一并导出（owner 已确认）。
  */
 
 import { aiError } from './ai-common.service.js';
 
 const AAD_PREFIX = 'cron-day-report:ai-key:v1:';
+// 主密钥在 app_settings 中的键名（唯一来源，无环境变量回退、无自动导入）
+const MASTER_KEY_SETTING = 'ai_credential_secret';
 
 function fromBase64(text) {
   const binary = atob(String(text).replace(/\s+/g, ''));
@@ -48,6 +51,22 @@ async function loadAiMasterKey(secretBase64) {
   }
 }
 
+/** 从 app_settings 读取主密钥并导入为 CryptoKey；未配置或非法返回 null。不做进程内缓存。 */
+async function loadAiMasterKeyFromStorage(storage) {
+  const secret = await storage.settings.get(MASTER_KEY_SETTING);
+  return await loadAiMasterKey(secret);
+}
+
+/** 主密钥指纹：对存储字符串 UTF-8 字节做 SHA-256，取前 4 字节（8 位十六进制），供超管核对当前生效密钥；不回显明文。 */
+async function aiMasterKeyFingerprint(secretBase64) {
+  if (!secretBase64 || typeof secretBase64 !== 'string') return '';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secretBase64));
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < 4; i++) hex += bytes[i].toString(16).padStart(2, '0');
+  return hex;
+}
+
 function aadFor(uid) {
   return new TextEncoder().encode(`${AAD_PREFIX}${uid}`);
 }
@@ -88,4 +107,12 @@ function aiKeyHint(plainKey) {
   return key.length >= 8 ? key.slice(-4) : '';
 }
 
-export { loadAiMasterKey, encryptAiKey, decryptAiKey, aiKeyHint };
+export {
+  loadAiMasterKey,
+  loadAiMasterKeyFromStorage,
+  aiMasterKeyFingerprint,
+  encryptAiKey,
+  decryptAiKey,
+  aiKeyHint,
+  MASTER_KEY_SETTING
+};

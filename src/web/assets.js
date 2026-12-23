@@ -4330,12 +4330,14 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
   var saveBtn = document.getElementById('aiSaveBtn');
   var deleteBtn = document.getElementById('aiDeleteKeyBtn');
   var modelsBtn = document.getElementById('aiFetchModelsBtn');
-  var testBtn = document.getElementById('aiTestBtn');
   var probeStatus = document.getElementById('aiProbeStatus');
-  var modelPicker = document.getElementById('aiModelPicker');
-  var modelSelect = document.getElementById('aiModelSelect');
   var current = null;
   var busy = false;
+  // 每次打开模型弹窗递增：关闭后重开时，上一轮测试响应不得写入新弹窗
+  var modelModalSeq = 0;
+  // 测试单飞锁跨弹窗有效；syncTestButtons 始终指向当前弹窗的按钮同步函数
+  var testInFlight = false;
+  var syncTestButtons = null;
 
   function setStatus(text, isError) {
     statusEl.textContent = text || '';
@@ -4345,24 +4347,14 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
     probeStatus.textContent = text;
     probeStatus.style.color = isError ? 'var(--danger)' : '';
   }
-  function canProbe() {
-    return current && current.enabled && current.ready;
+  // 获取模型只依赖已保存的 Base URL 与 Key；模型名可在弹窗里逐个试出来，不要求已启用。
+  function canFetch() {
+    return !!(current && current.base_url && current.api_key_configured);
   }
   function setBusy(next) {
     busy = next;
     saveBtn.disabled = deleteBtn.disabled = enabledEl.disabled = protocolEl.disabled = busy;
-    modelsBtn.disabled = testBtn.disabled = modelSelect.disabled = busy || !canProbe();
-  }
-  function setModels(models) {
-    modelSelect.options.length = 1;
-    modelSelect.selectedIndex = 0;
-    models.forEach(function(id) {
-      var option = document.createElement('option');
-      option.value = id;
-      option.textContent = id;
-      modelSelect.appendChild(option);
-    });
-    modelPicker.hidden = !models.length;
+    modelsBtn.disabled = busy || !canFetch();
   }
   function applySettings(s, fillForm) {
     current = s || {};
@@ -4383,18 +4375,19 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
       ? ('（已配置' + (current.api_key_hint ? '，末四位 ' + current.api_key_hint : '') + '）')
       : '（未配置）';
     if (!current.vault_available) {
-      setStatus('服务器保险库不可用：未配置合法的 AI_CREDENTIAL_SECRET。此时仍可保存 Base URL/模型，但不能保存新 Key，也不能启用已有 Key。', true);
+      setStatus('服务器保险库不可用：超管尚未在「系统设置 → AI 主密钥」配置主密钥。此时仍可保存 Base URL/模型，但不能保存新 Key，也不能启用已有 Key。', true);
     } else if (current.enabled) {
       setStatus('AI 已启用。实际发往服务商的分析、草稿、获取模型和测试连接请求均计入限流；写入仍需逐次预览确认。', false);
     } else if (current.ready) {
       setStatus('服务地址、模型和 Key 已完整配置，可以启用；保存 Key 本身不会启用 AI。', false);
+    } else if (current.base_url && current.api_key_configured) {
+      setStatus('Base URL 与 Key 已保存，但还没有模型名称。可以先获取模型并逐个测试，选中回填并保存后即可启用。', false);
     } else {
-      setStatus('配置尚未完整。请填写 Base URL、模型和 API Key；未启用时设置接口仍可使用，但所有模块 AI 请求都会被拒绝。', false);
+      setStatus('配置尚未完整。请填写 Base URL 和 API Key 并保存，之后即可获取模型；未启用时所有模块 AI 请求仍会被拒绝。', false);
     }
-    setModels([]);
-    setProbeStatus(canProbe()
-      ? '获取模型和测试连接均使用已保存的配置，不使用未保存的修改。'
-      : '请先保存配置并启用 AI 后再获取模型或测试连接。', false);
+    setProbeStatus(canFetch()
+      ? '获取模型与弹窗内测试均使用已保存的 Base URL 和 Key，不使用未保存的修改；测试不会改动设置。'
+      : '保存 Base URL 与 API Key 后即可获取模型并逐个测试。', false);
   }
   async function load() {
     setBusy(true);
@@ -4466,40 +4459,130 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
       doDelete();
     }
   });
-  async function runProbe(kind, pending, failure, render) {
-    if (busy || !canProbe()) return;
+  async function fetchModels() {
+    if (busy || !canFetch()) return;
     setBusy(true);
-    setProbeStatus(pending, false);
+    setProbeStatus('正在获取模型…', false);
     try {
-      var d = await api('/api/ai/settings/' + kind, { method: 'POST', silent: true });
-      render(d);
+      var d = await api('/api/ai/settings/models', { method: 'POST', silent: true });
+      var models = Array.isArray(d.models) ? d.models : [];
+      setProbeStatus(models.length
+        ? '已获取 ' + models.length + ' 个模型' + (d.truncated ? '（仅显示前 ' + models.length + ' 个）' : '') + '。'
+        : '服务商未返回可用模型，请手动输入模型名称。', false);
+      if (models.length) openModelModal(models, !!d.truncated);
     } catch (err) {
-      setProbeStatus(failure + '：' + (err.message || '请稍后再试'), true);
+      setProbeStatus('获取模型失败：' + (err.message || '请稍后再试'), true);
     } finally {
       // 公共 api() 在响应结束后还保留 100 ms 防重；等它释放后再允许主动重试。
       setTimeout(function() { setBusy(false); }, 100);
     }
   }
-  modelsBtn.addEventListener('click', function() {
-    runProbe('models', '正在获取模型…', '获取模型失败', function(d) {
-      var models = d.models;
-      setModels(models);
-      setProbeStatus(models.length
-        ? '已获取 ' + models.length + ' 个模型' + (d.truncated ? '（仅显示前 ' + models.length + ' 个）' : '') + '。'
-        : '服务商未返回可用模型，请手动输入模型名称。', false);
+
+  // 弹窗内逐模型试连：同一时刻只允许一个在途请求；点选只回填，不保存。
+  function openModelModal(models, truncated) {
+    var seq = ++modelModalSeq;
+    openModal('选择模型',
+      '<div class="ai-model-picker">'
+      + '<input id="aiModelSearch" class="ai-model-search" type="search" autocomplete="off" placeholder="搜索模型 ID" aria-label="搜索模型">'
+      + '<p id="aiModelMeta" class="muted ai-model-meta" role="status"></p>'
+      + '<div id="aiModelList" class="ai-model-list" role="list"></div>'
+      + '</div>', 'modal-mask--lg');
+    var searchEl = document.getElementById('aiModelSearch');
+    var listEl = document.getElementById('aiModelList');
+    var metaEl = document.getElementById('aiModelMeta');
+    syncTestButtons = function() {
+      var disabled = testInFlight;
+      Array.prototype.forEach.call(listEl.querySelectorAll('[data-ai-test]'), function(b) {
+        b.disabled = disabled;
+      });
+    };
+
+    function renderList() {
+      var q = searchEl.value.trim().toLowerCase();
+      var shown = models.filter(function(id) {
+        return !q || String(id).toLowerCase().indexOf(q) >= 0;
+      });
+      metaEl.textContent = '共 ' + models.length + ' 个模型'
+        + (truncated ? '（仅显示前 ' + models.length + ' 个）' : '')
+        + (q ? '，筛选出 ' + shown.length + ' 个' : '')
+        + '；点模型名称或「使用」回填，测试不会保存设置。';
+      if (!shown.length) {
+        listEl.innerHTML = '<p class="muted ai-model-empty">'
+          + (models.length ? '没有匹配的模型' : '服务商未返回可用模型') + '</p>';
+        return;
+      }
+      listEl.innerHTML = shown.map(function(id) {
+        return '<div class="ai-model-item" role="listitem" data-model="' + esc(id) + '">'
+          + '<button type="button" class="ai-model-item__pick" data-ai-pick>'
+          + '<span class="ai-model-item__id">' + esc(id) + '</span>'
+          + '<span class="ai-model-item__use">使用</span>'
+          + '</button>'
+          + '<div class="ai-model-item__probe">'
+          + '<button type="button" class="btn sm gray ai-model-item__test" data-ai-test>测试连接</button>'
+          + '<span class="ai-model-item__result" data-ai-result role="status"></span>'
+          + '</div></div>';
+      }).join('');
+      syncTestButtons();
+    }
+
+    function chooseModel(id) {
+      modelEl.value = id;
+      closeModal();
+      setProbeStatus('已选择模型「' + id + '」，需保存服务配置后生效。', false);
+      showToast('已选择，需保存后生效', true);
+    }
+
+    async function testModel(item, id) {
+      if (testInFlight || seq !== modelModalSeq) return;
+      testInFlight = true;
+      var btn = item.querySelector('[data-ai-test]');
+      var resultEl = item.querySelector('[data-ai-result]');
+      var buttons = listEl.querySelectorAll('[data-ai-test]');
+      searchEl.disabled = true;
+      Array.prototype.forEach.call(buttons, function(b) { b.disabled = true; });
+      btn.textContent = '测试中…';
+      resultEl.className = 'ai-model-item__result is-pending';
+      resultEl.textContent = '正在测试…';
+      var alive = function() { return seq === modelModalSeq && listEl.isConnected; };
+      try {
+        var d = await api('/api/ai/settings/test', {
+          method: 'POST', body: { model: id }, silent: true
+        });
+        if (!alive()) return;
+        resultEl.className = 'ai-model-item__result is-ok';
+        resultEl.textContent = '可用 · 耗时 ' + d.latency_ms + ' ms';
+      } catch (err) {
+        if (!alive()) return;
+        resultEl.className = 'ai-model-item__result is-err';
+        resultEl.textContent = err.message || '测试失败，请稍后再试';
+      } finally {
+        if (alive()) btn.textContent = '测试连接';
+        // 等 api() 的 100 ms 防重窗过去再放开按钮，避免紧接着的重复点击复用同一结果。
+        setTimeout(function() {
+          if (alive()) searchEl.disabled = false;
+          testInFlight = false;
+          // 可能已重开新弹窗：同步的是当前弹窗的按钮，旧弹窗 DOM 已 disconnected 时无副作用。
+          if (syncTestButtons) syncTestButtons();
+        }, 120);
+      }
+    }
+
+    listEl.addEventListener('click', function(e) {
+      var target = e.target;
+      var item = target && target.closest ? target.closest('.ai-model-item') : null;
+      if (!item || !listEl.contains(item)) return;
+      var id = item.getAttribute('data-model') || '';
+      if (target.closest && target.closest('[data-ai-test]')) {
+        testModel(item, id);
+        return;
+      }
+      if (target.closest && target.closest('[data-ai-pick]')) chooseModel(id);
     });
-  });
-  modelSelect.addEventListener('change', function() {
-    if (busy || !canProbe() || !modelSelect.value) return;
-    modelEl.value = modelSelect.value;
-    modelSelect.selectedIndex = 0;
-    setProbeStatus('已填入模型名称，请保存服务配置后生效。', false);
-  });
-  testBtn.addEventListener('click', function() {
-    runProbe('test', '正在测试连接…', '测试连接失败', function(d) {
-      setProbeStatus('连接成功（模型 ' + d.model + '，耗时 ' + d.latency_ms + ' ms）', false);
-    });
-  });
+    searchEl.addEventListener('input', renderList);
+    renderList();
+  }
+
+  modelsBtn.addEventListener('click', fetchModels);
   load();
 })();
 
@@ -5272,7 +5355,67 @@ loadRegisterLimit();
   });
 })();
 
-// 全站公告（弹窗内复用通用 Markdown 编辑器，含图片/附件上传）
+// AI 主密钥（超管配置，存数据库）：不回显明文，留空保存=不修改，更换需二次确认
+(async function(){
+  var aikSecret = document.getElementById('aikSecret');
+  if (!aikSecret) return;
+  var stMsg = document.getElementById('stMsg');
+  var aikStatus = document.getElementById('aikStatus');
+  var aikGen = document.getElementById('aikGen');
+  var aikSave = document.getElementById('aikSave');
+  var configured = false;
+  function renderStatus() {
+    aikStatus.textContent = configured
+      ? ('已配置 · 指纹 ' + (aikFingerprint || '—') + '（明文不回显）')
+      : '未配置：保存后用户才能加密各自的 AI Key';
+    aikSecret.placeholder = configured ? '已配置，留空=不修改' : '粘贴 base64 主密钥，或点「生成随机密钥」';
+  }
+  var aikFingerprint = '';
+  async function loadAik() {
+    try {
+      var d = await api('/api/admin/settings/ai-master-key');
+      configured = !!d.configured;
+      aikFingerprint = d.fingerprint || '';
+      renderStatus();
+    } catch (err) { /* 忽略：状态行保持默认 */ }
+  }
+  // 生成：crypto 随机 32 字节 → base64，切明文供复制（保存后不再回显）
+  aikGen.addEventListener('click', function(){
+    var bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    aikSecret.value = btoa(bin);
+    aikSecret.type = 'text';
+    showMsg(stMsg, '已生成随机主密钥，请立即复制备份再保存；保存后不再明文显示', true);
+  });
+  async function submitAik(confirm) {
+    var body = { secret: aikSecret.value };
+    if (confirm) body.confirm = true;
+    try {
+      var r = await api('/api/admin/settings/ai-master-key', { method: 'PUT', body: body });
+      aikSecret.value = '';
+      aikSecret.type = 'password';
+      configured = !!r.configured;
+      aikFingerprint = r.fingerprint || '';
+      renderStatus();
+      showMsg(stMsg, r.message || '已保存', true);
+    } catch (err) { showMsg(stMsg, err.message, false); }
+  }
+  aikSave.addEventListener('click', function(){
+    var secret = (aikSecret.value || '').trim();
+    if (!secret) { showMsg(stMsg, '未填写新密钥，已保留当前主密钥', true); return; }
+    // 更换已有值：二次确认（后端仍会校验 confirm，双保险）
+    if (configured) {
+      confirmModal('更换 AI 主密钥', '更换后所有用户已保存的 AI Key 将无法解密，需要各自重新录入。确定更换？', function(){
+        submitAik(true);
+      });
+      return;
+    }
+    submitAik(false);
+  });
+  loadAik();
+})();
 var annContent = '', annUpdatedAt = '';
 function annFmtTime(v){
   var n = parseInt(v, 10);

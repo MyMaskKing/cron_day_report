@@ -13,8 +13,6 @@
 # /cron?key= 手动触发密钥（密钥）；不设则本地 /cron 免 key
 # CRON_SECRET = "local-cron-secret"
 
-# AI Key 保险库：base64 编码的 32 字节主密钥（密钥）。可用 openssl rand -base64 32 生成并安全备份。
-# 丢失或更换后，已保存的 AI Key 无法解密，需要用户重新录入；不要把真实值写入本示例或提交仓库。
-# AI_CREDENTIAL_SECRET = "REPLACE_WITH_BASE64_32_BYTES"
+# AI 主密钥不再用环境变量：由超级管理员在「系统设置 → AI 主密钥」配置并持久化在数据库。
 
 # AI 服务商地址不做白名单限制，仅校验 URL 形式与协议（http/https，不含账号密码、query、hash）。

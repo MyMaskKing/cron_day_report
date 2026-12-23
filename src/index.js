@@ -24,6 +24,7 @@ import {
   getTimezone, setTimezone, getTodoAttachMaxMb, setTodoAttachMaxMb, getBaseUrl, setBaseUrl,
   getRegisterLimit, setRegisterLimit,
   getMailGatewaySetting, setMailGatewaySetting, testMailGateway,
+  getAiMasterKeySetting, setAiMasterKeySetting,
   getAnnouncementPublic, markAnnouncementRead, getAnnouncement, setAnnouncement,
   setAppDownload
 } from './api/users.api.js';
@@ -192,6 +193,8 @@ router.put('/api/admin/settings/register-limit', setRegisterLimit);
 router.get('/api/admin/settings/mail-gateway', getMailGatewaySetting);
 router.put('/api/admin/settings/mail-gateway', setMailGatewaySetting);
 router.post('/api/admin/settings/mail-gateway/test', testMailGateway);
+router.get('/api/admin/settings/ai-master-key', getAiMasterKeySetting);
+router.put('/api/admin/settings/ai-master-key', setAiMasterKeySetting);
 // 全站公告：登录态读取（免密公开页无会话，401 静默）；管理端仅超管
 router.get('/api/announcement', getAnnouncementPublic);
 router.post('/api/announcement/read', markAnnouncementRead);

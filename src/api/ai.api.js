@@ -1,6 +1,6 @@
 /**
  * AI 设置与模块请求公共入口。
- * 设置读写不要求 ai_enabled；设置探测与模块 AI 请求必须先通过总开关。
+ * 设置读写与模型/连接探测不要求 ai_enabled；模块 AI 请求必须先通过总开关。
  */
 
 import { requireAuth } from '../auth/middleware.js';
@@ -20,7 +20,7 @@ import {
   consumeAiRateLimit
 } from '../services/ai-common.service.js';
 import {
-  loadAiMasterKey,
+  loadAiMasterKeyFromStorage,
   encryptAiKey,
   decryptAiKey,
   aiKeyHint
@@ -106,6 +106,19 @@ async function assertAiEnabled(storage, uid) {
   return row;
 }
 
+/** 逐项列出缺失配置，让启用/探测失败提示直接指出缺的是地址、模型还是 Key。 */
+function missingAiConfig(row, { includeModel = true } = {}) {
+  const missing = [];
+  if (!row.ai_base_url) missing.push('填写 AI 服务地址');
+  if (includeModel && !row.ai_model) missing.push('填写模型名称');
+  if (!row.ai_api_key_cipher) missing.push('保存 API Key');
+  return missing;
+}
+
+function incompleteAiConfigError(missing) {
+  return aiError('AI_NOT_CONFIGURED', `AI 配置不完整，还需${missing.join('、')}`, 409);
+}
+
 function settingsView(row, vaultAvailable) {
   const baseUrl = row.ai_base_url || '';
   const model = row.ai_model || '';
@@ -124,8 +137,8 @@ function settingsView(row, vaultAvailable) {
   };
 }
 
-async function vaultAvailable(env) {
-  return !!(await loadAiMasterKey(env.AI_CREDENTIAL_SECRET));
+async function vaultAvailable(storage) {
+  return !!(await loadAiMasterKeyFromStorage(storage));
 }
 
 const getAiSettings = withAi(async ({ request, env }) => {
@@ -133,7 +146,7 @@ const getAiSettings = withAi(async ({ request, env }) => {
   if (session instanceof Response) return session;
   const { auth, storage } = session;
   const row = await getAiSettingsRow(storage, auth.user_id);
-  return json({ success: true, settings: settingsView(row, await vaultAvailable(env)) });
+  return json({ success: true, settings: settingsView(row, await vaultAvailable(storage)) });
 });
 
 const putAiSettings = withAi(async ({ request, env }) => {
@@ -156,7 +169,7 @@ const putAiSettings = withAi(async ({ request, env }) => {
     : optionalText(body.api_key, 1024, 'AI Key', { trim: false });
   // 空串沿用旧契约：保留原 Key；不把 Key 写进日志或响应。
   const replaceKey = newKey !== '';
-  const master = await loadAiMasterKey(env.AI_CREDENTIAL_SECRET);
+  const master = await loadAiMasterKeyFromStorage(storage);
   let cipher = null;
   let hint = null;
   if (replaceKey) {
@@ -184,17 +197,16 @@ const setAiEnabled = withAi(async ({ request, env }) => {
   const enabled = booleanValue(body.enabled, '启用状态');
   if (enabled) {
     const row = await getAiSettingsRow(storage, auth.user_id);
-    if (!row.ai_base_url || !row.ai_model || !row.ai_api_key_cipher) {
-      throw aiError('AI_NOT_CONFIGURED', '请先填写服务地址、模型和 API Key', 409);
-    }
+    const missing = missingAiConfig(row);
+    if (missing.length) throw incompleteAiConfigError(missing);
     normalizeProviderBaseUrl(row.ai_base_url);
-    const master = await loadAiMasterKey(env.AI_CREDENTIAL_SECRET);
+    const master = await loadAiMasterKeyFromStorage(storage);
     if (!master) throw aiError('AI_VAULT_UNAVAILABLE', '服务器尚未配置 AI Key 保险库', 503);
     await decryptAiKey(row.ai_api_key_cipher, auth.user_id, master);
   }
   await storage.users.setAiEnabled(auth.user_id, enabled);
   const row = await getAiSettingsRow(storage, auth.user_id);
-  return json({ success: true, settings: settingsView(row, await vaultAvailable(env)) });
+  return json({ success: true, settings: settingsView(row, await vaultAvailable(storage)) });
 });
 
 const deleteAiKey = withAi(async ({ request, env }) => {
@@ -203,7 +215,7 @@ const deleteAiKey = withAi(async ({ request, env }) => {
   const { auth, storage } = session;
   await storage.users.clearAiKey(auth.user_id);
   const row = await getAiSettingsRow(storage, auth.user_id);
-  return json({ success: true, settings: settingsView(row, await vaultAvailable(env)) });
+  return json({ success: true, settings: settingsView(row, await vaultAvailable(storage)) });
 });
 
 /**
@@ -232,15 +244,14 @@ async function prepareAiWriteConfirmation({ request, env, module }) {
 }
 
 async function resolveAiProvider(ai) {
-  const { env, auth, settings } = ai;
-  if (!settings.ai_base_url || !settings.ai_model || !settings.ai_api_key_cipher) {
-    throw aiError('AI_NOT_CONFIGURED', 'AI 配置不完整，请先在个人设置中补全', 409);
-  }
+  const { auth, settings, storage } = ai;
+  const missing = missingAiConfig(settings);
+  if (missing.length) throw incompleteAiConfigError(missing);
   // 协议先于解密解析：未支持的协议不会解密 Key，也不会发起任何请求
   const protocol = normalizeAiProtocol(settings.ai_protocol);
   const adapter = resolveAiAdapter(protocol);
   normalizeProviderBaseUrl(settings.ai_base_url);
-  const master = await loadAiMasterKey(env.AI_CREDENTIAL_SECRET);
+  const master = await loadAiMasterKeyFromStorage(storage);
   if (!master) throw aiError('AI_VAULT_UNAVAILABLE', 'AI Key 保险库不可用，请联系管理员', 503);
   const apiKey = await decryptAiKey(settings.ai_api_key_cipher, auth.user_id, master);
   return {
@@ -256,18 +267,39 @@ async function consumeProviderRateLimit(ai) {
   return await consumeAiRateLimit(ai.env, ai.auth.user_id);
 }
 
-function withSettingsProbe(probe) {
+/**
+ * 设置探测（models/test）只要求已保存 Base URL 与 Key 且可解密，不要求 ai_enabled，
+ * 也不要求已保存模型名：新用户可先拉取模型、逐个试连，再回填并保存模型。
+ * 不读取共享数据源；test 显式传入的 model 只用于本次请求，绝不写库。
+ */
+function withSettingsProbe(probe, { needModel = false } = {}) {
   return withAi(async ({ request, env }) => {
     const session = await requireAiSession(request, env);
     if (session instanceof Response) return session;
     const { auth, storage } = session;
-    // 不读取请求体或共享数据源：只用操作者已保存且已启用的配置。
-    const settings = await assertAiEnabled(storage, auth.user_id);
+    const settings = await getAiSettingsRow(storage, auth.user_id);
+    const missing = missingAiConfig(settings, { includeModel: false });
+    if (missing.length) throw incompleteAiConfigError(missing);
+    let model = typeof settings.ai_model === 'string' ? settings.ai_model.trim() : '';
+    if (needModel) {
+      const body = await readJsonBody(request);
+      // 只有显式传了 model（含 null/空串）才按本次输入校验；未传才回落已保存模型。
+      if (body.model !== undefined) model = optionalText(body.model, 150, '模型名称');
+      if (!model) throw aiError('AI_INPUT_INVALID', '请填写或选择模型名称', 400);
+      if (model.length > 150) throw aiError('AI_INPUT_INVALID', '模型名称过长', 400);
+    }
+    // 协议先于解密解析：未支持的协议不会解密 Key，也不会发起任何请求
+    const protocol = normalizeAiProtocol(settings.ai_protocol);
+    const adapter = resolveAiAdapter(protocol);
+    normalizeProviderBaseUrl(settings.ai_base_url);
+    const master = await loadAiMasterKeyFromStorage(storage);
+    if (!master) throw aiError('AI_VAULT_UNAVAILABLE', 'AI Key 保险库不可用，请联系管理员', 503);
+    const apiKey = await decryptAiKey(settings.ai_api_key_cipher, auth.user_id, master);
     const ai = { env, auth, settings };
-    const provider = await resolveAiProvider(ai);
     await consumeProviderRateLimit(ai);
-    // 两条探测路径都按协议走适配器表；未支持协议在 resolveAiProvider 已受控拒绝，不会扣减限流
-    const result = await probe(provider.adapter, provider, settings);
+    const provider = { protocol, adapter, baseUrl: settings.ai_base_url, model, apiKey };
+    // 两条探测路径都按协议走适配器表；未支持协议在上方已受控拒绝，不会扣减限流
+    const result = await probe(adapter, provider, settings);
     return json({ success: true, ...result });
   });
 }
@@ -276,7 +308,7 @@ const getAiModels = withSettingsProbe((adapter, provider, settings) =>
   adapter.models({ ...provider, cipher: settings.ai_api_key_cipher })
 );
 const testAiConnection = withSettingsProbe((adapter, provider) =>
-  adapter.test(provider)
+  adapter.test(provider), { needModel: true }
 );
 
 /**

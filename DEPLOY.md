@@ -140,13 +140,12 @@ Docker 通过容器环境变量注入 `PUBLIC_BASE_URL`、`CRON_SECRET` 等（�
 | `STORAGE_DRIVER` | 明文变量 | 存储驱动，默认 `d1`（另一取值 `mysql` 为预留桩，不可用），通常无需配置 |
 | `ADMIN_BOOTSTRAP_TOKEN` | Secret | 初始化首个超管的引导令牌 |
 | `CRON_SECRET` | Secret | `GET /cron?key=...` 手动触发全量调度的保护密钥，不设则免 key |
-| `AI_CREDENTIAL_SECRET` | Secret | AI API Key 的 AES-GCM 主密钥：base64 编码且解码后必须为 32 字节；缺失或非法时不能保存新 Key 或启用已有 Key |
 | `REQUEST_TIMEOUT` / `RESPONSE_TIMEOUT` / `CONCURRENCY_LIMIT` / `BATCH_DELAY` | 明文变量 | 监控请求调优，默认 30000ms / 60000ms / 5 / 1000ms，一般无需配置 |
 
 #### AI BYOK 配置与密钥备份
 
-1. 用本机安全方式生成 32 字节随机主密钥，例如 `openssl rand -base64 32`，将输出配置为 `AI_CREDENTIAL_SECRET`。Cloudflare 使用 Secret；Docker Compose 从项目本机 `.env` 读取同名变量，`.env` 不得提交。
-2. **主密钥必须单独安全备份**。D1 全量备份只包含用户 API Key 的密文，不包含主密钥；实例迁移后需配置同一主密钥才能解密。主密钥丢失、更换或 AAD 用户不匹配时，已有 Key 会返回 `AI_KEY_DECRYPT_FAILED`，不会自动清空，用户需重新录入 Key。
+1. AI 主密钥由超级管理员在「系统设置 → AI 主密钥」中配置，持久化在数据库 `app_settings`，**不再使用环境变量或 Wrangler Secret**。可在该页点「生成随机密钥」现场生成一把 base64 编码的 32 字节主密钥，或粘贴自行生成的值。
+2. **主密钥会随超管全量备份一并导出**（备份由超管负责，属可接受范围），仍须妥善保管备份文件。更换主密钥后，此前所有用户已保存的 AI Key 将无法解密，返回 `AI_KEY_DECRYPT_FAILED`，不会自动清空，需各自重新录入 Key。
 3. 服务商地址不做白名单限制，仅校验 URL 形式与协议：必须是 http/https，不含账号密码、query、fragment；自建网关、中转站、本机或内网地址均可填写。每次保存设置及每次模型调用都会重新校验，HTTP 3xx 不跟随。明文 http 地址的 Key 会以明文经网络传输，建议优先使用 https。
 4. 用户在「个人设置 → AI」填写自己的 Base URL、模型和 Key。默认 `ai_enabled=0`，保存 Key 不会自动启用；删除 Key 或配置变得不完整会自动关闭。关闭后设置接口仍可用，但五模块 AI context/draft/analyze 均在业务明细读取与模型调用前拒绝。
 

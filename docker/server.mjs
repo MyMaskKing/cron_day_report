@@ -36,7 +36,6 @@ const CRON_SECRET = process.env.CRON_SECRET || '';
 const STORAGE_DRIVER = process.env.STORAGE_DRIVER || 'd1';
 const PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL || '';
 const ADMIN_BOOTSTRAP_TOKEN = process.env.ADMIN_BOOTSTRAP_TOKEN || '';
-const AI_CREDENTIAL_SECRET = process.env.AI_CREDENTIAL_SECRET || '';
 
 mkdirSync(DATA_DIR, { recursive: true });
 
@@ -64,8 +63,7 @@ const env = {
   STORAGE_DRIVER,
   ...(PUBLIC_BASE_URL ? { PUBLIC_BASE_URL } : {}),
   ...(CRON_SECRET ? { CRON_SECRET } : {}),
-  ...(ADMIN_BOOTSTRAP_TOKEN ? { ADMIN_BOOTSTRAP_TOKEN } : {}),
-  ...(AI_CREDENTIAL_SECRET ? { AI_CREDENTIAL_SECRET } : {})
+  ...(ADMIN_BOOTSTRAP_TOKEN ? { ADMIN_BOOTSTRAP_TOKEN } : {})
 };
 
 /** 简化的 ctx：waitUntil 记录 promise, 供调度触发时 await */

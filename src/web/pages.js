@@ -497,6 +497,18 @@ function adminPage(user) {
       <p class="muted">用于发送注册/换绑邮箱验证码与找回密码邮件；未配置时这两项功能不可用。</p>
       <div class="row">
         <div style="flex:1;">
+          <label for="aikSecret">AI 主密钥（AI Key 保险库；base64 编码的 32 字节，仅超管可配置）</label>
+          <p class="muted" id="aikStatus" style="font-size:12px;margin-top:4px;">加载中…</p>
+          <input id="aikSecret" type="password" autocomplete="new-password" placeholder="留空表示不修改">
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+          <button class="btn gray" id="aikGen">生成随机密钥</button>
+          <button class="btn" id="aikSave">保存主密钥</button>
+        </div>
+      </div>
+      <p class="muted">用户各自保存的 AI Key 用这把主密钥加密，持久化在数据库、随超管全量备份导出，不再使用环境变量。生成后请立即自行复制备份。<strong style="color:var(--danger);">更换主密钥会使所有用户已保存的 AI Key 无法解密，需各自重新录入。</strong></p>
+      <div class="row">
+        <div style="flex:1;">
           <label for="annEditBtn">全站公告</label>
           <p class="muted" id="annMeta" style="font-size:12px;margin-top:4px;">加载中…</p>
         </div>
@@ -1352,7 +1364,10 @@ function settingsPage(user) {
           <label for="aiBaseUrl">Base URL</label>
           <input id="aiBaseUrl" maxlength="500" spellcheck="false" placeholder="https://api.openai.com/v1">
           <label for="aiModel">模型名称</label>
-          <input id="aiModel" maxlength="150" spellcheck="false" placeholder="由你的服务商提供">
+          <div class="ai-model-row">
+            <input id="aiModel" maxlength="150" spellcheck="false" placeholder="由你的服务商提供">
+            <button class="btn gray" type="button" id="aiFetchModelsBtn" aria-describedby="aiProbeStatus" disabled>获取模型</button>
+          </div>
           <label for="aiApiKey">API Key <span id="aiKeyHint" class="muted" style="font-weight:normal;"></span></label>
           <input id="aiApiKey" type="password" maxlength="1024" autocomplete="new-password" placeholder="留空表示保留已保存的 Key">
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
@@ -1366,19 +1381,32 @@ function settingsPage(user) {
         </label>
         <p class="muted" style="font-size:12px;">启用前必须完整填写 Base URL、模型和 API Key，且服务器能够解密 Key。修改 Base URL 或模型导致配置不完整时会自动关闭；删除 Key 也会立即关闭。限流按账号合并计算：每分钟 10 次、每个 UTC+8 自然日 100 次，统计实际发往服务商的分析、草稿、获取模型和测试连接请求。</p>
         <style>
-          #aiFetchModelsBtn, #aiTestBtn, #aiModelSelect { min-height: 48px; }
-          #aiFetchModelsBtn:disabled, #aiTestBtn:disabled { opacity: .55; cursor: not-allowed; }
-          #aiModelSelect { font-size: max(1rem, 1em); }
+          /* 模型行：输入框自适应，获取模型按钮紧贴右侧；窄屏不挤压输入 */
+          .ai-model-row { display: flex; gap: 8px; align-items: stretch; margin-bottom: 12px; }
+          .ai-model-row #aiModel { flex: 1 1 auto; min-width: 0; margin-bottom: 0; min-height: 48px; }
+          #aiFetchModelsBtn { flex: 0 0 auto; min-height: 48px; white-space: nowrap; }
+          #aiFetchModelsBtn:disabled { opacity: .55; cursor: not-allowed; }
+          /* 模型选择弹窗：搜索置顶、列表独立滚动，长模型名可换行 */
+          .ai-model-picker { display: flex; flex-direction: column; gap: 10px; }
+          .ai-model-search { margin-bottom: 0; }
+          .ai-model-meta { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+          .ai-model-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+          .ai-model-item { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); padding: 9px 10px; }
+          .ai-model-item__pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+          .ai-model-item__id { min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
+          .ai-model-item__use { flex: 0 0 auto; font-size: 12px; font-weight: 600; color: var(--brand-text); }
+          .ai-model-item__probe { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
+          .ai-model-item__test { flex: 0 0 auto; min-height: 32px; }
+          .ai-model-item__result { min-width: 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+          .ai-model-item__result.is-ok { color: var(--ok-text); }
+          .ai-model-item__result.is-err { color: var(--danger); }
+          .ai-model-item__result.is-pending { color: var(--muted); }
+          .ai-model-empty { padding: 14px 4px; text-align: center; font-size: 13px; }
+          @media (max-width: 640px) {
+            .ai-model-list { max-height: 56vh; }
+          }
         </style>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-          <button class="btn gray" type="button" id="aiFetchModelsBtn" aria-describedby="aiProbeStatus" disabled>获取模型</button>
-          <button class="btn gray" type="button" id="aiTestBtn" aria-describedby="aiProbeStatus" disabled>测试连接</button>
-        </div>
-        <p id="aiProbeStatus" class="muted" role="status" style="font-size:12px;margin:8px 0;overflow-wrap:anywhere;">请先保存配置并启用 AI 后再获取模型或测试连接。</p>
-        <div id="aiModelPicker" hidden>
-          <label for="aiModelSelect">从服务商列表选择模型</label>
-          <select id="aiModelSelect"><option value="">请选择模型（不会自动保存）</option></select>
-        </div>
+        <p id="aiProbeStatus" class="muted" role="status" style="font-size:12px;margin:8px 0;overflow-wrap:anywhere;">保存 Base URL 与 API Key 后即可获取模型并逐个测试。</p>
         <p class="muted" style="font-size:12px;">仅当前模块的必要问题和服务端白名单统计/字段会发送给你配置的服务商；不会发送 Key、密文或原始用户标识。家庭共享默认只发送聚合信息，体重好友数据不进入 AI，监控 URL 不会由服务端快照发送，也不会触发网站探测。AI 分析仅供参考，写入均需先预览并由你确认。</p>
       </div>
 
