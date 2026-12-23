@@ -108,6 +108,19 @@ const AI_CSS = `
   background: var(--surface); border: 1px solid var(--danger);
 }
 .ai-msg--muted { align-self: stretch; max-width: 100%; color: var(--muted); background: transparent; border: 1px dashed var(--border); }
+.ai-thinking { display: flex; align-items: center; gap: 9px; width: auto; align-self: flex-start; }
+.ai-thinking__dots { display: inline-flex; align-items: center; gap: 4px; }
+.ai-thinking__dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--brand);
+  opacity: .45; animation: ai-thinking-bounce 1.1s ease-in-out infinite;
+}
+.ai-thinking__dot:nth-child(2) { animation-delay: .16s; }
+.ai-thinking__dot:nth-child(3) { animation-delay: .32s; }
+.ai-thinking__text { color: var(--muted); font-size: 12.5px; }
+@keyframes ai-thinking-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: .45; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
 .ai-analysis-summary { font-weight: 600; margin-bottom: 8px; }
 .ai-analysis-list { margin: 6px 0 0 18px; }
 .ai-analysis-list li { margin: 4px 0; }
@@ -176,6 +189,7 @@ const AI_CSS = `
 }
 @media (prefers-reduced-motion: reduce) {
   .ai-fab, .ai-dialog, .ai-dialog::backdrop { transition: none !important; animation: none !important; }
+  .ai-thinking__dot { animation: none !important; opacity: .8; }
 }
 `;
 
@@ -290,7 +304,8 @@ const AI_JS = `
     seq: 0,
     contextSeq: 0,
     contextModule: '',
-    history: []
+    history: [],
+    thinking: null
   };
   var sessionOpen = false;
   var returnFocus = null;
@@ -314,6 +329,27 @@ const AI_JS = `
     ui.status.classList.toggle('is-error', !!isError);
   }
   function setProgress(text) { ui.progress.textContent = text || ''; }
+  function removeThinking(msg) {
+    if (!msg) return;
+    if (msg.parentNode) msg.parentNode.removeChild(msg);
+    if (state.thinking === msg) state.thinking = null;
+  }
+  function addThinking() {
+    // 正常流程不会并发；若上一轮 abort 尚未 settle，先摘掉其残留节点，保证最多一个
+    if (state.thinking) removeThinking(state.thinking);
+    var msg = node('div', 'ai-msg ai-msg--assistant ai-thinking');
+    msg.setAttribute('role', 'status');
+    msg.setAttribute('aria-live', 'polite');
+    var dots = node('span', 'ai-thinking__dots');
+    dots.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < 3; i++) dots.appendChild(node('i', 'ai-thinking__dot'));
+    msg.appendChild(dots);
+    msg.appendChild(node('span', 'ai-thinking__text', 'AI 正在处理'));
+    ui.messages.appendChild(msg);
+    state.thinking = msg;
+    scrollMessages();
+    return msg;
+  }
   function historyPayload() {
     return state.history.slice(-10).map(function(item) {
       return { role: item.role, content: item.content };
@@ -581,6 +617,8 @@ const AI_JS = `
     setStatus('', false);
     setProgress('AI 正在识别并处理…');
     var prompt = addMessage('user', userText || text || '选择对象');
+    // 节点引用随本轮请求携带；过期响应也只移除自己的思考气泡，不误删新一轮节点
+    var thinking = addThinking();
     try {
       var body = {
         message: payload.message || '',
@@ -613,6 +651,7 @@ const AI_JS = `
       announce(err.message || 'AI 请求失败', true);
       return false;
     } finally {
+      removeThinking(thinking);
       if (seq === state.seq) {
         state.busy = false;
         state.controller = null;
@@ -667,6 +706,7 @@ const AI_JS = `
     state.seq++;
     state.history = [];
     localTurns = 0;
+    removeThinking(state.thinking);
     clear(ui.messages);
     ui.input.value = '';
     state.clearing = false;
@@ -840,6 +880,7 @@ const AI_JS = `
     if (dialog.open || !sessionOpen) return;
     sessionOpen = false;
     abortCurrent();
+    removeThinking(state.thinking);
     state.seq++;
     state.busy = false;
     setStatus('', false);
