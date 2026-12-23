@@ -120,7 +120,7 @@ async function callModel(ai, messages, maxTokens = 900) {
     messages: withAiHistory([
       { role: 'system', content: messages.system },
       { role: 'user', content: messages.user }
-    ], ai.body.history),
+    ], ai.body.history, { summary: ai.conversationSummary }),
     maxTokens
   });
   return result;

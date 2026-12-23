@@ -13,11 +13,12 @@ import {
   replayAiAgentRequest,
   runRegisteredAiHandler
 } from './ai.api.js';
-import { aiError, readJsonBody } from '../services/ai-common.service.js';
+import { aiError, readJsonBody, redactAiUrls } from '../services/ai-common.service.js';
 import { requestChatCompletion } from '../services/ai-provider.service.js';
 import {
   parseAgentBody,
   buildAgentMessages,
+  buildSummaryMessages,
   parseAgentIntent,
   buildAgentRequestPrefix,
   normalizeChoice
@@ -28,6 +29,11 @@ import { executeAgentWrite } from './ai-agent-writes.api.js';
 const AGENT_HISTORY_LIMIT = 10;
 const CONVERSATION_PAGE_SIZE = 40;
 const AGENT_WEIGHT_RANGES = new Set(['this_month', 'last_month', '30d', '90d']);
+const SUMMARY_BATCH_LIMIT = 40;
+const SUMMARY_ITEM_MAX = 1200;
+const SUMMARY_TRANSCRIPT_MAX = 12000;
+const SUMMARY_OUTPUT_MAX = 4000;
+const compressionInFlight = new Set();
 
 /** 完整登录的上下文以服务端会话为准；读取失败时本轮不带历史，不阻断正常请求。 */
 async function loadAgentHistory(storage, authUid) {
@@ -49,6 +55,98 @@ async function rememberConversationTurn(ai, userText, assistantText) {
   } catch {
     // 不记录会话正文，也不把存储异常暴露给本轮响应
   }
+}
+
+/** 摘要读取失败按空摘要降级，不影响意图识别和模块分析。 */
+async function loadConversationSummary(storage, authUid) {
+  try {
+    const state = await storage.aiConversation.getSummaryState(authUid);
+    return state && typeof state.summary === 'string' ? state.summary : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 把保留窗口之外、游标之后的旧消息压缩成滚动摘要。
+ * 所有失败均静默放弃且不推进游标；CAS 失败说明已有更新，不覆盖赢家。
+ */
+async function compressConversation(ai) {
+  try {
+    if (ai.auth.quicklogin_module) return false;
+    const { storage, auth, env } = ai;
+    const authUid = auth.user_id;
+    const recent = await storage.aiConversation.listRecentWithId(authUid, AGENT_HISTORY_LIMIT);
+    if (recent.length < AGENT_HISTORY_LIMIT) return false;
+    const cutoffId = Number(recent[0].id);
+    const state = await storage.aiConversation.getSummaryState(authUid);
+    const cursor = Number(state.summarized_through_id) || 0;
+    const batch = await storage.aiConversation.listBatchForSummary(authUid, {
+      afterId: cursor,
+      beforeId: cutoffId,
+      limit: SUMMARY_BATCH_LIMIT
+    });
+    if (!batch.length) return false;
+
+    const transcript = [];
+    let transcriptLength = 0;
+    let lastIncludedId = 0;
+    for (const row of batch) {
+      const content = redactAiUrls(String(row.content || '').slice(0, SUMMARY_ITEM_MAX));
+      if (transcriptLength + content.length > SUMMARY_TRANSCRIPT_MAX) break;
+      transcript.push({ role: row.role === 'assistant' ? 'assistant' : 'user', content });
+      transcriptLength += content.length;
+      lastIncludedId = Number(row.id);
+    }
+    if (!transcript.length || !lastIncludedId) return false;
+
+    const provider = await resolveAiProvider(ai);
+    if (!ai.rateLimitConsumed) {
+      await consumeProviderRateLimit(ai);
+      ai.rateLimitConsumed = true;
+    }
+    const messages = buildSummaryMessages({
+      existingSummary: redactAiUrls(state.summary || ''),
+      transcript
+    });
+    const completion = await requestChatCompletion({
+      env,
+      baseUrl: provider.baseUrl,
+      model: provider.model,
+      apiKey: provider.apiKey,
+      messages,
+      maxTokens: 800
+    });
+    const summary = String(completion.content || '').trim().slice(0, SUMMARY_OUTPUT_MAX);
+    if (!summary) return false;
+    return await storage.aiConversation.saveSummaryStateCas(authUid, {
+      summary,
+      throughId: lastIncludedId,
+      expectedCursor: cursor
+    });
+  } catch {
+    return false;
+  }
+}
+
+/** 主响应不等待摘要模型；同 isolate 同用户只保留一个压缩任务。 */
+function scheduleConversationCompression(ai) {
+  if (ai.auth.quicklogin_module) return;
+  const authUid = Number(ai.auth.user_id);
+  if (compressionInFlight.has(authUid)) return;
+  compressionInFlight.add(authUid);
+  const task = compressConversation(ai).finally(() => {
+    compressionInFlight.delete(authUid);
+  });
+  if (ai.ctx && typeof ai.ctx.waitUntil === 'function') {
+    try { ai.ctx.waitUntil(task); } catch { /* 无 waitUntil 时仍让 Promise 自行结束 */ }
+  }
+}
+
+/** 仅成功轮次在原文落库后触发；重放与错误分支不调用。 */
+async function finishConversationTurn(ai, userText, assistantText) {
+  await rememberConversationTurn(ai, userText, assistantText);
+  scheduleConversationCompression(ai);
 }
 
 /** 分析正文按前端气泡的实际内容拼为纯文本，便于历史回显与后续指代理解。 */
@@ -111,7 +209,7 @@ async function resolveModuleContext(ai, module) {
   return null;
 }
 
-const aiAgent = withAi(async ({ request, env }) => {
+const aiAgent = withAi(async ({ request, env, ctx }) => {
   const session = await prepareAiAgentSession({ request, env });
   if (session instanceof Response) return session;
   const rawBody = await readJsonBody(request);
@@ -120,10 +218,12 @@ const aiAgent = withAi(async ({ request, env }) => {
     ...session,
     request,
     env,
+    ctx,
     parsed,
     body: rawBody,
     module: null,
     dc: null,
+    conversationSummary: '',
     rateLimitConsumed: false
   };
 
@@ -147,16 +247,24 @@ const aiAgent = withAi(async ({ request, env }) => {
     const provider = await resolveAiProvider(ai);
     await consumeProviderRateLimit(ai);
     ai.rateLimitConsumed = true;
-    // 受限免密会话沿用前端内存历史；完整登录只采信服务端持久会话
-    conversationHistory = ai.auth.quicklogin_module
-      ? parsed.history
-      : await loadAgentHistory(ai.storage, ai.auth.user_id);
+    // 受限免密会话沿用前端内存历史且不查摘要；完整登录只采信服务端持久会话
+    if (ai.auth.quicklogin_module) {
+      conversationHistory = parsed.history;
+    } else {
+      const [history, summary] = await Promise.all([
+        loadAgentHistory(ai.storage, ai.auth.user_id),
+        loadConversationSummary(ai.storage, ai.auth.user_id)
+      ]);
+      conversationHistory = history;
+      ai.conversationSummary = summary;
+    }
     const messages = buildAgentMessages({
       message: parsed.message,
       history: conversationHistory,
       pageModule: parsed.pageModule,
       quickModule: ai.auth.quicklogin_module || '',
-      today: todayCn(8)
+      today: todayCn(8),
+      conversationSummary: ai.conversationSummary
     });
     const completion = await requestChatCompletion({
       env,
@@ -174,7 +282,7 @@ const aiAgent = withAi(async ({ request, env }) => {
   if (intent.kind === 'chat') {
     if (ai.auth.quicklogin_module) assertQuickModule(ai.auth, intent.module || ai.auth.quicklogin_module);
     const reply = intent.reply || '请补充要操作的模块和内容。';
-    await rememberConversationTurn(ai, parsed.message, reply);
+    await finishConversationTurn(ai, parsed.message, reply);
     return json({
       success: true,
       kind: 'chat',
@@ -202,7 +310,7 @@ const aiAgent = withAi(async ({ request, env }) => {
     if (result instanceof Response) return result;
     const analysis = result.analysis || result;
     const message = (analysis && analysis.summary) || result.message || result.empty_message || '分析已完成';
-    await rememberConversationTurn(ai, parsed.message, analysisConversationText(analysis, message));
+    await finishConversationTurn(ai, parsed.message, analysisConversationText(analysis, message));
     return json({
       success: true,
       ...result,
@@ -238,7 +346,7 @@ const aiAgent = withAi(async ({ request, env }) => {
   }
 
   const result = await executeAgentWrite(ai, intent, parsed.message);
-  await rememberConversationTurn(ai, parsed.message, (result && result.message) || '已处理。');
+  await finishConversationTurn(ai, parsed.message, (result && result.message) || '已处理。');
   return json({ success: true, ...result });
 });
 
@@ -266,4 +374,4 @@ const clearAiConversation = withAi(async ({ request, env }) => {
   return json({ success: true, cleared, persistent: true });
 });
 
-export { aiAgent, getAiConversation, clearAiConversation };
+export { aiAgent, getAiConversation, clearAiConversation, compressConversation };

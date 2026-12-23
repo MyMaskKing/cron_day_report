@@ -175,7 +175,7 @@ async function todoDraft(ai) {
   const completion = await requestChatCompletion({
     env: ai.env,
     ...provider,
-    messages: withAiHistory(messages, ai.body.history),
+    messages: withAiHistory(messages, ai.body.history, { summary: ai.conversationSummary }),
     maxTokens: 800
   });
   const raw = extractModelJsonObject(completion.content, {
@@ -229,7 +229,7 @@ async function todoAnalyze(ai) {
   const completion = await requestChatCompletion({
     env: ai.env,
     ...provider,
-    messages: withAiHistory(buildAnalysisMessages({ snapshot, question }), ai.body.history),
+    messages: withAiHistory(buildAnalysisMessages({ snapshot, question }), ai.body.history, { summary: ai.conversationSummary }),
     maxTokens: 3500
   });
   const parsed = parseAnalysisContent(completion.content, {

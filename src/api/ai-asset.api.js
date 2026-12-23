@@ -88,7 +88,7 @@ async function modelJson(ai, system, user, maxTokens = 700, { draft = false } = 
     messages: withAiHistory([
       { role: 'system', content: system },
       { role: 'user', content: user }
-    ], ai.body.history),
+    ], ai.body.history, { summary: ai.conversationSummary }),
     maxTokens,
     timeoutMs: 30000
   });

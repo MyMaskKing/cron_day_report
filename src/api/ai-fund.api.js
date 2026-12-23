@@ -140,7 +140,7 @@ async function analyze(ai) {
     baseUrl: provider.baseUrl,
     model: provider.model,
     apiKey: provider.apiKey,
-    messages: withAiHistory(messages, ai.body.history),
+    messages: withAiHistory(messages, ai.body.history, { summary: ai.conversationSummary }),
     maxTokens: 3500
   });
   const model = extractModelJsonObject(result.content, {
@@ -203,7 +203,7 @@ async function draft(ai) {
     baseUrl: provider.baseUrl,
     model: provider.model,
     apiKey: provider.apiKey,
-    messages: withAiHistory(messages, ai.body.history),
+    messages: withAiHistory(messages, ai.body.history, { summary: ai.conversationSummary }),
     maxTokens: 700
   });
   const model = extractModelJsonObject(result.content, {

@@ -46,6 +46,7 @@ import sql0030 from '../../migrations/0030_todo_client_request.sql';
 import sql0031 from '../../migrations/0031_ai_action_requests.sql';
 import sql0032 from '../../migrations/0032_ai_user_protocol.sql';
 import sql0033 from '../../migrations/0033_ai_conversation.sql';
+import sql0034 from '../../migrations/0034_ai_conversation_summary.sql';
 
 // 显式迁移登记表：[文件名, SQL 文本]，数组顺序即执行顺序（新增 000N 时在此追加）
 const MIGRATIONS = [
@@ -81,7 +82,8 @@ const MIGRATIONS = [
   ['0030_todo_client_request.sql', sql0030],
   ['0031_ai_action_requests.sql', sql0031],
   ['0032_ai_user_protocol.sql', sql0032],
-  ['0033_ai_conversation.sql', sql0033]
+  ['0033_ai_conversation.sql', sql0033],
+  ['0034_ai_conversation_summary.sql', sql0034]
 ];
 
 const MIGRATIONS_TABLE_SQL = `

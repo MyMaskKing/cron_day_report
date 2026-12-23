@@ -20,6 +20,7 @@ const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // AI 持久会话：每用户最多保留 200 条，单条正文最多 8000 字符（超出截断保留头部）
 const AI_CONVERSATION_KEEP = 200;
 const AI_CONVERSATION_CONTENT_MAX = 8000;
+const AI_CONVERSATION_SUMMARY_MAX = 4000;
 const AI_CONVERSATION_ROLES = new Set(['user', 'assistant']);
 
 // AI 通用行级守卫的唯一表/列白名单。调用方只能选 kind 和 expectedColumns 子集，
@@ -264,8 +265,9 @@ function createD1Adapter(env) {
         const stmts = [
           // AI 写请求收据：操作者或数据主人任一被删都清理，先于 users 父行
           db.prepare('DELETE FROM ai_action_requests WHERE auth_uid = ? OR dc_uid = ?').bind(uid, uid),
-          // AI 持久会话：只按登录用户归属，删除账号时一并清除正文
+          // AI 持久会话：只按登录用户归属，删除账号时一并清除正文与滚动摘要
           db.prepare('DELETE FROM ai_conversation WHERE auth_uid = ?').bind(uid),
+          db.prepare('DELETE FROM ai_conversation_summary WHERE auth_uid = ?').bind(uid),
           // 监控
           db.prepare('DELETE FROM monitor_logs WHERE user_id = ?').bind(uid),
           db.prepare('DELETE FROM monitor_tasks WHERE user_id = ?').bind(uid),
@@ -2422,6 +2424,72 @@ function createD1Adapter(env) {
         ).bind(authUid).all();
         return results || [];
       },
+      /** 最近 limit 条原文并带 id，供滚动摘要计算保留窗口 cutoff */
+      async listRecentWithId(authUid, limit) {
+        const requested = Number(limit);
+        const take = Number.isFinite(requested) && requested > 0
+          ? Math.min(Math.floor(requested), AI_CONVERSATION_KEEP)
+          : 10;
+        const { results } = await db.prepare(
+          `SELECT id, role, content FROM (
+             SELECT id, role, content FROM ai_conversation
+              WHERE auth_uid = ? ORDER BY id DESC LIMIT ${take}
+           ) ORDER BY id ASC`
+        ).bind(authUid).all();
+        return results || [];
+      },
+      /** 读取游标之后、保留窗口 cutoff 之前的旧消息；limit 仅接受内部整数 1..40 */
+      async listBatchForSummary(authUid, { afterId, beforeId, limit } = {}) {
+        const after = Math.max(0, Math.floor(Number(afterId) || 0));
+        const before = Math.max(0, Math.floor(Number(beforeId) || 0));
+        if (before <= after) return [];
+        const requested = Math.floor(Number(limit) || 40);
+        const take = Math.min(40, Math.max(1, requested));
+        const { results } = await db.prepare(
+          `SELECT id, role, content FROM ai_conversation
+            WHERE auth_uid = ? AND id > ? AND id < ?
+            ORDER BY id ASC LIMIT ${take}`
+        ).bind(authUid, after, before).all();
+        return results || [];
+      },
+      /** 无摘要行时返回确定的空状态，调用方无需处理 null */
+      async getSummaryState(authUid) {
+        const row = await db.prepare(
+          'SELECT summary, summarized_through_id FROM ai_conversation_summary WHERE auth_uid = ?'
+        ).bind(authUid).first();
+        if (!row) return { summary: '', summarized_through_id: 0 };
+        return {
+          summary: typeof row.summary === 'string' ? row.summary : '',
+          summarized_through_id: Number(row.summarized_through_id) || 0
+        };
+      },
+      /** CAS 保存：仅 expectedCursor=0 可新建，或当前游标仍等于 expectedCursor 时更新 */
+      async saveSummaryStateCas(authUid, { summary, throughId, expectedCursor }) {
+        const normalizedThrough = Number(throughId);
+        if (!Number.isSafeInteger(normalizedThrough) || normalizedThrough <= 0) {
+          throw new Error('summary throughId must be a positive integer');
+        }
+        const expected = Math.max(0, Math.floor(Number(expectedCursor) || 0));
+        const text = typeof summary === 'string' ? summary.trim() : '';
+        const normalized = text.length > AI_CONVERSATION_SUMMARY_MAX
+          ? text.slice(0, AI_CONVERSATION_SUMMARY_MAX)
+          : text;
+        const res = await db.prepare(
+          `INSERT INTO ai_conversation_summary
+             (auth_uid, summary, summarized_through_id, updated_at)
+           SELECT ?, ?, ?, datetime('now')
+           WHERE ? = 0
+              OR EXISTS (
+                SELECT 1 FROM ai_conversation_summary WHERE auth_uid = ?
+              )
+           ON CONFLICT(auth_uid) DO UPDATE SET
+             summary = excluded.summary,
+             summarized_through_id = excluded.summarized_through_id,
+             updated_at = datetime('now')
+           WHERE ai_conversation_summary.summarized_through_id = ?`
+        ).bind(authUid, normalized, normalizedThrough, expected, authUid, expected).run();
+        return !!(res.meta && res.meta.changes);
+      },
       /** 插入一条并在同一 batch 内裁剪该用户最旧记录；非法角色与空白正文直接跳过 */
       async append({ authUid, role, content }) {
         if (!AI_CONVERSATION_ROLES.has(role)) return null;
@@ -2444,12 +2512,34 @@ function createD1Adapter(env) {
         ).bind(authUid, authUid);
         return await db.batch([insert, trim]);
       },
-      /** 删除该用户全部会话，返回删除条数 */
+      /** 删除全部原文并清空摘要；游标推进到删除前 max(id)，防止在途旧摘要复活 */
       async clear(authUid) {
-        const res = await db.prepare(
+        const maxRow = await db.prepare(
+          'SELECT COALESCE(MAX(id), 0) AS max_id FROM ai_conversation WHERE auth_uid = ?'
+        ).bind(authUid).first();
+        const maxId = Number(maxRow && maxRow.max_id) || 0;
+        let targetCursor = maxId;
+        if (!targetCursor) {
+          const stateRow = await db.prepare(
+            'SELECT summarized_through_id FROM ai_conversation_summary WHERE auth_uid = ?'
+          ).bind(authUid).first();
+          targetCursor = Number(stateRow && stateRow.summarized_through_id) || 0;
+        }
+        const removed = db.prepare(
           'DELETE FROM ai_conversation WHERE auth_uid = ?'
-        ).bind(authUid).run();
-        return res.meta ? (res.meta.changes || 0) : 0;
+        ).bind(authUid);
+        const resetSummary = db.prepare(
+          `INSERT INTO ai_conversation_summary
+             (auth_uid, summary, summarized_through_id, updated_at)
+           VALUES (?, '', ?, datetime('now'))
+           ON CONFLICT(auth_uid) DO UPDATE SET
+             summary = '',
+             summarized_through_id = excluded.summarized_through_id,
+             updated_at = datetime('now')`
+        ).bind(authUid, targetCursor);
+        const results = await db.batch([removed, resetSummary]);
+        const res = results && results[0];
+        return res && res.meta ? (res.meta.changes || 0) : 0;
       }
     },
 
