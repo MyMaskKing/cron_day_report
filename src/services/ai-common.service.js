@@ -298,20 +298,29 @@ function withAiHistory(messages, history, { redactUrls = true } = {}) {
   return [...system, ...items, ...current];
 }
 
+// 模型输出过长时保留前半段；截断处悬挂的标点/空白去掉，若因此剥空则保留原截断文本。
+function clipAnalysisText(text, maxLength) {
+  if (text.length <= maxLength) return text;
+  const shortened = text.slice(0, maxLength);
+  return shortened.replace(/[\s，。、；：,.;:!?！？]+$/, '') || shortened;
+}
+
 function normalizeAnalysisOutput(value) {
   if (!value || typeof value !== 'object') {
     throw aiError('AI_BAD_RESPONSE', '模型返回格式不正确', 502);
   }
-  const summary = optionalText(value.summary, 400, '分析摘要');
-  if (!summary) throw aiError('AI_BAD_RESPONSE', '模型缺少分析摘要', 502);
+  // Infinity 仅复用 optionalText 的类型与 trim 校验，超长改由 clipAnalysisText 截断。
+  const summaryText = optionalText(value.summary, Infinity, '分析摘要');
+  if (!summaryText) throw aiError('AI_BAD_RESPONSE', '模型缺少分析摘要', 502);
+  const summary = clipAnalysisText(summaryText, 400);
   function list(input, min, max, label) {
-    if (!Array.isArray(input) || input.length < min || input.length > max) {
+    if (!Array.isArray(input) || input.length < min) {
       throw aiError('AI_BAD_RESPONSE', `${label}条数不正确`, 502);
     }
-    return input.map(item => {
-      const text = optionalText(item, 300, label);
+    return input.slice(0, max).map(item => {
+      const text = optionalText(item, Infinity, label);
       if (!text) throw aiError('AI_BAD_RESPONSE', `${label}存在空内容`, 502);
-      return text;
+      return clipAnalysisText(text, 300);
     });
   }
   const findings = list(value.findings, 1, 5, '分析发现');
