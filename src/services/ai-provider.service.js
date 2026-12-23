@@ -107,7 +107,7 @@ async function fetchChatCompletion({ env, baseUrl, model, apiKey, messages, maxT
     throw aiError('AI_INPUT_INVALID', '模型消息不能为空', 400);
   }
   const safeMessages = messages.map(message => {
-    if (!message || !['system', 'user'].includes(message.role) || typeof message.content !== 'string') {
+    if (!message || !['system', 'user', 'assistant'].includes(message.role) || typeof message.content !== 'string') {
       throw aiError('AI_INPUT_INVALID', '模型消息格式不正确', 400);
     }
     return { role: message.role, content: message.content };

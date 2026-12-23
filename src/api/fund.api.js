@@ -23,11 +23,13 @@ import {
   aiErrorResponse,
   prepareAiActionReceipt,
   prepareAiWriteConfirmation,
+  executeAiRowMutation,
   resolveAiProvider
 } from './ai.api.js';
 import {
   aiError,
-  buildActionRequestHash,
+  buildConfirmedActionHash,
+  sameAiRequestHash,
   normalizeClientRequestId
 } from '../services/ai-common.service.js';
 import {
@@ -62,7 +64,7 @@ async function sameAiReceipt(storage, requestKey, requestHash, authUid, dcUid, a
     && Number(receipt.dc_uid) === Number(dcUid)
     && receipt.module === 'fund'
     && receipt.action === action
-    && receipt.request_hash === requestHash;
+    && sameAiRequestHash(receipt.request_hash, requestHash);
   if (!same) {
     throw aiError('IDEMPOTENCY_CONFLICT', '同一请求标识对应不同的写入内容，请刷新后重试', 409);
   }
@@ -103,7 +105,7 @@ async function createFundAiConfirmed({ ai, body }) {
   });
   if (invalid) throw aiError('AI_INPUT_INVALID', invalid, 400);
   const clientRequestId = normalizeClientRequestId(body.client_request_id);
-  const requestHash = await buildActionRequestHash({
+  const requestHash = await buildConfirmedActionHash(body, {
     dcUid: dc.uid,
     module: 'fund',
     action: 'create',
@@ -189,7 +191,7 @@ async function buyFundAiConfirmed({ ai, body, params }) {
   const fields = normalizeBuyFields(body, today);
   const expected = normalizeExpected(body);
   const clientRequestId = normalizeClientRequestId(body.client_request_id);
-  const requestHash = await buildActionRequestHash({
+  const requestHash = await buildConfirmedActionHash(body, {
     dcUid: dc.uid,
     module: 'fund',
     action: 'buy',
@@ -255,6 +257,111 @@ async function buyFundAiConfirmed({ ai, body, params }) {
     newCostNav: res.newCostNav,
     buyNav: fields.buyNav
   });
+}
+
+function aiFundExpected(fund) {
+  return {
+    code: fund.code,
+    name: fund.name ?? null,
+    shares: Number(fund.shares),
+    cost_nav: Number(fund.cost_nav),
+    archived: Number(fund.archived || 0)
+  };
+}
+
+async function prepareFundRowAi({ request, env, params }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'fund' });
+  if (ai instanceof Response) return ai;
+  await resolveAiProvider(ai);
+  const id = positiveId(params.id, '持仓 ID');
+  const fund = await ai.storage.fund.findById(id);
+  if (!fund || Number(fund.user_id) !== Number(ai.dc.uid)) {
+    throw aiError('AI_TARGET_NOT_FOUND', '持仓不存在或无权操作，未执行', 404);
+  }
+  return { ai, id, fund, expected: aiFundExpected(fund) };
+}
+
+/** AI 减仓/卖出：仅本地记账，不发起真实交易；卖出净值只用于把金额折算份额。 */
+async function sellFundAi({ request, env, params, body }) {
+  const { ai, id, fund, expected } = await prepareFundRowAi({ request, env, params });
+  if (fund.archived) throw aiError('AI_TARGET_ARCHIVED', '持仓已封存，未执行减仓', 409);
+  const mode = body.sell_mode === 'shares' || body.sell_mode === 'amount'
+    ? body.sell_mode
+    : (body.shares !== undefined && body.shares !== null ? 'shares' : 'amount');
+  let sellShares;
+  if (mode === 'shares') {
+    sellShares = Number(body.shares);
+  } else {
+    const amount = Number(body.amount);
+    let nav = body.nav === undefined || body.nav === null || body.nav === '' ? body.buy_nav : body.nav;
+    if (nav === undefined || nav === null || nav === '') {
+      const resolved = await resolveBuyNavByDate(ai.storage, fund.code, undefined);
+      if (resolved.err) throw aiError('AI_NAV_REQUIRED', `未执行：${resolved.err}`, 422);
+      nav = resolved.nav;
+    }
+    nav = Number(nav);
+    if (!(amount > 0) || !(nav > 0)) throw aiError('AI_INPUT_INVALID', '卖出金额或净值不正确，未执行', 400);
+    sellShares = amount / nav;
+  }
+  if (!(sellShares > 0) || !Number.isFinite(sellShares)) {
+    throw aiError('AI_INPUT_INVALID', '卖出份额必须大于 0，未执行', 400);
+  }
+  if (sellShares > Number(fund.shares)) {
+    throw aiError('AI_INPUT_INVALID', `卖出份额超过当前持有 ${fund.shares} 份，未执行`, 400);
+  }
+  sellShares = round2(sellShares);
+  if (!(sellShares > 0)) {
+    throw aiError('AI_INPUT_INVALID', '卖出份额过小，折算后为 0，未执行', 400);
+  }
+  if (sellShares > Number(fund.shares)) {
+    throw aiError('AI_INPUT_INVALID', `卖出份额超过当前持有 ${fund.shares} 份，未执行`, 400);
+  }
+  const newShares = round2(Math.max(0, Number(fund.shares) - sellShares));
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'sell', target: { fund_id: id }, expected,
+    fields: { shares: newShares, sell_shares: sellShares },
+    kind: 'fund', id,
+    expectedColumns: ['code', 'name', 'shares', 'cost_nav', 'archived'],
+    extraSql: 'archived = 0'
+  });
+  return json({
+    success: true, duplicated: mutated.duplicated,
+    message: `已按本地记账减仓 ${sellShares} 份，剩余 ${newShares} 份，成本净值不变；这不是真实交易，不可自动撤销。`
+  });
+}
+
+async function deleteFundAi({ request, env, params, body }) {
+  const { ai, id, fund, expected } = await prepareFundRowAi({ request, env, params });
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'delete', target: { fund_id: id }, expected,
+    fields: { deleted: true }, kind: 'fund', id,
+    buildBusiness: guard => ai.storage.aiRows.buildDelete('fund', guard)
+  });
+  return json({
+    success: true, duplicated: mutated.duplicated,
+    message: `已删除持仓“${fund.name || fund.code}”；该操作不可撤销。`
+  });
+}
+
+async function strategyFundAi({ request, env, body }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'fund' });
+  if (ai instanceof Response) return ai;
+  await resolveAiProvider(ai);
+  if (ai.dc.shared) {
+    throw aiError('AI_FORBIDDEN', '投资策略属于你本人，不能写入共享数据源；未执行', 403);
+  }
+  const content = typeof body.content === 'string' ? body.content : '';
+  if (!content.trim()) throw aiError('AI_INPUT_INVALID', '投资策略内容不能为空，未执行', 400);
+  if (content.length > 20000) throw aiError('AI_INPUT_INVALID', '投资策略不能超过 20000 字符，未执行', 400);
+  const user = await ai.storage.users.findById(ai.auth.user_id);
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'strategy', target: { user_id: ai.auth.user_id },
+    expected: { investment_strategy: user?.investment_strategy ?? null },
+    fields: { investment_strategy: content }, kind: 'user_strategy',
+    id: ai.auth.user_id, ownerId: ai.auth.user_id,
+    expectedColumns: ['investment_strategy']
+  });
+  return json({ success: true, duplicated: mutated.duplicated, message: '投资策略已保存。' });
 }
 
 /** GET /api/fund/list  持仓列表（不含实时净值，轻量） */
@@ -336,6 +443,13 @@ async function updateFund({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) {
+    try { return await sellFundAi({ request, env, params, body }); }
+    catch (err) {
+      if (err && err.message && !String(err.message).includes('未执行')) err.message = `未执行：${err.message}`;
+      return aiErrorResponse(err);
+    }
+  }
   const invalid = validateFund(body);
   if (invalid) return error(invalid);
 
@@ -385,6 +499,11 @@ async function fundArchiveEvents({ request, env }) {
 async function removeFund({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) {
+    try { return await deleteFundAi({ request, env, params, body }); }
+    catch (err) { return aiErrorResponse(err); }
+  }
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'fund', request);
   if (dc instanceof Response) return dc;
@@ -967,6 +1086,10 @@ async function setStrategy({ request, env }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) {
+    try { return await strategyFundAi({ request, env, body }); }
+    catch (err) { return aiErrorResponse(err); }
+  }
   const content = typeof body.content === 'string' ? body.content : '';
   if (content.length > 20000) return error('投资策略内容不能超过 20000 字符');
   const storage = getStorage(env);

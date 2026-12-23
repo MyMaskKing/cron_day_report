@@ -12,12 +12,17 @@ import { resolveBaseUrl } from '../config.js';
 import { requireDataContext } from './share.api.js';
 import { getFileStore } from '../storage/file-store.js';
 import { pruneRefFiles } from './file.api.js';
-import { prepareAiWriteConfirmation, prepareAiActionReceipt, withAi } from './ai.api.js';
+import {
+  prepareAiWriteConfirmation,
+  prepareAiActionReceipt,
+  executeAiRowMutation,
+  withAi
+} from './ai.api.js';
 import {
   aiError,
   assertAiAction,
   booleanValue,
-  buildActionRequestHash,
+  buildConfirmedActionHash,
   finiteNumber,
   normalizeClientRequestId,
   optionalText,
@@ -131,7 +136,7 @@ async function confirmAiCreateWallet({ request, env, body }) {
     ? false
     : booleanValue(body.allow_duplicate, '允许同名钱包');
   const fields = { type, name, owner_name: ownerName, allow_duplicate: allowDuplicate };
-  const requestHash = await buildActionRequestHash({
+  const requestHash = await buildConfirmedActionHash(body, {
     dcUid: dc.uid,
     module: 'asset',
     action: AI_ASSET_ACTION.wallet,
@@ -217,7 +222,7 @@ async function confirmAiSaveRecord({ request, env, body }) {
   if (!w || w.user_id !== dc.uid) return error('钱包不存在', 404);
   if (w.archived) throw aiError('AI_TARGET_ARCHIVED', '已封存钱包不能通过 AI 录入，请在现有页面处理', 409);
 
-  const requestHash = await buildActionRequestHash({
+  const requestHash = await buildConfirmedActionHash(body, {
     dcUid: dc.uid,
     module: 'asset',
     action: AI_ASSET_ACTION.record,
@@ -309,7 +314,7 @@ async function confirmAiUpdateRecord({ request, env, params, body }) {
   }
   if (w.archived) throw aiError('AI_TARGET_ARCHIVED', '已封存钱包的记录不能通过 AI 更正', 409);
 
-  const requestHash = await buildActionRequestHash({
+  const requestHash = await buildConfirmedActionHash(body, {
     dcUid: dc.uid,
     module: 'asset',
     action: AI_ASSET_ACTION.record,
@@ -365,6 +370,97 @@ async function confirmAiUpdateRecord({ request, env, params, body }) {
   return aiWriteSuccess('记录已更新');
 }
 
+function aiWalletExpected(wallet) {
+  return {
+    type: wallet.type,
+    name: wallet.name,
+    owner_name: wallet.owner_name || '',
+    archived: Number(wallet.archived || 0)
+  };
+}
+
+async function prepareWalletAi({ request, env, params }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'asset' });
+  if (ai instanceof Response) return ai;
+  const id = parseInt(params.id, 10);
+  if (!Number.isSafeInteger(id) || id <= 0) throw aiError('AI_INPUT_INVALID', '钱包 ID 不正确', 400);
+  const wallet = await ai.storage.asset.findWallet(id);
+  if (!wallet || Number(wallet.user_id) !== Number(ai.dc.uid)) {
+    throw aiError('AI_TARGET_NOT_FOUND', '钱包不存在或无权操作', 404);
+  }
+  return { ai, id, wallet, expected: aiWalletExpected(wallet) };
+}
+
+async function updateWalletAi({ request, env, params, body }) {
+  const { ai, id, wallet, expected } = await prepareWalletAi({ request, env, params });
+  const fields = {};
+  if (Object.prototype.hasOwnProperty.call(body, 'name')) {
+    fields.name = requiredText(body.name, 40, '钱包名称');
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'type')) {
+    const type = aiWalletType(body.type);
+    fields.type = type;
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'owner_name')) {
+    fields.owner_name = optionalText(body.owner_name, 30, '所属人');
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'archived')) {
+    fields.archived = booleanValue(body.archived, '封存状态') ? 1 : 0;
+  }
+  if (!Object.keys(fields).length) throw aiError('AI_INPUT_INVALID', '没有要修改的钱包字段', 400);
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'update_wallet', target: { wallet_id: id }, expected, fields,
+    kind: 'wallet', id
+  });
+  return json({ success: true, duplicated: mutated.duplicated, message: `钱包“${wallet.name}”已更新。` });
+}
+
+async function deleteWalletAi({ request, env, params, body }) {
+  const { ai, id, wallet, expected } = await prepareWalletAi({ request, env, params });
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'delete_wallet', target: { wallet_id: id }, expected,
+    fields: { deleted: true }, kind: 'wallet', id,
+    buildBusiness: guard => [
+      ai.storage.aiRows.buildDeleteWalletRecordsStatement(id, ai.dc.uid, guard),
+      ai.storage.aiRows.buildDelete('wallet', guard)
+    ]
+  });
+  return json({
+    success: true, duplicated: mutated.duplicated,
+    message: `已删除钱包“${wallet.name}”及其全部月度记录；该操作不可撤销。`
+  });
+}
+
+async function deleteRecordAi({ request, env, params, body }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'asset' });
+  if (ai instanceof Response) return ai;
+  const id = parseInt(params.id, 10);
+  const record = await ai.storage.asset.findRecordById(id);
+  if (!record || Number(record.user_id) !== Number(ai.dc.uid)) {
+    throw aiError('AI_TARGET_NOT_FOUND', '月度记录不存在或无权删除', 404);
+  }
+  const wallet = await ai.storage.asset.findWallet(record.wallet_id);
+  if (!wallet || Number(wallet.user_id) !== Number(ai.dc.uid)) {
+    throw aiError('AI_TARGET_NOT_FOUND', '所属钱包不存在或无权访问', 404);
+  }
+  const expected = {
+    wallet_id: Number(record.wallet_id),
+    month: record.month,
+    balance: Number(record.balance || 0),
+    principal: Number(record.principal || 0),
+    profit: Number(record.profit || 0)
+  };
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'delete_record', target: { record_id: id, wallet_id: record.wallet_id },
+    expected, fields: { deleted: true }, kind: 'wallet_record', id,
+    buildBusiness: guard => ai.storage.aiRows.buildDelete('wallet_record', guard)
+  });
+  return json({
+    success: true, duplicated: mutated.duplicated,
+    message: `已删除${wallet.name} ${record.month} 的月度记录；该操作不可撤销。`
+  });
+}
+
 // ==================== 钱包 ====================
 
 /** GET /api/asset/wallets  钱包列表 */
@@ -401,6 +497,9 @@ async function updateWallet({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) {
+    return await withAi(updateWalletAi)({ request, env, params, body });
+  }
   if (!WALLET_TYPES.includes(body.type)) return error('钱包类型非法');
   const name = (body.name || '').trim();
   if (!name) return error('请填写钱包名称');
@@ -436,6 +535,10 @@ async function transferWalletOwner({ request, env }) {
 async function removeWallet({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) {
+    return await withAi(deleteWalletAi)({ request, env, params, body });
+  }
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'asset', request);
   if (dc instanceof Response) return dc;
@@ -516,6 +619,10 @@ async function updateRecord({ request, env, params }) {
 async function removeRecord({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) {
+    return await withAi(deleteRecordAi)({ request, env, params, body });
+  }
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'asset', request);
   if (dc instanceof Response) return dc;

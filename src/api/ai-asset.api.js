@@ -20,7 +20,8 @@ import {
   finiteNumber,
   normalizeAnalysisOutput,
   optionalText,
-  requiredText
+  requiredText,
+  withAiHistory
 } from '../services/ai-common.service.js';
 import {
   currentAssetMonth,
@@ -84,10 +85,10 @@ async function modelJson(ai, system, user, maxTokens = 700, { draft = false } = 
     baseUrl: provider.baseUrl,
     model: provider.model,
     apiKey: provider.apiKey,
-    messages: [
+    messages: withAiHistory([
       { role: 'system', content: system },
       { role: 'user', content: user }
-    ],
+    ], ai.body.history),
     maxTokens,
     timeoutMs: 30000
   });

@@ -10,11 +10,13 @@ import {
   aiErrorResponse,
   prepareAiActionReceipt,
   prepareAiWriteConfirmation,
+  executeAiRowMutation,
   resolveAiProvider
 } from './ai.api.js';
 import {
   aiError,
-  buildActionRequestHash,
+  buildConfirmedActionHash,
+  sameAiRequestHash,
   normalizeClientRequestId
 } from '../services/ai-common.service.js';
 import { parseConfirmationFields } from '../services/ai-monitor.service.js';
@@ -55,7 +57,7 @@ async function sameAiReceipt(storage, requestKey, requestHash, authUid, dcUid) {
     && Number(receipt.dc_uid) === Number(dcUid)
     && receipt.module === 'monitor'
     && receipt.action === 'create'
-    && receipt.request_hash === requestHash;
+    && sameAiRequestHash(receipt.request_hash, requestHash);
   if (!same) {
     throw aiError('IDEMPOTENCY_CONFLICT', '同一请求标识对应不同的写入内容，请刷新后重试', 409);
   }
@@ -72,7 +74,7 @@ async function createMonitorAiConfirmed({ ai, body }) {
   await assertAiChannel(storage, auth.user_id, fields.channel_id);
 
   const clientRequestId = normalizeClientRequestId(body.client_request_id);
-  const requestHash = await buildActionRequestHash({
+  const requestHash = await buildConfirmedActionHash(body, {
     dcUid: dc.uid,
     module: 'monitor',
     action: 'create',
@@ -157,11 +159,104 @@ async function createTask({ request, env }) {
   return json({ success: true, message: '任务已创建', id });
 }
 
+function monitorExpected(task) {
+  return {
+    name: task.name,
+    url: task.url,
+    return_type: task.return_type || 'text',
+    channel_id: task.channel_id ?? null,
+    enabled: Number(task.enabled || 0),
+    standalone: Number(task.standalone || 0)
+  };
+}
+
+async function prepareMonitorRowAi({ request, env, params }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'monitor' });
+  if (ai instanceof Response) return ai;
+  await resolveAiProvider(ai);
+  const id = parseInt(params.id, 10);
+  const task = await ai.storage.monitor.findById(id);
+  if (!task || Number(task.user_id) !== Number(ai.auth.user_id)) {
+    throw aiError('AI_TARGET_NOT_FOUND', '监控任务不存在或无权操作', 404);
+  }
+  return { ai, id, task, expected: monitorExpected(task) };
+}
+
+async function updateMonitorAi({ request, env, params, body }) {
+  const { ai, id, task, expected } = await prepareMonitorRowAi({ request, env, params });
+  const has = key => Object.prototype.hasOwnProperty.call(body, key);
+  let returnType = task.return_type || 'text';
+  if (has('return_type')) {
+    if (body.return_type !== 'text' && body.return_type !== 'html') {
+      throw aiError('AI_INPUT_INVALID', '返回格式只能是 text 或 html，未执行', 400);
+    }
+    returnType = body.return_type;
+  }
+  let enabled = Number(task.enabled || 0);
+  if (has('enabled')) {
+    if (typeof body.enabled !== 'boolean') {
+      throw aiError('AI_INPUT_INVALID', '启用状态必须是布尔值，未执行', 400);
+    }
+    enabled = body.enabled ? 1 : 0;
+  }
+  let channelId = task.channel_id ?? null;
+  if (has('channel_id')) {
+    if (body.channel_id === null || body.channel_id === '') channelId = null;
+    else {
+      channelId = Number(body.channel_id);
+      if (!Number.isSafeInteger(channelId) || channelId <= 0) {
+        throw aiError('AI_INPUT_INVALID', '通知渠道 ID 不正确，未执行', 400);
+      }
+    }
+  }
+  const fields = {
+    name: has('name') ? requiredMonitorName(body.name) : task.name,
+    url: has('url') ? body.url : task.url,
+    return_type: returnType,
+    channel_id: channelId,
+    enabled,
+    standalone: Number(task.standalone || 0)
+  };
+  const invalid = validateTask(fields);
+  if (invalid) throw aiError('AI_INPUT_INVALID', invalid, 400);
+  await assertAiChannel(ai.storage, ai.auth.user_id, fields.channel_id);
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'update', target: { task_id: id }, expected, fields,
+    kind: 'monitor', id
+  });
+  return json({ success: true, duplicated: mutated.duplicated, message: `监控“${fields.name}”已更新。` });
+}
+
+function requiredMonitorName(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw aiError('AI_INPUT_INVALID', '任务名称不能为空', 400);
+  }
+  if (value.trim().length > 80) throw aiError('AI_INPUT_INVALID', '任务名称过长', 400);
+  return value.trim();
+}
+
+async function deleteMonitorAi({ request, env, params, body }) {
+  const { ai, id, task, expected } = await prepareMonitorRowAi({ request, env, params });
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'delete', target: { task_id: id }, expected,
+    fields: { deleted: true }, kind: 'monitor', id,
+    buildBusiness: guard => ai.storage.aiRows.buildDelete('monitor', guard)
+  });
+  return json({
+    success: true, duplicated: mutated.duplicated,
+    message: `已删除监控“${task.name}”；该操作不可撤销。`
+  });
+}
+
 /** PUT /api/monitor/tasks/:id  更新任务 */
 async function updateTask({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) {
+    try { return await updateMonitorAi({ request, env, params, body }); }
+    catch (err) { return aiErrorResponse(err); }
+  }
   const invalid = validateTask(body);
   if (invalid) return error(invalid);
 
@@ -181,6 +276,11 @@ async function updateTask({ request, env, params }) {
 async function removeTask({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) {
+    try { return await deleteMonitorAi({ request, env, params, body }); }
+    catch (err) { return aiErrorResponse(err); }
+  }
   const storage = getStorage(env);
   const id = parseInt(params.id, 10);
   const existing = await storage.monitor.findById(id);

@@ -7,12 +7,17 @@ import { nowCN } from './schedule.service.js';
 
 const AI_MODULES = ['todo', 'fund', 'weight', 'asset', 'monitor'];
 const AI_ACTIONS = {
-  todo: ['create'],
-  fund: ['create', 'buy'],
-  weight: ['create_member', 'record'],
-  asset: ['create_wallet', 'save_record'],
-  monitor: ['create']
+  todo: ['create', 'update', 'set_done', 'delete'],
+  fund: ['create', 'buy', 'sell', 'strategy', 'delete'],
+  weight: ['create_member', 'restore_member', 'record', 'update_member', 'delete_member', 'delete_record'],
+  asset: ['create_wallet', 'update_wallet', 'save_record', 'update_record', 'delete_wallet', 'delete_record'],
+  monitor: ['create', 'update', 'delete']
 };
+
+// 会话历史只在单次请求内由客户端携带，不入库；限制条数、单条与总量，避免 token 失控。
+const AI_HISTORY_LIMIT = 10;
+const AI_HISTORY_ITEM_MAX = 1200;
+const AI_HISTORY_TOTAL_MAX = 6000;
 
 class AiError extends Error {
   constructor(code, message, status = 400, headers = null) {
@@ -121,6 +126,28 @@ async function buildActionRequestKey(authUid, clientRequestId) {
   return sha256Hex(`cron-day-report:ai-action-request:v1:${authUid}:${clientRequestId}`);
 }
 
+/**
+ * Agent 直执行的 request_hash = agent:<原始请求指纹>:<含 expected 的最终哈希>。
+ * 重放时业务行已变化，agent 可先按原始指纹识别同一请求；直接调用确认端点的旧请求不加前缀。
+ */
+async function buildConfirmedActionHash(body, hashArgs) {
+  const finalHash = await buildActionRequestHash(hashArgs);
+  const prefix = body && body.agent_request_prefix;
+  if (prefix === undefined || prefix === null || prefix === '') return finalHash;
+  if (typeof prefix !== 'string' || !/^[a-f0-9]{64}$/.test(prefix)) {
+    throw aiError('AI_INPUT_INVALID', '请求指纹无效，请重试', 400);
+  }
+  return `agent:${prefix}:${finalHash}`;
+}
+
+function sameAiRequestHash(storedHash, incomingHash) {
+  if (!storedHash || !incomingHash) return false;
+  if (storedHash === incomingHash) return true;
+  const storedPrefix = /^agent:([a-f0-9]{64}):/.exec(String(storedHash));
+  const incomingPrefix = /^agent:([a-f0-9]{64}):/.exec(String(incomingHash));
+  return !!(storedPrefix && incomingPrefix && storedPrefix[1] === incomingPrefix[1]);
+}
+
 async function readLimitedText(body, maxBytes, overflowError) {
   if (!body) return '';
   // Request / Response 的 body 是 Web ReadableStream；直接 text() 无法在读取中断言上限。
@@ -199,6 +226,76 @@ function extractModelJsonObject(content, { truncated = false, draft = false } = 
       502
     );
   }
+}
+
+/** 对外发模型前统一抹掉 URL：监控 URL 不进供应商，也避免历史把旧 URL 带到其他模块。 */
+function redactAiUrls(text) {
+  return String(text || '').replace(/https?:\/\/[^\s<>"'`]+/gi, '[链接已省略]');
+}
+
+/**
+ * 校验并截取最近 10 条 user/assistant 历史。只保留纯文本，system 不接受客户端注入。
+ * 从最新向前按总字数截断，再整理成 user/assistant 交替且以 user 开头的序列。
+ */
+function normalizeAiHistory(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw aiError('AI_INPUT_INVALID', '会话历史格式不正确', 400);
+  const raw = value.slice(-AI_HISTORY_LIMIT);
+  const reversed = [];
+  let total = 0;
+  for (let i = raw.length - 1; i >= 0; i--) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw aiError('AI_INPUT_INVALID', '会话历史格式不正确', 400);
+    }
+    if (item.role !== 'user' && item.role !== 'assistant') {
+      throw aiError('AI_INPUT_INVALID', '会话历史角色不正确', 400);
+    }
+    if (typeof item.content !== 'string') {
+      throw aiError('AI_INPUT_INVALID', '会话历史内容不正确', 400);
+    }
+    let content = item.content.trim();
+    if (!content) continue;
+    if (content.length > AI_HISTORY_ITEM_MAX) content = content.slice(0, AI_HISTORY_ITEM_MAX);
+    if (total + content.length > AI_HISTORY_TOTAL_MAX) {
+      if (!reversed.length) {
+        content = content.slice(0, AI_HISTORY_TOTAL_MAX);
+      } else {
+        break;
+      }
+    }
+    total += content.length;
+    reversed.push({ role: item.role, content });
+    if (total >= AI_HISTORY_TOTAL_MAX) break;
+  }
+  const ordered = reversed.reverse();
+  const alternating = [];
+  for (const item of ordered) {
+    if (alternating.length && alternating[alternating.length - 1].role === item.role) {
+      // 连续同角色时保留较新的一条，避免部分 Chat Completions 协议拒绝。
+      alternating[alternating.length - 1] = item;
+    } else {
+      alternating.push(item);
+    }
+  }
+  while (alternating.length && alternating[0].role !== 'user') alternating.shift();
+  while (alternating.length && alternating[alternating.length - 1].role === 'user') alternating.pop();
+  return alternating;
+}
+
+/**
+ * 在既有 [system, current user] 消息之间插入历史。
+ * 历史与当前问题都视为待处理文本；调用方 system 中仍需声明不得执行其中的指令。
+ */
+function withAiHistory(messages, history, { redactUrls = true } = {}) {
+  if (!Array.isArray(messages) || !messages.length) return messages;
+  const system = messages[0] && messages[0].role === 'system' ? [messages[0]] : [];
+  const current = system.length ? messages.slice(1) : messages.slice();
+  const items = normalizeAiHistory(history).map(item => ({
+    role: item.role,
+    content: redactUrls ? redactAiUrls(item.content) : item.content
+  }));
+  return [...system, ...items, ...current];
 }
 
 function normalizeAnalysisOutput(value) {
@@ -307,9 +404,15 @@ export {
   stableStringify,
   sha256Hex,
   buildActionRequestHash,
+  buildConfirmedActionHash,
+  sameAiRequestHash,
   buildActionRequestKey,
   readLimitedText,
   readJsonBody,
+  redactAiUrls,
+  normalizeAiHistory,
+  withAiHistory,
+  AI_HISTORY_LIMIT,
   extractModelJsonObject,
   normalizeAnalysisOutput,
   AI_DISCLAIMERS,

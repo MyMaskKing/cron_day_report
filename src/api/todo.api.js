@@ -12,8 +12,14 @@ import { requireDataContext } from './share.api.js';
 import { getFileStore } from '../storage/file-store.js';
 import { attachmentJson, saveFile, REF_KINDS, pruneRefFiles } from './file.api.js';
 import { countStats, reminderActionTargets, buildWidgetGroups, buildChartSeries, buildAnalysis, CHART_RANGES, normalizeNewTodoTitle } from '../services/todo.service.js';
-import { prepareAiWriteConfirmation, resolveAiProvider } from './ai.api.js';
-import { aiError, buildActionRequestHash, buildActionRequestKey, isAiError, normalizeClientRequestId } from '../services/ai-common.service.js';
+import {
+  prepareAiWriteConfirmation,
+  prepareAiActionReceipt,
+  resolveAiProvider,
+  executeAiRowMutation,
+  aiErrorResponse
+} from './ai.api.js';
+import { aiError, buildConfirmedActionHash, sameAiRequestHash, buildActionRequestKey, isAiError, normalizeClientRequestId } from '../services/ai-common.service.js';
 import { validateTodoDate, normalizeAiTitle, normalizeAiCategory, parsePositiveContextId } from '../services/ai-todo.service.js';
 import { normPriority, todoAccess, parentAllowsDate, accessibleParent, sharedCatAccess } from '../services/todo-write-rules.service.js';
 
@@ -126,11 +132,6 @@ async function listTodos({ request, env }) {
   return json({ success: true, todos: rows, stats });
 }
 
-function isTodoRequestUniqueError(err) {
-  const message = err && err.message ? String(err.message) : '';
-  return /UNIQUE constraint failed:\s*todos\.client_request_key|ux_todos_client_request_key/i.test(message);
-}
-
 /** POST /api/todo  新建任务  body: { parent_id?, title, priority?, due_date?, category?, child_due? } */
 async function createTodo({ request, env }) {
   const auth0 = await requireAuth(request, env);
@@ -142,6 +143,7 @@ async function createTodo({ request, env }) {
     let storage;
     let dc;
     let requestKey = null;
+    let createReceiptStatement = null;
     let title;
 
     if (aiMode) {
@@ -245,7 +247,7 @@ async function createTodo({ request, env }) {
 
     let requestHash = null;
     const replayResponse = async existing => {
-      if (existing.client_request_hash !== requestHash) {
+      if (!sameAiRequestHash(existing.client_request_hash, requestHash)) {
         throw aiError('IDEMPOTENCY_CONFLICT', '同一请求标识对应不同的写入内容，请刷新后重试', 409);
       }
       const access = await todoAccess(storage, dc, existing);
@@ -254,28 +256,53 @@ async function createTodo({ request, env }) {
     };
 
     if (aiMode) {
-      requestHash = await buildActionRequestHash({
+      requestHash = await buildConfirmedActionHash(body, {
         dcUid: dc.uid,
         module: 'todo',
         action: 'create',
         target: { parent_id: parentId, shared_cat_id: catId },
         fields: { ...taskData, owner_uid: ownerUid }
       });
+      const receiptArgs = {
+        storage, authUid: auth.user_id, dcUid: dc.uid, module: 'todo',
+        action: 'create', clientRequestId: body.client_request_id, requestHash
+      };
+      const prepared = await prepareAiActionReceipt(receiptArgs);
       // 先查只是快速路径；真正的并发保证是部分唯一索引 + 插入冲突回查。
       const existing = await storage.todo.findByClientRequestKey(requestKey);
       if (existing) return await replayResponse(existing);
+      // 任务后来被硬删时，ai_action_requests 仍保留持久幂等凭据，重放不得重建。
+      if (prepared.receipt) {
+        return json({ success: true, message: '任务已添加', id: null, duplicated: true });
+      }
+      createReceiptStatement = storage.aiAction.buildInsertStatement({
+        requestKey: prepared.requestKey,
+        authUid: auth.user_id,
+        dcUid: dc.uid,
+        module: 'todo',
+        action: 'create',
+        requestHash
+      });
     }
 
     let id;
     try {
       id = aiMode
-        ? await storage.todo.createWithRequest(ownerUid, taskData, requestKey, requestHash)
+        ? await storage.todo.createWithRequest(ownerUid, taskData, requestKey, requestHash, createReceiptStatement)
         : await storage.todo.create(ownerUid, taskData);
     } catch (err) {
-      if (!aiMode || !isTodoRequestUniqueError(err)) throw err;
+      if (!aiMode) throw err;
       const raced = await storage.todo.findByClientRequestKey(requestKey);
-      if (!raced) throw err;
-      return await replayResponse(raced);
+      if (raced) return await replayResponse(raced);
+      const winner = await storage.aiAction.findByKey(requestKey).catch(() => null);
+      if (winner) {
+        await prepareAiActionReceipt({
+          storage, authUid: auth.user_id, dcUid: dc.uid, module: 'todo',
+          action: 'create', clientRequestId: body.client_request_id, requestHash
+        });
+        return json({ success: true, message: '任务已添加', id: null, duplicated: true });
+      }
+      throw err;
     }
     return json({ success: true, message: '任务已添加', id, ...(aiMode ? { duplicated: false } : {}) });
   } catch (err) {
@@ -292,10 +319,148 @@ async function createTodo({ request, env }) {
 
 /** PUT /api/todo/:id  修改任务  body: { title, priority?, due_date?, category?, child_due?, shared_cat_id? }
  *  shared_cat_id 仅顶层任务生效：数字=移入该共享分类（须为分类成员），null=移出回个人（仅分类 owner）；子任务忽略。 */
+async function prepareTodoRowAi({ request, env, params }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'todo' });
+  if (ai instanceof Response) return ai;
+  await resolveAiProvider(ai);
+  const id = parsePositiveContextId(params.id, '任务');
+  const row = await ai.storage.todo.findById(id);
+  if (!row) throw aiError('AI_TARGET_NOT_FOUND', '任务不存在或无权访问', 404);
+  const access = await todoAccess(ai.storage, ai.dc, row);
+  if (!access) throw aiError('AI_TARGET_NOT_FOUND', '任务不存在或无权访问', 404);
+  return { ai, id, row, access, ownerId: access.ownerUid };
+}
+
+function todoExpected(row) {
+  return {
+    parent_id: row.parent_id ?? null,
+    title: row.title,
+    priority: row.priority ?? null,
+    due_date: row.due_date ?? null,
+    category: row.category ?? null,
+    note: row.note ?? null,
+    done: Number(row.done || 0),
+    child_due: Number(row.child_due || 0),
+    recurrence: row.recurrence ?? null
+  };
+}
+
+async function updateTodoAi({ request, env, params, body }) {
+  const { ai, id, row, ownerId } = await prepareTodoRowAi({ request, env, params });
+  const parent = row.parent_id == null ? null : await ai.storage.todo.findById(row.parent_id);
+  const allowsDate = parentAllowsDate(parent);
+  const fields = {
+    title: Object.prototype.hasOwnProperty.call(body, 'title') ? normalizeAiTitle(body.title) : row.title,
+    due_date: row.due_date ?? null,
+    priority: row.priority ?? null,
+    category: row.category ?? null,
+    note: row.note ?? null
+  };
+  if (Object.prototype.hasOwnProperty.call(body, 'due_date')) {
+    if (!allowsDate && body.due_date) {
+      throw aiError('AI_DATE_FORBIDDEN', '该子任务需跟随父任务日期，不能单独设置截止日期；本次未执行', 400);
+    }
+    fields.due_date = validateTodoDate(body.due_date);
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'priority')) {
+    if (!allowsDate && body.priority !== null && body.priority !== '') {
+      throw aiError('AI_PRIORITY_FORBIDDEN', '该子任务的优先级跟随父任务，不能单独设置；本次未执行', 400);
+    }
+    const priority = normPriority(body.priority);
+    if (body.priority !== null && body.priority !== '' && priority === null) {
+      throw aiError('AI_INPUT_INVALID', '优先级只能是 0、1、2 或 null；本次未执行', 400);
+    }
+    fields.priority = allowsDate ? priority : null;
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'category')) {
+    if (!allowsDate && body.category) {
+      throw aiError('AI_CATEGORY_FORBIDDEN', '该子任务的分类跟随父任务，不能单独设置；本次未执行', 400);
+    }
+    fields.category = allowsDate ? normalizeAiCategory(body.category) : null;
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'note')) {
+    if (typeof body.note !== 'string') throw aiError('AI_INPUT_INVALID', '备注格式不正确', 400);
+    if (body.note.length > 20000) throw aiError('AI_INPUT_INVALID', '备注过长', 400);
+    fields.note = body.note.trim() || null;
+  }
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'update', target: { task_id: id }, expected: todoExpected(row), fields,
+    kind: 'todo', id, ownerId,
+    expectedColumns: ['parent_id', 'title', 'priority', 'due_date', 'category', 'note', 'child_due', 'recurrence']
+  });
+  if (!mutated.duplicated && fields.note !== (row.note ?? null)) {
+    pruneTodoNotes(ai.storage, env, id, fields.note).catch(() => {});
+  }
+  return json({ success: true, duplicated: mutated.duplicated, message: `任务“${fields.title}”已更新。` });
+}
+
+async function toggleTodoAi({ request, env, params, body }) {
+  const { ai, id, row, access, ownerId } = await prepareTodoRowAi({ request, env, params });
+  if (row.recurrence) {
+    throw aiError('AI_RECURRING_UNSUPPORTED', '重复任务完成会生成下一周期，AI 暂不自动处理；请在待办页操作，本次未执行', 400);
+  }
+  if (typeof body.done !== 'boolean') throw aiError('AI_INPUT_INVALID', '完成状态必须是布尔值', 400);
+  const done = body.done;
+  const today = todayCN();
+  const doneBy = access.catId != null ? ai.auth.user_id : null;
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'set_done', target: { task_id: id },
+    expected: { done: Number(row.done || 0), recurrence: row.recurrence ?? null },
+    fields: { done: done ? 1 : 0, done_at: done ? today : null, done_by: done ? doneBy : null },
+    kind: 'todo', id, ownerId, expectedColumns: ['done', 'recurrence']
+  });
+  if (!mutated.duplicated) {
+    if (!done) await ai.storage.todo.reopenDescendants(id, ownerId);
+    if (await autoParentOn(ai.storage, ownerId)) {
+      if (done) await ai.storage.todo.autoCompleteAncestors(id, ownerId, today, doneBy);
+      else await ai.storage.todo.reopenAncestors(id, ownerId);
+    }
+  }
+  return json({ success: true, duplicated: mutated.duplicated, message: done ? `已完成“${row.title}”。` : `已取消完成“${row.title}”。` });
+}
+
+async function deleteTodoAi({ request, env, params, body }) {
+  const { ai, id, row, access, ownerId } = await prepareTodoRowAi({ request, env, params });
+  if (access.catId != null) {
+    if (row.parent_id != null) {
+      if (row.user_id !== ai.dc.uid) throw aiError('AI_FORBIDDEN', '仅任务主人可删除', 403);
+    } else if (access.role !== 'owner') {
+      throw aiError('AI_FORBIDDEN', '共享分类中仅创建者可删除顶层任务', 403);
+    }
+  }
+  const descendants = await ai.storage.todo.collectDescendantIds(id);
+  const ids = [id, ...descendants];
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'delete', target: { task_id: id }, expected: todoExpected(row),
+    fields: { deleted: true }, kind: 'todo', id, ownerId,
+    buildBusiness: guard => [ai.storage.aiRows.buildDeleteTodosStatement(ids, id, guard)]
+  });
+  if (!mutated.duplicated) {
+    const attachments = await ai.storage.file.listByTodoIds(ids);
+    if (attachments.length) {
+      const fileStore = getFileStore(env);
+      for (const attachment of attachments) {
+        if (fileStore) {
+          try { await fileStore.delete('todo/' + attachment.file_token); } catch { /* 与现有删除一致：尽力删除 */ }
+        }
+      }
+      await ai.storage.file.removeByIds(attachments.map(a => a.id));
+    }
+  }
+  return json({
+    success: true, duplicated: mutated.duplicated,
+    message: `已删除任务“${row.title}”${descendants.length ? `及其 ${descendants.length} 个子任务` : ''}；附件一并删除且不可撤销。`
+  });
+}
+
 async function updateTodo({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (body.client_request_id !== undefined) {
+    try { return await updateTodoAi({ request, env, params, body }); }
+    catch (err) { return aiErrorResponse(err); }
+  }
   const title = (body.title || '').trim();
   if (!title) return error('请填写任务标题');
 
@@ -529,6 +694,10 @@ async function toggleTodo({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (body.client_request_id !== undefined) {
+    try { return await toggleTodoAi({ request, env, params, body }); }
+    catch (err) { return aiErrorResponse(err); }
+  }
   const done = !!body.done;
   const jumpToCurrent = !!body.jumpToCurrent;
   // 周期任务整树克隆的子任务复制方式: 'pending'=仅复制未完成; 其它/缺省=全量复制并重置
@@ -669,6 +838,11 @@ async function reorderTodo({ request, env }) {
 async function removeTodo({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  if (body.client_request_id !== undefined) {
+    try { return await deleteTodoAi({ request, env, params, body }); }
+    catch (err) { return aiErrorResponse(err); }
+  }
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'todo', request);
   if (dc instanceof Response) return dc;

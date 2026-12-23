@@ -13,7 +13,8 @@ import {
   assertAiAction,
   extractModelJsonObject,
   normalizeAnalysisOutput,
-  AI_DISCLAIMERS
+  AI_DISCLAIMERS,
+  withAiHistory
 } from '../services/ai-common.service.js';
 import { requestChatCompletion } from '../services/ai-provider.service.js';
 import {
@@ -130,7 +131,7 @@ async function analyze(ai) {
     baseUrl: provider.baseUrl,
     model: provider.model,
     apiKey: provider.apiKey,
-    messages,
+    messages: withAiHistory(messages, ai.body.history),
     maxTokens: 2000
   });
   const model = extractModelJsonObject(result.content, {
@@ -168,7 +169,7 @@ async function draft(ai) {
     baseUrl: provider.baseUrl,
     model: provider.model,
     apiKey: provider.apiKey,
-    messages,
+    messages: withAiHistory(messages, ai.body.history),
     maxTokens: 700
   });
   const model = extractModelJsonObject(result.content, {

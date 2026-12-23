@@ -17,6 +17,51 @@ const BACKUP_CHUNK = 200;
 // 合法 SQL 标识符：字母/下划线开头，仅含字母数字下划线（备份文件表名校验，防注入）
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+// AI 通用行级守卫的唯一表/列白名单。调用方只能选 kind 和 expectedColumns 子集，
+// 表名、属主列、可比较列与可写列均不能由模型或请求体指定。
+const AI_ROW_CONFIGS = {
+  fund: {
+    table: 'funds', owner: 'user_id',
+    columns: ['code', 'name', 'shares', 'cost_nav', 'archived'],
+    writable: ['name', 'shares', 'cost_nav', 'archived']
+  },
+  monitor: {
+    table: 'monitor_tasks', owner: 'user_id',
+    columns: ['name', 'url', 'return_type', 'channel_id', 'enabled', 'standalone'],
+    writable: ['name', 'url', 'return_type', 'channel_id', 'enabled', 'standalone']
+  },
+  weight_member: {
+    table: 'weight_members', owner: 'user_id',
+    columns: ['name', 'disabled', 'archived'],
+    writable: ['name', 'disabled', 'archived']
+  },
+  weight_record: {
+    table: 'weight_records', owner: 'user_id',
+    columns: ['member_id', 'weight', 'record_date', 'note'],
+    writable: ['weight', 'record_date', 'note']
+  },
+  wallet: {
+    table: 'wallets', owner: 'user_id',
+    columns: ['type', 'name', 'owner_name', 'archived'],
+    writable: ['type', 'name', 'owner_name', 'archived']
+  },
+  wallet_record: {
+    table: 'wallet_records', owner: 'user_id',
+    columns: ['wallet_id', 'month', 'balance', 'principal', 'profit'],
+    writable: ['month', 'balance', 'principal', 'profit']
+  },
+  todo: {
+    table: 'todos', owner: 'user_id',
+    columns: ['parent_id', 'title', 'priority', 'due_date', 'category', 'note', 'done', 'child_due', 'recurrence'],
+    writable: ['title', 'priority', 'due_date', 'category', 'note', 'done', 'done_at', 'done_by']
+  },
+  user_strategy: {
+    table: 'users', owner: 'id',
+    columns: ['investment_strategy'],
+    writable: ['investment_strategy']
+  }
+};
+
 // 表名以 log 或 logs 结尾即视为运行日志表（push_log / monitor_logs）
 function isLogTable(name) {
   return /logs?$/i.test(name);
@@ -676,6 +721,13 @@ function createD1Adapter(env) {
         return await db.prepare(
           'SELECT * FROM weight_members WHERE user_id=? AND name=? AND archived=1 LIMIT 1'
         ).bind(userId, name).first();
+      },
+      // AI 恢复/撤销时列出本人归档成员，供同名歧义候选选择。
+      async listArchivedMembers(userId) {
+        const { results } = await db.prepare(
+          'SELECT * FROM weight_members WHERE user_id=? AND archived=1 ORDER BY id DESC'
+        ).bind(userId).all();
+        return results || [];
       },
       // 重排：按 orderedIds 顺序写 sort_order（仅属主自己的成员，共享成员不参与）
       async reorderMembers(userId, orderedIds) {
@@ -1393,14 +1445,14 @@ function createD1Adapter(env) {
           'SELECT * FROM todos WHERE client_request_key=?'
         ).bind(requestKey).first();
       },
-      async createWithRequest(userId, t, requestKey, requestHash) {
+      async createWithRequest(userId, t, requestKey, requestHash, receiptStatement = null) {
         return await this.create(userId, {
           ...t,
           client_request_key: requestKey,
           client_request_hash: requestHash
-        });
+        }, receiptStatement);
       },
-      async create(userId, t) {
+      async create(userId, t, receiptStatement = null) {
         // recurrence 是否允许由 API 层按模式(顶层旧模式 / child_due 模式下直接父允许的任意层级)校验, 此处只做归一
         const rec = t.recurrence || null;
         // recur_interval: [1..99], 无 recurrence 时强制置 null
@@ -1421,7 +1473,7 @@ function createD1Adapter(env) {
         const createdBy = t.created_by !== undefined ? (t.created_by || null) : userId;
         const requestKey = t.client_request_key || null;
         const requestHash = t.client_request_hash || null;
-        const res = await db.prepare(
+        const statement = db.prepare(
           'INSERT INTO todos (user_id, parent_id, title, priority, due_date, category, note, sort_order, child_due, recurrence, recur_interval, recur_nth, recur_weekday, shared_cat_id, created_by, alarm_minute, client_request_key, client_request_hash) ' +
           'VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM todos WHERE user_id = ? AND parent_id IS ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(
@@ -1433,7 +1485,12 @@ function createD1Adapter(env) {
           childDue, rec, iv, nth, wd, catId, createdBy,
           t.alarm_minute != null ? t.alarm_minute : null,
           requestKey, requestHash
-        ).run();
+        );
+        if (receiptStatement) {
+          const results = await db.batch([receiptStatement, statement]);
+          return results[1].meta.last_row_id;
+        }
+        const res = await statement.run();
         return res.meta.last_row_id;
       },
       async update(id, userId, t) {
@@ -2231,6 +2288,75 @@ function createD1Adapter(env) {
           `DELETE FROM push_log WHERE ${where.join(' AND ')}`
         ).bind(...args).run();
         return res.meta ? (res.meta.changes || 0) : 0;
+      }
+    },
+
+    // ==================== AI 通用行级固定守卫 ====================
+    aiRows: {
+      config(kind) {
+        const cfg = AI_ROW_CONFIGS[kind];
+        if (!cfg) throw new Error('unknown AI row kind');
+        return cfg;
+      },
+      buildGuard(kind, { id, ownerId, expected, expectedColumns = null, extraSql = '', extraParams = [] }) {
+        const cfg = this.config(kind);
+        const columns = expectedColumns || cfg.columns;
+        const where = [`id = ?`, `${cfg.owner} = ?`];
+        const params = [id, ownerId];
+        for (const column of columns) {
+          if (!cfg.columns.includes(column)) throw new Error('invalid AI expected column');
+          if (!expected || !Object.prototype.hasOwnProperty.call(expected, column)) {
+            throw new Error('missing AI expected value');
+          }
+          const value = expected[column];
+          if (value === null || value === undefined) where.push(`${column} IS NULL`);
+          else {
+            where.push(`${column} = ?`);
+            params.push(value);
+          }
+        }
+        if (extraSql) {
+          where.push(`(${extraSql})`);
+          params.push(...extraParams);
+        }
+        const whereSql = where.join(' AND ');
+        return {
+          whereSql,
+          params,
+          receiptSql: `EXISTS (SELECT 1 FROM ${cfg.table} WHERE ${whereSql})`
+        };
+      },
+      buildUpdate(kind, fields, guard) {
+        const cfg = this.config(kind);
+        const entries = Object.entries(fields || {}).filter(([column, value]) =>
+          value !== undefined && cfg.writable.includes(column));
+        if (!entries.length) throw new Error('no AI writable fields');
+        const sets = entries.map(([column]) => `${column} = ?`).join(', ');
+        const values = entries.map(([, value]) => value);
+        return db.prepare(
+          `UPDATE ${cfg.table} SET ${sets} WHERE ${guard.whereSql}`
+        ).bind(...values, ...guard.params);
+      },
+      buildDelete(kind, guard) {
+        const cfg = this.config(kind);
+        return db.prepare(`DELETE FROM ${cfg.table} WHERE ${guard.whereSql}`)
+          .bind(...guard.params);
+      },
+      // 资产钱包删除需要在同一事务内先清月度记录；两条业务语句共用钱包行守卫。
+      buildDeleteWalletRecordsStatement(walletId, ownerId, guard) {
+        const cfg = this.config('wallet');
+        return db.prepare(
+          `DELETE FROM wallet_records WHERE wallet_id = ? AND user_id = ?
+             AND EXISTS (SELECT 1 FROM ${cfg.table} WHERE ${guard.whereSql})`
+        ).bind(walletId, ownerId, ...guard.params);
+      },
+      // 待办整棵子树删除：ids 由服务端递归收集；EXISTS 重新校验根任务旧值与权限。
+      buildDeleteTodosStatement(ids, rootId, guard) {
+        const placeholders = ids.map(() => '?').join(',');
+        return db.prepare(
+          `DELETE FROM todos WHERE id IN (${placeholders})
+             AND EXISTS (SELECT 1 FROM todos root WHERE root.id = ? AND ${guard.whereSql})`
+        ).bind(...ids, rootId, ...guard.params);
       }
     },
 

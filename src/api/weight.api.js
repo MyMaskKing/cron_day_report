@@ -9,7 +9,14 @@ import { requireAuth, requireAdmin } from '../auth/middleware.js';
 import { generateToken } from '../auth/password.js';
 import { resolveBaseUrl } from '../config.js';
 import { requireDataContext } from './share.api.js';
-import { confirmMemberCreate, confirmRecord, weightAiErrorResponse } from './ai-weight.api.js';
+import {
+  confirmMemberCreate,
+  confirmRecord,
+  confirmMemberUpdate,
+  confirmMemberDelete,
+  confirmRecordDelete,
+  weightAiErrorResponse
+} from './ai-weight.api.js';
 
 /** 取北京时区当天 YYYY-MM-DD */
 function todayCN() {
@@ -88,6 +95,10 @@ async function updateMember({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (body.client_request_id !== undefined) {
+    try { return await confirmMemberUpdate({ request, env, params, body }); }
+    catch (err) { return weightAiErrorResponse(err); }
+  }
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'weight', request);
   if (dc instanceof Response) return dc;
@@ -134,6 +145,11 @@ async function reorderMembers({ request, env }) {
 async function removeMember({ request, env, params, url }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  if (body.client_request_id !== undefined) {
+    try { return await confirmMemberDelete({ request, env, params, body }); }
+    catch (err) { return weightAiErrorResponse(err); }
+  }
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'weight', request);
   if (dc instanceof Response) return dc;
@@ -293,6 +309,11 @@ async function updateRecord({ request, env, params }) {
 async function removeRecord({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  if (body.client_request_id !== undefined) {
+    try { return await confirmRecordDelete({ request, env, params, body }); }
+    catch (err) { return weightAiErrorResponse(err); }
+  }
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'weight', request);
   if (dc instanceof Response) return dc;

@@ -31,7 +31,7 @@ import {
   parseAnalysisContent
 } from '../services/ai-todo.service.js';
 import { requestChatCompletion } from '../services/ai-provider.service.js';
-import { aiError, extractModelJsonObject } from '../services/ai-common.service.js';
+import { aiError, extractModelJsonObject, withAiHistory } from '../services/ai-common.service.js';
 
 function todayCN() {
   return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
@@ -175,7 +175,7 @@ async function todoDraft(ai) {
   const completion = await requestChatCompletion({
     env: ai.env,
     ...provider,
-    messages,
+    messages: withAiHistory(messages, ai.body.history),
     maxTokens: 800
   });
   const raw = extractModelJsonObject(completion.content, {
@@ -229,7 +229,7 @@ async function todoAnalyze(ai) {
   const completion = await requestChatCompletion({
     env: ai.env,
     ...provider,
-    messages: buildAnalysisMessages({ snapshot, question }),
+    messages: withAiHistory(buildAnalysisMessages({ snapshot, question }), ai.body.history),
     maxTokens: 2000
   });
   const parsed = parseAnalysisContent(completion.content, {

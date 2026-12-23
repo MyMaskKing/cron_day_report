@@ -8,6 +8,7 @@ import {
   aiErrorResponse,
   prepareAiWriteConfirmation,
   prepareAiActionReceipt,
+  executeAiRowMutation,
   resolveAiProvider,
   consumeProviderRateLimit
 } from './ai.api.js';
@@ -18,9 +19,11 @@ import {
   requiredText,
   booleanValue,
   normalizeClientRequestId,
-  buildActionRequestHash,
+  buildConfirmedActionHash,
+  sameAiRequestHash,
   normalizeAnalysisOutput,
-  extractModelJsonObject
+  extractModelJsonObject,
+  withAiHistory
 } from '../services/ai-common.service.js';
 import { requestChatCompletion } from '../services/ai-provider.service.js';
 import {
@@ -114,10 +117,10 @@ async function callModel(ai, messages, maxTokens = 900) {
     baseUrl: provider.baseUrl,
     model: provider.model,
     apiKey: provider.apiKey,
-    messages: [
+    messages: withAiHistory([
       { role: 'system', content: messages.system },
       { role: 'user', content: messages.user }
-    ],
+    ], ai.body.history),
     maxTokens
   });
   return result;
@@ -262,7 +265,7 @@ function sameReceipt(receipt, { authUid, dcUid, action, requestHash }) {
     && Number(receipt.dc_uid) === Number(dcUid)
     && receipt.module === 'weight'
     && receipt.action === action
-    && receipt.request_hash === requestHash;
+    && sameAiRequestHash(receipt.request_hash, requestHash);
 }
 
 function duplicated(action) {
@@ -301,7 +304,7 @@ async function confirmMemberCreate({ request, env, body }) {
   const target = restore ? { archived_id: archivedId } : null;
   const expected = restore ? { archived_name: name } : null;
   const fields = { name, restore, allow_duplicate: allowDuplicate };
-  const requestHash = await buildActionRequestHash({
+  const requestHash = await buildConfirmedActionHash(body, {
     dcUid: dc.uid, module: 'weight', action: 'create_member', target, expected, fields
   });
   const receiptArgs = {
@@ -417,7 +420,7 @@ async function confirmRecord({ request, env, body }) {
     ? { mode, existing_record_id: null, weight_kg: null, note: '' }
     : { mode, existing_record_id: recordId, weight_kg: expectedWeight, note: expectedNote };
   const fields = { weight_kg: weight, record_date: date, note };
-  const requestHash = await buildActionRequestHash({
+  const requestHash = await buildConfirmedActionHash(body, {
     dcUid: dc.uid, module: 'weight', action: 'record', target, expected, fields
   });
   const receiptArgs = {
@@ -504,10 +507,109 @@ function weightAiErrorResponse(err) {
   return aiErrorResponse(err);
 }
 
+/** AI 修改成员资料/停用启用：仅数据主人，旧值由本端点重新读取。 */
+async function confirmMemberUpdate({ request, env, params, body }) {
+  const ai = await prepareWrite({ request, env, module: 'weight' });
+  if (ai instanceof Response) return ai;
+  await resolveAiProvider(ai);
+  const id = normalizeMemberId(params.id, '成员');
+  const member = await ai.storage.weight.findMember(id);
+  if (!member || Number(member.user_id) !== Number(ai.dc.uid) || member.archived) {
+    throw aiError('AI_TARGET_NOT_FOUND', '成员不存在、已移除或无权修改', 404);
+  }
+  const fields = {};
+  if (Object.prototype.hasOwnProperty.call(body, 'name')) {
+    fields.name = normalizeMemberName(body.name);
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'disabled')) {
+    fields.disabled = booleanValue(body.disabled, '停用状态') ? 1 : 0;
+  }
+  if (!Object.keys(fields).length) throw aiError('AI_INPUT_INVALID', '没有要修改的成员字段', 400);
+  const expected = {
+    name: member.name,
+    disabled: Number(member.disabled || 0),
+    archived: 0
+  };
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'update_member', target: { member_id: id }, expected, fields,
+    kind: 'weight_member', id, expectedColumns: ['name', 'disabled', 'archived'],
+    extraSql: 'archived = 0'
+  });
+  return json({ success: true, duplicated: mutated.duplicated, message: '成员已更新' });
+}
+
+/** AI 移除成员固定走属主归档，不提供 purge；历史记录保留，可由恢复成员动作撤销。 */
+async function confirmMemberDelete({ request, env, params, body }) {
+  const ai = await prepareWrite({ request, env, module: 'weight' });
+  if (ai instanceof Response) return ai;
+  await resolveAiProvider(ai);
+  const id = normalizeMemberId(params.id, '成员');
+  const member = await ai.storage.weight.findMember(id);
+  if (!member || Number(member.user_id) !== Number(ai.dc.uid) || member.archived) {
+    throw aiError('AI_TARGET_NOT_FOUND', '成员不存在、已移除或无权操作', 404);
+  }
+  const expected = {
+    name: member.name,
+    disabled: Number(member.disabled || 0),
+    archived: 0
+  };
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'delete_member', target: { member_id: id }, expected,
+    fields: { archived: 1, disabled: 0 },
+    kind: 'weight_member', id, expectedColumns: ['name', 'disabled', 'archived'],
+    extraSql: 'archived = 0'
+  });
+  return json({
+    success: true,
+    duplicated: mutated.duplicated,
+    message: `已移除成员“${member.name}”，历史记录保留；可恢复该成员。`,
+    undo: mutated.duplicated ? null : {
+      label: `恢复成员“${member.name}”`,
+      choice: {
+        module: 'weight', action: 'restore_member', target_id: id,
+        target_kind: 'archived_member', fields: { name: member.name }
+      }
+    }
+  });
+}
+
+/** AI 删除一条体重记录：仅数据主人名下成员，硬删不可撤销。 */
+async function confirmRecordDelete({ request, env, params, body }) {
+  const ai = await prepareWrite({ request, env, module: 'weight' });
+  if (ai instanceof Response) return ai;
+  await resolveAiProvider(ai);
+  const id = normalizeMemberId(params.id, '记录');
+  const record = await ai.storage.weight.findRecord(id);
+  if (!record) throw aiError('AI_TARGET_NOT_FOUND', '体重记录不存在或已删除', 404);
+  const member = await ai.storage.weight.findMember(record.member_id);
+  if (!member || Number(member.user_id) !== Number(ai.dc.uid)) {
+    throw aiError('AI_TARGET_NOT_FOUND', '体重记录不存在或无权删除', 404);
+  }
+  const expected = {
+    member_id: Number(record.member_id),
+    weight: Number(record.weight),
+    record_date: record.record_date,
+    note: record.note ?? null
+  };
+  const mutated = await executeAiRowMutation(ai, {
+    body, action: 'delete_record', target: { record_id: id, member_id: record.member_id },
+    expected, fields: { deleted: true }, kind: 'weight_record', id,
+    expectedColumns: ['member_id', 'weight', 'record_date', 'note'],
+    extraSql: `EXISTS (SELECT 1 FROM weight_members m
+                WHERE m.id = weight_records.member_id AND m.user_id = ?)`,
+    extraParams: [ai.dc.uid],
+    buildBusiness: guard => ai.storage.aiRows.buildDelete('weight_record', guard)
+  });
+  return json({ success: true, duplicated: mutated.duplicated, message: '体重记录已删除，且不可撤销。' });
+}
+
 registerAiModule('weight', { context, draft, analyze });
 
 export {
   confirmMemberCreate,
   confirmRecord,
+  confirmMemberUpdate,
+  confirmMemberDelete,
+  confirmRecordDelete,
   weightAiErrorResponse
 };

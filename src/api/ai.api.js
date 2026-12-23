@@ -16,6 +16,8 @@ import {
   booleanValue,
   normalizeClientRequestId,
   buildActionRequestKey,
+  buildConfirmedActionHash,
+  sameAiRequestHash,
   readJsonBody,
   consumeAiRateLimit
 } from '../services/ai-common.service.js';
@@ -71,7 +73,8 @@ function withAi(handler) {
  * AI 统一会话门禁：模拟登录一律拒绝；免密受限会话按 module 区分放行范围。
  * module 为 null 表示设置面（settings/models/test/enabled/delete-key）——受限会话即使
  * 只读也会改写主人的 Base URL 并借 test 外带已存 Key，因此整面拒绝；传模块名时只允许
- * 与会话自带的 quicklogin_module 一致的那一个。判定先于业务数据读取与供应商调用。
+ * 与会话自带的 quicklogin_module 一致的那一个。'agent' 是意图入口特例，只允许通过会话，
+ * 识别出具体模块后仍必须与 quicklogin_module 再次比对。判定先于业务数据读取与供应商调用。
  * 依据一律取服务端会话里的 quicklogin_module，不信任前端变量或自报请求头。
  */
 async function requireAiSession(request, env, module = null) {
@@ -85,7 +88,7 @@ async function requireAiSession(request, env, module = null) {
     if (!module) {
       throw aiError('AI_FORBIDDEN', '免密登录会话不能修改或探测 AI 设置，请用完整登录操作', 403);
     }
-    if (module !== quick) {
+    if (module !== 'agent' && module !== quick) {
       throw aiError('AI_FORBIDDEN', '免密登录会话只能使用对应模块的 AI', 403);
     }
   }
@@ -264,6 +267,7 @@ async function resolveAiProvider(ai) {
 }
 
 async function consumeProviderRateLimit(ai) {
+  if (ai.rateLimitConsumed) return { skipped: true };
   return await consumeAiRateLimit(ai.env, ai.auth.user_id);
 }
 
@@ -327,12 +331,111 @@ async function prepareAiActionReceipt({
       && Number(receipt.dc_uid) === Number(dcUid)
       && receipt.module === module
       && receipt.action === action
-      && receipt.request_hash === requestHash;
+      && sameAiRequestHash(receipt.request_hash, requestHash);
     if (!same) {
       throw aiError('IDEMPOTENCY_CONFLICT', '同一请求标识对应不同的写入内容，请刷新后重试', 409);
     }
   }
   return { requestKey, receipt };
+}
+
+/**
+ * 通用单行/级联 AI 严格写入：目标表、可比较列与可写列由 d1-adapter 内部白名单固定。
+ * 收据 INSERT 与全部业务语句同 batch；守卫不满足时收据 changes=0，业务谓词同样不成立。
+ * expected 来自服务端刚刚读取的当前行，不接受模型或前端直接指定旧值。
+ */
+async function executeAiRowMutation(ai, {
+  body, action, target, expected, fields, kind, id, ownerId = ai.dc.uid,
+  expectedColumns = null, extraSql = '', extraParams = [], buildBusiness
+}) {
+  const { storage, auth, dc } = ai;
+  const clientRequestId = normalizeClientRequestId(body.client_request_id);
+  const requestHash = await buildConfirmedActionHash(body, {
+    dcUid: dc.uid, module: ai.module, action, target, expected, fields
+  });
+  const receiptArgs = {
+    storage, authUid: auth.user_id, dcUid: dc.uid,
+    module: ai.module, action, clientRequestId, requestHash
+  };
+  const prepared = await prepareAiActionReceipt(receiptArgs);
+  if (prepared.receipt) return { duplicated: true, requestHash };
+
+  const guard = storage.aiRows.buildGuard(kind, {
+    id, ownerId, expected, expectedColumns, extraSql, extraParams
+  });
+  const receiptStatement = storage.aiAction.buildInsertStatement({
+    requestKey: prepared.requestKey,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: ai.module,
+    action,
+    requestHash
+  }, { guardSql: guard.receiptSql, guardParams: guard.params });
+  const builtBusiness = buildBusiness
+    ? buildBusiness(guard)
+    : storage.aiRows.buildUpdate(kind, fields, guard);
+  const businessStatements = Array.isArray(builtBusiness) ? builtBusiness : [builtBusiness];
+  let results;
+  try {
+    results = await storage.aiAction.batch([receiptStatement, ...businessStatements]);
+  } catch (err) {
+    const winner = await storage.aiAction.findByKey(prepared.requestKey).catch(() => null);
+    if (winner) {
+      if (winner.module !== ai.module || winner.action !== action
+        || !sameAiRequestHash(winner.request_hash, requestHash)) {
+        throw aiError('IDEMPOTENCY_CONFLICT', '同一请求标识对应不同的写入内容，请刷新后重试', 409);
+      }
+      return { duplicated: true, requestHash };
+    }
+    throw err;
+  }
+  if (!results[0] || !results[0].meta || !results[0].meta.changes) {
+    throw aiError('AI_TARGET_CHANGED', '目标已被其他操作改变，本次未执行；请刷新后重新描述', 409);
+  }
+  return { duplicated: false, results, requestHash };
+}
+
+/**
+ * agent 总入口允许免密受限会话先做意图识别；识别出模块后，agent API 必须再比对
+ * auth.quicklogin_module。这里传虚拟模块名仅用于跳过“设置面整拒”，不会放行跨模块数据。
+ */
+async function prepareAiAgentSession({ request, env }) {
+  const session = await requireAiSession(request, env, 'agent');
+  if (session instanceof Response) return session;
+  const settings = await assertAiEnabled(session.storage, session.auth.user_id);
+  return { ...session, settings };
+}
+
+/**
+ * agent 重放的快速预检：必须在按目标 ID 重新读取之前调用，否则删除/归档后的重放
+ * 会先得到 404，破坏“同一 request id 不重复执行”的语义。
+ * 同 agent 原始请求前缀即视为同一请求；不同正文会得到不同前缀并触发 409。
+ */
+async function replayAiAgentRequest(ai, action) {
+  const { storage, auth, dc, body } = ai;
+  if (!body || !body.agent_request_prefix) return false;
+  // 资产新增/更正共用 save_record 收据；恢复成员沿用 create_member 收据。
+  const receiptAction = ai.module === 'asset' && action === 'update_record'
+    ? 'save_record'
+    : (ai.module === 'weight' && action === 'restore_member' ? 'create_member' : action);
+  const requestHash = await buildConfirmedActionHash(body, {
+    dcUid: dc.uid,
+    module: ai.module,
+    action: receiptAction,
+    target: { replay: true },
+    expected: {},
+    fields: {}
+  });
+  const prepared = await prepareAiActionReceipt({
+    storage,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: ai.module,
+    action,
+    clientRequestId: body.client_request_id,
+    requestHash
+  });
+  return !!prepared.receipt;
 }
 
 function baseContext(ai) {
@@ -354,11 +457,19 @@ function baseContext(ai) {
   };
 }
 
+async function runRegisteredAiHandler(module, kind, ai) {
+  const handler = moduleHandlers.get(module);
+  if (!handler || typeof handler[kind] !== 'function') {
+    throw aiError('AI_MODULE_NOT_READY', '该模块助手尚未就绪', 501);
+  }
+  return await handler[kind](ai);
+}
+
 async function dispatchModule(kind, { request, env, params }) {
   const module = params.module;
   assertAiModule(module);
   let body = null;
-  if (kind !== 'context') body = await readJsonBody(request);
+  if (kind !== 'context' || request.method === 'POST') body = await readJsonBody(request);
   const ai = await prepareAiModule({ request, env, module, body });
   if (ai instanceof Response) return ai;
   const handler = moduleHandlers.get(module);
@@ -384,9 +495,13 @@ export {
   assertAiEnabled,
   prepareAiModule,
   prepareAiWriteConfirmation,
+  prepareAiAgentSession,
   resolveAiProvider,
   consumeProviderRateLimit,
   prepareAiActionReceipt,
+  executeAiRowMutation,
+  replayAiAgentRequest,
+  runRegisteredAiHandler,
   getAiSettings,
   putAiSettings,
   setAiEnabled,
