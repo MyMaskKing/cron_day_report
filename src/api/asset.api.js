@@ -12,6 +12,18 @@ import { resolveBaseUrl } from '../config.js';
 import { requireDataContext } from './share.api.js';
 import { getFileStore } from '../storage/file-store.js';
 import { pruneRefFiles } from './file.api.js';
+import { prepareAiWriteConfirmation, prepareAiActionReceipt, withAi } from './ai.api.js';
+import {
+  aiError,
+  assertAiAction,
+  booleanValue,
+  buildActionRequestHash,
+  finiteNumber,
+  normalizeClientRequestId,
+  optionalText,
+  requiredText
+} from '../services/ai-common.service.js';
+import { normalizeAiMonth, normalizeExpectedMonth } from '../services/ai-asset.service.js';
 
 const WALLET_TYPES = ['bank', 'alipay', 'wechat', 'investment', 'credit', 'cash'];
 
@@ -33,6 +45,326 @@ function resolveRecordFields(type, body) {
   return { balance: parseFloat(body.balance) || 0, principal: 0, profit: 0 };
 }
 
+// ==================== AI 严格写入确认（旧客户端不传 client_request_id） ====================
+
+const AI_ASSET_ACTION = {
+  wallet: 'create_wallet',
+  record: 'save_record'
+};
+
+function hasAiClientRequest(body) {
+  return Object.prototype.hasOwnProperty.call(body, 'client_request_id');
+}
+
+function aiPositiveId(value, name) {
+  const n = finiteNumber(value, name, { min: 1 });
+  if (!Number.isInteger(n)) throw aiError('AI_INPUT_INVALID', `${name}不正确`, 400);
+  return n;
+}
+
+function aiAmount(value, name, { min = -Infinity } = {}) {
+  if (value === undefined || value === null || value === '') {
+    throw aiError('AI_DRAFT_INCOMPLETE', `请填写${name}`, 422);
+  }
+  return finiteNumber(value, name, { min, max: 1e12 });
+}
+
+function aiInteger(value, name, { min = 0 } = {}) {
+  const n = finiteNumber(value, name, { min, max: 1e9 });
+  if (!Number.isInteger(n)) throw aiError('AI_INPUT_INVALID', `${name}必须为整数`, 400);
+  return n;
+}
+
+function aiWalletType(value) {
+  const type = optionalText(value, 20, '钱包类型');
+  if (!WALLET_TYPES.includes(type)) throw aiError('AI_INPUT_INVALID', '钱包类型非法', 400);
+  return type;
+}
+
+function aiRecordFields(type, body) {
+  if (type === 'investment') {
+    const total = aiAmount(body.total !== undefined ? body.total : body.balance, '总金额', { min: 0 });
+    const profit = aiAmount(body.profit, '持有收益');
+    if (body.total !== undefined && body.balance !== undefined
+      && Number(body.total) !== Number(body.balance)) {
+      throw aiError('AI_INPUT_INVALID', '总金额与余额不一致，请重新核对', 400);
+    }
+    return resolveRecordFields(type, { total, profit });
+  }
+  const balance = aiAmount(body.balance, '余额', { min: 0 });
+  return { balance, principal: 0, profit: 0 };
+}
+
+function aiExpectedRecord(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw aiError('AI_INPUT_INVALID', '缺少预期旧记录值', 400);
+  }
+  return {
+    month: normalizeExpectedMonth(value.month),
+    balance: finiteNumber(value.balance, '原余额'),
+    principal: finiteNumber(value.principal, '原本金'),
+    profit: finiteNumber(value.profit, '原收益'),
+    wallet_type: aiWalletType(value.wallet_type)
+  };
+}
+
+function aiWriteSuccess(message, duplicated = false, extra = {}) {
+  return json({ success: true, message, duplicated, ...extra });
+}
+
+async function aiReplayAfterRace(storage, receiptArgs, originalError, message) {
+  const prepared = await prepareAiActionReceipt(receiptArgs);
+  if (prepared.receipt) return aiWriteSuccess(message, true);
+  throw originalError;
+}
+
+async function confirmAiCreateWallet({ request, env, body }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'asset' });
+  if (ai instanceof Response) return ai;
+  const { auth, storage, dc } = ai;
+  assertAiAction('asset', AI_ASSET_ACTION.wallet);
+  const clientRequestId = normalizeClientRequestId(body.client_request_id);
+  const type = aiWalletType(body.type);
+  const name = requiredText(body.name, 40, '钱包名称');
+  const ownerName = optionalText(body.owner_name, 30, '所属人');
+  const allowDuplicate = body.allow_duplicate === undefined
+    ? false
+    : booleanValue(body.allow_duplicate, '允许同名钱包');
+  const fields = { type, name, owner_name: ownerName, allow_duplicate: allowDuplicate };
+  const requestHash = await buildActionRequestHash({
+    dcUid: dc.uid,
+    module: 'asset',
+    action: AI_ASSET_ACTION.wallet,
+    fields
+  });
+  const receiptArgs = {
+    storage,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: 'asset',
+    action: AI_ASSET_ACTION.wallet,
+    clientRequestId,
+    requestHash
+  };
+  const prepared = await prepareAiActionReceipt(receiptArgs);
+  if (prepared.receipt) return aiWriteSuccess('钱包已创建', true);
+
+  const duplicateRows = await storage.asset.listWallets(dc.uid);
+  const duplicate = duplicateRows.some(w => w.type === type && w.name === name);
+  if (duplicate && !allowDuplicate) {
+    throw aiError('ASSET_WALLET_DUPLICATE', '已有同名同类型钱包，请明确选择仍要创建', 409);
+  }
+  const guard = allowDuplicate ? null : storage.asset.buildWalletDuplicateGuard(dc.uid, type, name);
+  const receiptStatement = storage.aiAction.buildInsertStatement(
+    {
+      requestKey: prepared.requestKey,
+      authUid: auth.user_id,
+      dcUid: dc.uid,
+      module: 'asset',
+      action: AI_ASSET_ACTION.wallet,
+      requestHash
+    },
+    guard ? { guardSql: guard.guardSql, guardParams: guard.guardParams } : {}
+  );
+  const businessStatement = storage.asset.buildCreateWalletStatement({
+    user_id: dc.uid, type, name, owner_name: ownerName
+  }, guard);
+  let results;
+  try {
+    results = await storage.aiAction.batch([receiptStatement, businessStatement]);
+  } catch (err) {
+    return await aiReplayAfterRace(storage, receiptArgs, err, '钱包已创建');
+  }
+  if (!results[0] || !results[0].meta || !results[0].meta.changes) {
+    throw aiError('ASSET_WALLET_DUPLICATE', '同名同类型钱包刚被创建，请刷新后重新选择', 409);
+  }
+  const id = results[1] && results[1].meta ? results[1].meta.last_row_id : null;
+  return aiWriteSuccess('钱包已创建', false, { id });
+}
+
+async function confirmAiSaveRecord({ request, env, body }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'asset' });
+  if (ai instanceof Response) return ai;
+  const { auth, storage, dc } = ai;
+  assertAiAction('asset', AI_ASSET_ACTION.record);
+  const clientRequestId = normalizeClientRequestId(body.client_request_id);
+  const walletId = aiPositiveId(body.wallet_id, '钱包');
+  if (body.target_id !== undefined && Number(body.target_id) !== walletId) {
+    throw aiError('AI_INPUT_INVALID', '目标钱包不一致', 400);
+  }
+  const mode = body.mode;
+  if (mode !== 'create' && mode !== 'append') {
+    throw aiError('AI_INPUT_INVALID', '请明确选择新增或追加一条记录', 400);
+  }
+  const month = normalizeAiMonth(body.month, '记录月份');
+  const expectedCount = aiInteger(body.expected_existing_count, '预期同月记录数');
+  const expectedWalletType = aiWalletType(body.expected_wallet_type);
+  const allowMultiple = body.allow_multiple === undefined
+    ? false
+    : booleanValue(body.allow_multiple, '允许本月追加');
+  const fields = aiRecordFields(expectedWalletType, body);
+  if (mode === 'create' && expectedCount !== 0) {
+    throw aiError('AI_TARGET_CHANGED', '本月已有记录，请重新选择更正或追加', 409);
+  }
+  if (mode === 'create' && allowMultiple) {
+    throw aiError('AI_INPUT_INVALID', '新增首条记录不需要追加确认', 400);
+  }
+  if (mode === 'append' && (expectedCount < 1 || !allowMultiple)) {
+    throw aiError('AI_DRAFT_INCOMPLETE', '追加前必须明确确认本月再追加一条', 422);
+  }
+
+  const w = await storage.asset.findWallet(walletId);
+  if (!w || w.user_id !== dc.uid) return error('钱包不存在', 404);
+  if (w.archived) throw aiError('AI_TARGET_ARCHIVED', '已封存钱包不能通过 AI 录入，请在现有页面处理', 409);
+
+  const requestHash = await buildActionRequestHash({
+    dcUid: dc.uid,
+    module: 'asset',
+    action: AI_ASSET_ACTION.record,
+    target: { wallet_id: walletId },
+    expected: { month, existing_count: expectedCount, wallet_type: expectedWalletType },
+    fields: { mode, month, ...fields, allow_multiple: allowMultiple }
+  });
+  const receiptArgs = {
+    storage,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: 'asset',
+    action: AI_ASSET_ACTION.record,
+    clientRequestId,
+    requestHash
+  };
+  const prepared = await prepareAiActionReceipt(receiptArgs);
+  if (prepared.receipt) return aiWriteSuccess(mode === 'append' ? '记录已追加' : '记录已保存', true);
+  if (w.type !== expectedWalletType) {
+    throw aiError('AI_TARGET_CHANGED', '钱包类型已变化，请重新生成草稿', 409);
+  }
+  const currentCount = await storage.asset.countRecordsForMonth(walletId, dc.uid, month);
+  if (currentCount !== expectedCount) {
+    throw aiError('AI_TARGET_CHANGED', '本月记录数量已变化，请刷新后重新选择更正或追加', 409);
+  }
+
+  const guard = storage.asset.buildRecordCountGuard({
+    walletId, userId: dc.uid, month, expectedCount, walletType: expectedWalletType
+  });
+  const receiptStatement = storage.aiAction.buildInsertStatement(
+    {
+      requestKey: prepared.requestKey,
+      authUid: auth.user_id,
+      dcUid: dc.uid,
+      module: 'asset',
+      action: AI_ASSET_ACTION.record,
+      requestHash
+    },
+    { guardSql: guard.guardSql, guardParams: guard.guardParams }
+  );
+  const businessStatement = storage.asset.buildAddRecordStatement({
+    wallet_id: walletId, user_id: dc.uid, month, ...fields
+  }, guard);
+  let results;
+  try {
+    results = await storage.aiAction.batch([receiptStatement, businessStatement]);
+  } catch (err) {
+    return await aiReplayAfterRace(
+      storage, receiptArgs, err, mode === 'append' ? '记录已追加' : '记录已保存'
+    );
+  }
+  if (!results[0] || !results[0].meta || !results[0].meta.changes) {
+    throw aiError('AI_TARGET_CHANGED', '本月记录或钱包已变化，请刷新后重新选择', 409);
+  }
+  const id = results[1] && results[1].meta ? results[1].meta.last_row_id : null;
+  return aiWriteSuccess(mode === 'append' ? '记录已追加' : '记录已保存', false, { id });
+}
+
+function aiRecordMatches(rec, expected) {
+  return rec.month === expected.month
+    && Number(rec.balance || 0) === expected.balance
+    && Number(rec.principal || 0) === expected.principal
+    && Number(rec.profit || 0) === expected.profit;
+}
+
+async function confirmAiUpdateRecord({ request, env, params, body }) {
+  const ai = await prepareAiWriteConfirmation({ request, env, module: 'asset' });
+  if (ai instanceof Response) return ai;
+  const { auth, storage, dc } = ai;
+  assertAiAction('asset', AI_ASSET_ACTION.record);
+  const clientRequestId = normalizeClientRequestId(body.client_request_id);
+  const id = aiPositiveId(params.id, '记录');
+  if (body.record_id !== undefined && Number(body.record_id) !== id) {
+    throw aiError('AI_INPUT_INVALID', '目标记录不一致', 400);
+  }
+  if (body.mode !== 'update') {
+    throw aiError('AI_INPUT_INVALID', '更正记录必须明确选择 update 模式', 400);
+  }
+  const expected = aiExpectedRecord(body.expected);
+  const month = normalizeAiMonth(body.month, '新记录月份');
+  const fields = aiRecordFields(expected.wallet_type, body);
+
+  const rec = await storage.asset.findRecordById(id);
+  if (!rec || rec.user_id !== dc.uid) return error('记录不存在', 404);
+  const w = await storage.asset.findWallet(rec.wallet_id);
+  if (!w || w.user_id !== dc.uid) return error('钱包不存在', 404);
+  if (body.wallet_id !== undefined && aiPositiveId(body.wallet_id, '钱包') !== rec.wallet_id) {
+    throw aiError('AI_INPUT_INVALID', '目标钱包不一致', 400);
+  }
+  if (w.archived) throw aiError('AI_TARGET_ARCHIVED', '已封存钱包的记录不能通过 AI 更正', 409);
+
+  const requestHash = await buildActionRequestHash({
+    dcUid: dc.uid,
+    module: 'asset',
+    action: AI_ASSET_ACTION.record,
+    target: { record_id: id, wallet_id: rec.wallet_id },
+    expected,
+    fields: { mode: 'update', month, ...fields }
+  });
+  const receiptArgs = {
+    storage,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: 'asset',
+    action: AI_ASSET_ACTION.record,
+    clientRequestId,
+    requestHash
+  };
+  const prepared = await prepareAiActionReceipt(receiptArgs);
+  if (prepared.receipt) return aiWriteSuccess('记录已更新', true);
+  if (w.type !== expected.wallet_type || !aiRecordMatches(rec, expected)) {
+    throw aiError('AI_TARGET_CHANGED', '原记录或钱包类型已变化，请刷新旧值预览后重新确认', 409);
+  }
+
+  const guard = storage.asset.buildRecordUpdateGuard({
+    id,
+    userId: dc.uid,
+    walletId: rec.wallet_id,
+    expected,
+    walletType: expected.wallet_type
+  });
+  const receiptStatement = storage.aiAction.buildInsertStatement(
+    {
+      requestKey: prepared.requestKey,
+      authUid: auth.user_id,
+      dcUid: dc.uid,
+      module: 'asset',
+      action: AI_ASSET_ACTION.record,
+      requestHash
+    },
+    { guardSql: guard.guardSql, guardParams: guard.guardParams }
+  );
+  const businessStatement = storage.asset.buildUpdateRecordAiStatement(id, dc.uid, {
+    month, ...fields
+  }, guard);
+  let results;
+  try {
+    results = await storage.aiAction.batch([receiptStatement, businessStatement]);
+  } catch (err) {
+    return await aiReplayAfterRace(storage, receiptArgs, err, '记录已更新');
+  }
+  if (!results[0] || !results[0].meta || !results[0].meta.changes) {
+    throw aiError('AI_TARGET_CHANGED', '原记录已变化，请刷新旧值预览后重新确认', 409);
+  }
+  return aiWriteSuccess('记录已更新');
+}
+
 // ==================== 钱包 ====================
 
 /** GET /api/asset/wallets  钱包列表 */
@@ -51,6 +383,7 @@ async function createWallet({ request, env }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) return await withAi(confirmAiCreateWallet)({ request, env, body });
   if (!WALLET_TYPES.includes(body.type)) return error('钱包类型非法');
   const name = (body.name || '').trim();
   if (!name) return error('请填写钱包名称');
@@ -140,6 +473,7 @@ async function saveRecord({ request, env }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) return await withAi(confirmAiSaveRecord)({ request, env, body });
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'asset', request);
   if (dc instanceof Response) return dc;
@@ -160,6 +494,8 @@ async function saveRecord({ request, env }) {
 async function updateRecord({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+  if (hasAiClientRequest(body)) return await withAi(confirmAiUpdateRecord)({ request, env, params, body });
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'asset', request);
   if (dc instanceof Response) return dc;
@@ -169,7 +505,6 @@ async function updateRecord({ request, env, params }) {
 
   const w = await storage.asset.findWallet(rec.wallet_id);
   if (!w || w.user_id !== dc.uid) return error('钱包不存在', 404);
-  const body = await request.json().catch(() => ({}));
   const month = body.month || rec.month;
   if (!/^\d{4}-\d{2}$/.test(month)) return error('月份格式应为 YYYY-MM');
   const fields = resolveRecordFields(w.type, body);
@@ -428,6 +763,7 @@ async function publicWidgetAsset({ env, params }) {
 }
 
 export {
+  WALLET_TYPES, resolveRecordFields,
   listWallets, createWallet, updateWallet, transferWalletOwner, removeWallet, getWalletShareLink,
   saveRecord, updateRecord, removeRecord, assetReport, getGoal, setGoal,
   listAnalyses, getAnalysis, saveAnalysis, removeAnalysis,

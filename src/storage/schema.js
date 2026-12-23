@@ -41,6 +41,10 @@ import sql0025 from '../../migrations/0025_weight_team_resign_cleanup.sql';
 import sql0026 from '../../migrations/0026_user_login_limit.sql';
 import sql0027 from '../../migrations/0027_user_money_mask_default.sql';
 import sql0028 from '../../migrations/0028_wallet_owner_name.sql';
+import sql0029 from '../../migrations/0029_ai_user_settings.sql';
+import sql0030 from '../../migrations/0030_todo_client_request.sql';
+import sql0031 from '../../migrations/0031_ai_action_requests.sql';
+import sql0032 from '../../migrations/0032_ai_user_protocol.sql';
 
 // 显式迁移登记表：[文件名, SQL 文本]，数组顺序即执行顺序（新增 000N 时在此追加）
 const MIGRATIONS = [
@@ -71,7 +75,11 @@ const MIGRATIONS = [
   ['0025_weight_team_resign_cleanup.sql', sql0025],
   ['0026_user_login_limit.sql', sql0026],
   ['0027_user_money_mask_default.sql', sql0027],
-  ['0028_wallet_owner_name.sql', sql0028]
+  ['0028_wallet_owner_name.sql', sql0028],
+  ['0029_ai_user_settings.sql', sql0029],
+  ['0030_todo_client_request.sql', sql0030],
+  ['0031_ai_action_requests.sql', sql0031],
+  ['0032_ai_user_protocol.sql', sql0032]
 ];
 
 const MIGRATIONS_TABLE_SQL = `

@@ -22,6 +22,7 @@ import {
   TODO_TREE_CORE, TODO_JS, PUBLIC_TODO_JS, TODO_REPORT_JS, TODO_COLLAB_JS, STORAGE_ADMIN_JS,
   DOWNLOAD_JS
 } from './assets.js';
+import { AI_JS } from './ai-assistant.js';
 import { KUAILE_WOFF2_B64 } from './fonts.js';
 import { CHART_VENDOR_JS } from './chart-vendor.js';
 import { MARKED_JS, DOMPURIFY_JS } from './md-vendor.js';
@@ -46,6 +47,7 @@ function buildAssets() {
     'core.css': { body: BASE_CSS, type: CSS },
     'favicon.svg': { body: FAVICON_SVG, type: 'image/svg+xml' },
     'common.js': { body: COMMON_JS, type: JS },
+    'ai.js': { body: AI_JS, type: JS },
     // Chart.js 自托管：免密页在微信/移动网络下不再依赖 jsdelivr CDN
     'chart.js': { body: CHART_VENDOR_JS, type: JS },
     // marked/DOMPurify 自托管：Markdown 渲染双依赖同源下发，不再依赖 cdnjs

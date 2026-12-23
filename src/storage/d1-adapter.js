@@ -150,6 +150,45 @@ function createD1Adapter(env) {
       async updateMoneyMaskDefault(id, mode) {
         await db.prepare('UPDATE users SET money_mask_default = ? WHERE id = ?').bind(mode, id).run();
       },
+      // AI BYOK：读取六列（含协议类型）；API 层不得把 cipher 回传前端
+      async getAiSettings(id) {
+        return await db.prepare(
+          'SELECT ai_base_url, ai_model, ai_api_key_cipher, ai_api_key_hint, ai_enabled, ai_protocol FROM users WHERE id = ?'
+        ).bind(id).first();
+      },
+      // 一次 UPDATE 保存 base/model，可选同次替换 Key；配置不完整时同步关闭总开关
+      // protocol 为 undefined 时不改协议列（老客户端未传），否则写入已校验的协议值
+      async saveAiSettings(id, { baseUrl, model, protocol = undefined, cipher = null, hint = null, replaceKey = false }) {
+        const protocolSql = protocol === undefined ? '' : ', ai_protocol = ?';
+        const protocolParams = protocol === undefined ? [] : [protocol];
+        if (replaceKey) {
+          await db.prepare(`UPDATE users
+             SET ai_base_url = ?, ai_model = ?, ai_api_key_cipher = ?, ai_api_key_hint = ?${protocolSql},
+                 ai_enabled = CASE WHEN ? <> '' AND ? <> '' THEN ai_enabled ELSE 0 END
+           WHERE id = ?`)
+            .bind(baseUrl, model, cipher, hint, ...protocolParams, baseUrl, model, id).run();
+        } else {
+          await db.prepare(`UPDATE users
+             SET ai_base_url = ?, ai_model = ?${protocolSql},
+                 ai_enabled = CASE WHEN ? <> '' AND ? <> '' AND ai_api_key_cipher <> '' THEN ai_enabled ELSE 0 END
+           WHERE id = ?`)
+            .bind(baseUrl, model, ...protocolParams, baseUrl, model, id).run();
+        }
+      },
+      async updateAiBase(id, baseUrl, model) {
+        await this.saveAiSettings(id, { baseUrl, model });
+      },
+      async updateAiKey(id, cipher, hint) {
+        await db.prepare('UPDATE users SET ai_api_key_cipher = ?, ai_api_key_hint = ? WHERE id = ?')
+          .bind(cipher, hint, id).run();
+      },
+      async clearAiKey(id) {
+        await db.prepare("UPDATE users SET ai_api_key_cipher = '', ai_api_key_hint = '', ai_enabled = 0 WHERE id = ?")
+          .bind(id).run();
+      },
+      async setAiEnabled(id, enabled) {
+        await db.prepare('UPDATE users SET ai_enabled = ? WHERE id = ?').bind(enabled ? 1 : 0, id).run();
+      },
       // 每日勉励卡：motto 为空串即清空（不弹）；style/freqJson 由 api 层校验后传入
       async updateMotto(id, motto, style, freqJson) {
         await db.prepare('UPDATE users SET motto = ?, motto_style = ?, motto_freq = ? WHERE id = ?')
@@ -173,6 +212,8 @@ function createD1Adapter(env) {
       async deleteCascade(uid) {
         // 全部语句 bind(uid)；IN 子查询避免预查 id；一次 batch 单事务
         const stmts = [
+          // AI 写请求收据：操作者或数据主人任一被删都清理，先于 users 父行
+          db.prepare('DELETE FROM ai_action_requests WHERE auth_uid = ? OR dc_uid = ?').bind(uid, uid),
           // 监控
           db.prepare('DELETE FROM monitor_logs WHERE user_id = ?').bind(uid),
           db.prepare('DELETE FROM monitor_tasks WHERE user_id = ?').bind(uid),
@@ -285,6 +326,30 @@ function createD1Adapter(env) {
       async findById(id) {
         return await db.prepare('SELECT * FROM monitor_tasks WHERE id = ?').bind(id).first();
       },
+      async countByUrl(userId, url) {
+        const row = await db.prepare(
+          'SELECT COUNT(*) AS c FROM monitor_tasks WHERE user_id = ? AND url = ?'
+        ).bind(userId, url).first();
+        return row ? Number(row.c) : 0;
+      },
+      // AI 新建重复 URL 守卫：收据与业务 INSERT 共用同一谓词和参数。
+      aiCreateUrlGuard(userId, url) {
+        return {
+          sql: 'NOT EXISTS (SELECT 1 FROM monitor_tasks WHERE user_id = ? AND url = ?)',
+          params: [userId, url]
+        };
+      },
+      buildAiCreateStatement(userId, t, guard = null) {
+        const where = guard && guard.sql ? ` WHERE ${guard.sql}` : '';
+        return db.prepare(
+          `INSERT INTO monitor_tasks (user_id, name, url, return_type, channel_id, enabled, standalone)
+           SELECT ?, ?, ?, ?, ?, ?, 0${where}`
+        ).bind(
+          userId, t.name, t.url, t.return_type || 'text', t.channel_id || null,
+          t.enabled ? 1 : 0,
+          ...(guard && guard.params ? guard.params : [])
+        );
+      },
       async create(userId, t) {
         const res = await db.prepare(
           `INSERT INTO monitor_tasks (user_id, name, url, return_type, channel_id, enabled, standalone)
@@ -321,6 +386,40 @@ function createD1Adapter(env) {
           'SELECT * FROM monitor_logs WHERE task_id = ? ORDER BY id DESC LIMIT ?'
         ).bind(taskId, limit).all();
         return results || [];
+      },
+      // AI 时间窗聚合：只读取执行统计所需列，JOIN 当前任务以排除已删除任务的孤立日志。
+      // 0031 的 idx_monitor_logs_user_created 支撑 user_id + created_at 范围过滤。
+      async aiStats(userId, sinceUtc, taskId = null) {
+        const taskFilter = taskId === null || taskId === undefined ? '' : ' AND l.task_id = ?';
+        const params = [userId, sinceUtc];
+        if (taskFilter) params.push(taskId);
+        const { results } = await db.prepare(
+          `WITH scoped AS (
+             SELECT l.id, l.task_id, l.success, l.status, l.response_time, l.created_at
+             FROM monitor_logs l
+             JOIN monitor_tasks t ON t.id = l.task_id AND t.user_id = l.user_id
+             WHERE l.user_id = ? AND l.created_at >= ?${taskFilter}
+           ), ranked AS (
+             SELECT *, ROW_NUMBER() OVER (
+               PARTITION BY task_id ORDER BY created_at DESC, id DESC
+             ) AS rn
+             FROM scoped
+           )
+           SELECT task_id,
+             COUNT(*) AS run_count,
+             SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) AS success_count,
+             SUM(CASE WHEN success = 1 THEN 0 ELSE 1 END) AS failure_count,
+             AVG(CASE WHEN success = 1 AND response_time IS NOT NULL THEN response_time END) AS avg_response_ms,
+             MAX(CASE WHEN success = 1 AND response_time IS NOT NULL THEN response_time END) AS max_response_ms,
+             SUM(CASE WHEN success = 1 AND response_time IS NOT NULL THEN 1 ELSE 0 END) AS timed_success_count,
+             COALESCE(SUM(CASE WHEN success = 1 AND response_time IS NOT NULL
+               THEN response_time ELSE 0 END), 0) AS response_time_sum,
+             MAX(created_at) AS last_run_at,
+             MAX(CASE WHEN rn = 1 THEN status END) AS last_status
+           FROM ranked
+           GROUP BY task_id`
+        ).bind(...params).all();
+        return results || [];
       }
     },
 
@@ -342,6 +441,44 @@ function createD1Adapter(env) {
       },
       async findById(id) {
         return await db.prepare('SELECT * FROM funds WHERE id = ?').bind(id).first();
+      },
+      async countByCode(userId, code) {
+        const row = await db.prepare(
+          'SELECT COUNT(*) AS c FROM funds WHERE user_id = ? AND code = ?'
+        ).bind(userId, code).first();
+        return row ? Number(row.c) : 0;
+      },
+      // AI 新建重复 code 守卫：收据与业务 INSERT 共用同一谓词和参数。
+      aiCreateCodeGuard(userId, code) {
+        return {
+          sql: 'NOT EXISTS (SELECT 1 FROM funds WHERE user_id = ? AND code = ?)',
+          params: [userId, code]
+        };
+      },
+      buildAiCreateStatement(userId, f, guard = null) {
+        const where = guard && guard.sql ? ` WHERE ${guard.sql}` : '';
+        return db.prepare(
+          `INSERT INTO funds (user_id, code, name, shares, cost_nav)
+           SELECT ?, ?, ?, ?, ?${where}`
+        ).bind(
+          userId, f.code, f.name || '', f.shares, f.cost_nav,
+          ...(guard && guard.params ? guard.params : [])
+        );
+      },
+      // expected 旧值、归属和未封存同时约束收据与加仓 UPDATE。
+      aiBuyGuard(id, userId, expected) {
+        const where = 'id = ? AND user_id = ? AND archived = 0 AND shares = ? AND cost_nav = ?';
+        const params = [id, userId, expected.shares, expected.cost_nav];
+        return {
+          sql: where,
+          receiptSql: `EXISTS (SELECT 1 FROM funds WHERE ${where})`,
+          params
+        };
+      },
+      buildAiBuyStatement(id, shares, costNav, guard) {
+        return db.prepare(
+          `UPDATE funds SET shares = ?, cost_nav = ? WHERE ${guard.sql}`
+        ).bind(shares, costNav, ...guard.params);
       },
       async create(userId, f) {
         const res = await db.prepare(
@@ -414,6 +551,14 @@ function createD1Adapter(env) {
           'SELECT event_date, fund_name, action FROM fund_archive_events WHERE user_id=? ORDER BY event_date, id'
         ).bind(userId).all();
         return results || [];
+      },
+      // AI 只需要窗口内是否发生封存口径切换，不读取/外发事件中的基金名。
+      async hasArchiveEventsInRange(userId, startDate, endDate) {
+        const row = await db.prepare(
+          `SELECT 1 AS hit FROM fund_archive_events
+           WHERE user_id = ? AND event_date >= ? AND event_date <= ? LIMIT 1`
+        ).bind(userId, startDate, endDate).first();
+        return !!row;
       },
       async getReportConfig(userId) {
         return await db.prepare('SELECT * FROM fund_report_config WHERE user_id = ?').bind(userId).first();
@@ -588,6 +733,77 @@ function createD1Adapter(env) {
         return await db.prepare(
           'SELECT * FROM weight_records WHERE member_id=? AND record_date=?'
         ).bind(memberId, date).first();
+      },
+      async findActiveByName(userId, name) {
+        return await db.prepare(
+          'SELECT * FROM weight_members WHERE user_id=? AND name=? AND archived=0 LIMIT 1'
+        ).bind(userId, name).first();
+      },
+      // AI 新建/恢复成员：固定守卫同时用于收据 INSERT ... SELECT 与业务写入。
+      aiMemberCreateGuard(userId, name, forbidActive) {
+        let sql = 'NOT EXISTS (SELECT 1 FROM weight_members WHERE user_id=? AND name=? AND archived=1)';
+        const params = [userId, name];
+        if (forbidActive) {
+          sql += ' AND NOT EXISTS (SELECT 1 FROM weight_members WHERE user_id=? AND name=? AND archived=0)';
+          params.push(userId, name);
+        }
+        return { sql, params };
+      },
+      aiMemberRestoreGuard(id, userId, name) {
+        return {
+          sql: 'EXISTS (SELECT 1 FROM weight_members WHERE id=? AND user_id=? AND name=? AND archived=1)',
+          params: [id, userId, name]
+        };
+      },
+      buildAiMemberInsertStatement(userId, name, guard) {
+        return db.prepare(
+          `INSERT INTO weight_members (user_id, name, sort_order, is_self)
+           SELECT ?, ?, COALESCE((SELECT MAX(sort_order) FROM weight_members WHERE user_id=?), -1) + 1, 0
+           WHERE ${guard.sql}`
+        ).bind(userId, name, userId, ...guard.params);
+      },
+      buildAiMemberRestoreStatement(id, guard) {
+        return db.prepare(
+          `UPDATE weight_members SET archived=0 WHERE id=? AND ${guard.sql}`
+        ).bind(id, ...guard.params);
+      },
+      // 好友边不在可访问集合内；停用/归档成员也禁止 AI 写入。
+      aiRecordGuard({ mode, memberId, userId, recordId = null, date, expectedWeight = null, expectedNote = '' }) {
+        const accessSql = `EXISTS (
+          SELECT 1 FROM weight_members m
+           WHERE m.id=? AND m.archived=0 AND m.disabled=0
+             AND (m.user_id=? OR EXISTS (
+               SELECT 1 FROM weight_member_shares s WHERE s.member_id=m.id AND s.user_id=?
+             ))
+        )`;
+        const accessParams = [memberId, userId, userId];
+        if (mode === 'create') {
+          return {
+            sql: `${accessSql} AND NOT EXISTS (
+              SELECT 1 FROM weight_records WHERE member_id=? AND record_date=?
+            )`,
+            params: [...accessParams, memberId, date]
+          };
+        }
+        return {
+          sql: `${accessSql} AND EXISTS (
+            SELECT 1 FROM weight_records r
+             WHERE r.id=? AND r.member_id=? AND r.record_date=?
+               AND r.weight=? AND COALESCE(r.note, '')=?
+          )`,
+          params: [...accessParams, recordId, memberId, date, expectedWeight, expectedNote]
+        };
+      },
+      buildAiRecordInsertStatement({ memberId, ownerUid, weight, date, note }, guard) {
+        return db.prepare(
+          `INSERT INTO weight_records (member_id, user_id, weight, record_date, note)
+           SELECT ?, ?, ?, ?, ? WHERE ${guard.sql}`
+        ).bind(memberId, ownerUid, weight, date, note || '', ...guard.params);
+      },
+      buildAiRecordUpdateStatement({ recordId, weight, note }, guard) {
+        return db.prepare(
+          `UPDATE weight_records SET weight=?, note=? WHERE id=? AND ${guard.sql}`
+        ).bind(weight, note || '', recordId, ...guard.params);
       },
       async removeRecord(id, userId) {
         await db.prepare('DELETE FROM weight_records WHERE id=? AND user_id=?').bind(id, userId).run();
@@ -891,6 +1107,88 @@ function createD1Adapter(env) {
       async findRecordById(id) {
         return await db.prepare('SELECT * FROM wallet_records WHERE id = ?').bind(id).first();
       },
+      // AI 草稿只读取指定钱包/月份的记录，避免把整户明细带入目标选择
+      async listRecordsForMonth(walletId, userId, month) {
+        const { results } = await db.prepare(
+          `SELECT id, wallet_id, month, balance, principal, profit, created_at
+           FROM wallet_records WHERE wallet_id=? AND user_id=? AND month=? ORDER BY id`
+        ).bind(walletId, userId, month).all();
+        return results || [];
+      },
+      async countRecordsForMonth(walletId, userId, month) {
+        const row = await db.prepare(
+          'SELECT COUNT(*) AS count FROM wallet_records WHERE wallet_id=? AND user_id=? AND month=?'
+        ).bind(walletId, userId, month).first();
+        return Number(row && row.count) || 0;
+      },
+      // 同名同类型竞态守卫；allow_duplicate=true 时不使用此守卫
+      buildWalletDuplicateGuard(userId, type, name) {
+        return {
+          guardSql: 'NOT EXISTS (SELECT 1 FROM wallets WHERE user_id=? AND type=? AND name=?)',
+          guardParams: [userId, type, name]
+        };
+      },
+      buildCreateWalletStatement(w, guard = null) {
+        const columns = '(user_id, type, name, owner_name)';
+        const values = [w.user_id, w.type, w.name, w.owner_name || ''];
+        if (guard) {
+          return db.prepare(
+            `INSERT INTO wallets ${columns} SELECT ?, ?, ?, ? WHERE ${guard.guardSql}`
+          ).bind(...values, ...guard.guardParams);
+        }
+        return db.prepare(
+          `INSERT INTO wallets ${columns} VALUES (?, ?, ?, ?)`
+        ).bind(...values);
+      },
+      // 新增/追加共用：钱包仍属于 dc、未封存且类型未变，同月记录数必须仍等于草稿值
+      buildRecordCountGuard({ walletId, userId, month, expectedCount, walletType }) {
+        return {
+          guardSql: `EXISTS (
+            SELECT 1 FROM wallets w
+            WHERE w.id=? AND w.user_id=? AND w.archived=0 AND w.type=?
+          ) AND (
+            SELECT COUNT(*) FROM wallet_records r
+            WHERE r.wallet_id=? AND r.user_id=? AND r.month=?
+          ) = ?`,
+          guardParams: [walletId, userId, walletType, walletId, userId, month, expectedCount]
+        };
+      },
+      buildAddRecordStatement(r, guard) {
+        return db.prepare(
+          `INSERT INTO wallet_records (wallet_id, user_id, month, balance, principal, profit)
+           SELECT ?, ?, ?, ?, ?, ? WHERE ${guard.guardSql}`
+        ).bind(
+          r.wallet_id, r.user_id, r.month, r.balance || 0, r.principal || 0, r.profit || 0,
+          ...guard.guardParams
+        );
+      },
+      // 更正共用：记录、钱包归属与预期旧月份/金额/钱包类型全部匹配
+      buildRecordUpdateGuard({ id, userId, walletId, expected, walletType }) {
+        return {
+          guardSql: `EXISTS (
+            SELECT 1 FROM wallet_records r
+            JOIN wallets w ON w.id=r.wallet_id
+            WHERE r.id=? AND r.user_id=? AND r.wallet_id=?
+              AND r.month=? AND r.balance=? AND r.principal=? AND r.profit=?
+              AND w.user_id=? AND w.archived=0 AND w.type=?
+          )`,
+          guardParams: [
+            id, userId, walletId,
+            expected.month, expected.balance, expected.principal, expected.profit,
+            userId, walletType
+          ]
+        };
+      },
+      buildUpdateRecordAiStatement(id, userId, r, guard) {
+        return db.prepare(
+          `UPDATE wallet_records
+           SET month=?, balance=?, principal=?, profit=?, created_at=datetime('now')
+           WHERE id=? AND user_id=? AND ${guard.guardSql}`
+        ).bind(
+          r.month, r.balance || 0, r.principal || 0, r.profit || 0,
+          id, userId, ...guard.guardParams
+        );
+      },
       // 新增一条月度记录（同钱包同月允许多条）
       async addRecord(r) {
         const res = await db.prepare(
@@ -1090,6 +1388,18 @@ function createD1Adapter(env) {
       async findById(id) {
         return await db.prepare('SELECT * FROM todos WHERE id=?').bind(id).first();
       },
+      async findByClientRequestKey(requestKey) {
+        return await db.prepare(
+          'SELECT * FROM todos WHERE client_request_key=?'
+        ).bind(requestKey).first();
+      },
+      async createWithRequest(userId, t, requestKey, requestHash) {
+        return await this.create(userId, {
+          ...t,
+          client_request_key: requestKey,
+          client_request_hash: requestHash
+        });
+      },
       async create(userId, t) {
         // recurrence 是否允许由 API 层按模式(顶层旧模式 / child_due 模式下直接父允许的任意层级)校验, 此处只做归一
         const rec = t.recurrence || null;
@@ -1109,9 +1419,11 @@ function createD1Adapter(env) {
         // 未显式传入时兜底为归属人 userId(免密匿名添加显式传 NULL)
         const catId = t.shared_cat_id != null ? t.shared_cat_id : null;
         const createdBy = t.created_by !== undefined ? (t.created_by || null) : userId;
+        const requestKey = t.client_request_key || null;
+        const requestHash = t.client_request_hash || null;
         const res = await db.prepare(
-          'INSERT INTO todos (user_id, parent_id, title, priority, due_date, category, note, sort_order, child_due, recurrence, recur_interval, recur_nth, recur_weekday, shared_cat_id, created_by, alarm_minute) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM todos WHERE user_id = ? AND parent_id IS ?)), ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO todos (user_id, parent_id, title, priority, due_date, category, note, sort_order, child_due, recurrence, recur_interval, recur_nth, recur_weekday, shared_cat_id, created_by, alarm_minute, client_request_key, client_request_hash) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM todos WHERE user_id = ? AND parent_id IS ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(
           userId, parentId, t.title,
           t.priority != null ? t.priority : null,
@@ -1119,7 +1431,8 @@ function createD1Adapter(env) {
           t.sort_order != null ? t.sort_order : null,
           userId, parentId,
           childDue, rec, iv, nth, wd, catId, createdBy,
-          t.alarm_minute != null ? t.alarm_minute : null
+          t.alarm_minute != null ? t.alarm_minute : null,
+          requestKey, requestHash
         ).run();
         return res.meta.last_row_id;
       },
@@ -1918,6 +2231,43 @@ function createD1Adapter(env) {
           `DELETE FROM push_log WHERE ${where.join(' AND ')}`
         ).bind(...args).run();
         return res.meta ? (res.meta.changes || 0) : 0;
+      }
+    },
+
+    // ==================== AI 通用写请求收据 ====================
+    aiAction: {
+      async findByKey(requestKey) {
+        return await db.prepare(
+          'SELECT request_key, auth_uid, dc_uid, module, action, request_hash, created_at FROM ai_action_requests WHERE request_key = ?'
+        ).bind(requestKey).first();
+      },
+      /**
+       * 构造可与业务写入同 batch 的收据语句。
+       * guardSql 只能传模块内固定 SQL 谓词，用户值一律放 guardParams；收据与业务语句必须使用同一守卫。
+       * 默认普通 INSERT：并发同 request_key 的唯一键冲突会让整个 batch 回滚，调用方随后回查并比较 hash。
+       * ignoreConflict=true 仅用于预置/测试等不需要借冲突回滚业务事务的场景，严格 AI 写入不要使用。
+       */
+      buildInsertStatement(
+        { requestKey, authUid, dcUid, module, action, requestHash },
+        { guardSql = '', guardParams = [], ignoreConflict = false } = {}
+      ) {
+        const columns = '(request_key, auth_uid, dc_uid, module, action, request_hash)';
+        const values = [requestKey, authUid, dcUid, module, action, requestHash];
+        const conflict = ignoreConflict ? ' ON CONFLICT(request_key) DO NOTHING' : '';
+        if (guardSql) {
+          return db.prepare(`INSERT INTO ai_action_requests ${columns}
+            SELECT ?, ?, ?, ?, ?, ? WHERE ${guardSql}${conflict}`)
+            .bind(...values, ...guardParams);
+        }
+        return db.prepare(`INSERT INTO ai_action_requests ${columns}
+          VALUES (?, ?, ?, ?, ?, ?)${conflict}`)
+          .bind(...values);
+      },
+      async insertIgnore(args) {
+        return await this.buildInsertStatement(args, { ignoreConflict: true }).run();
+      },
+      async batch(statements) {
+        return await db.batch(statements);
       }
     },
 

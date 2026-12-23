@@ -12,6 +12,10 @@ import { requireDataContext } from './share.api.js';
 import { getFileStore } from '../storage/file-store.js';
 import { attachmentJson, saveFile, REF_KINDS, pruneRefFiles } from './file.api.js';
 import { countStats, reminderActionTargets, buildWidgetGroups, buildChartSeries, buildAnalysis, CHART_RANGES, normalizeNewTodoTitle } from '../services/todo.service.js';
+import { prepareAiWriteConfirmation, resolveAiProvider } from './ai.api.js';
+import { aiError, buildActionRequestHash, buildActionRequestKey, isAiError, normalizeClientRequestId } from '../services/ai-common.service.js';
+import { validateTodoDate, normalizeAiTitle, normalizeAiCategory, parsePositiveContextId } from '../services/ai-todo.service.js';
+import { normPriority, todoAccess, parentAllowsDate, accessibleParent, sharedCatAccess } from '../services/todo-write-rules.service.js';
 
 /** 取北京时区当天 YYYY-MM-DD */
 function todayCN() {
@@ -25,12 +29,6 @@ async function autoParentOn(storage, ownerUid) {
   return !u || u.todo_auto_parent !== 0;
 }
 
-/** 规范化优先级: null/空/非法 → null(无); 0 低 1 中 2 高 */
-function normPriority(v) {
-  if (v === null || v === undefined || v === '') return null;
-  const n = parseInt(v, 10);
-  return (n === 0 || n === 1 || n === 2) ? n : null;
-}
 /** 闹钟分钟：null/空→null；0-1439 整数→值；非法抛错 */
 function normAlarmMinute(v) {
   if (v === null || v === undefined || v === '') return null;
@@ -90,32 +88,6 @@ async function pruneTodoNotes(storage, env, todoId, content) {
 }
 
 /**
- * 校验 dc.uid 对任务行的访问权限（共享分类成员身份实时查 todo_shared_cat_members）。
- * 个人任务(shared_cat_id NULL)：须归属 dc.uid；共享分类任务：dc.uid 须为该分类成员。
- * @returns {Promise<{ownerUid:number, catId:number|null, role:string}|null>}
- *   ownerUid = 行 user_id（数据归属人，共享分类下恒为分类 owner）；存储写调用统一传它，
- *   存储层 user_id 双校验依然成立。成员真实身份由调用方记 created_by/done_by。
- */
-async function todoAccess(storage, dc, row) {
-  if (row.shared_cat_id != null) {
-    const m = await storage.sharedCat.findMember(row.shared_cat_id, dc.uid);
-    if (!m) return null;
-    return { ownerUid: row.user_id, catId: row.shared_cat_id, role: m.role };
-  }
-  if (row.user_id !== dc.uid) return null;
-  return { ownerUid: row.user_id, catId: null, role: 'owner' };
-}
-
-/**
- * 逐级门控：直接父任务是否允许该任务自设截止日期（及勾选自身的 child_due 开关）。
- * 顶层任务恒允许；非顶层须其【直接父】勾选了"子任务各自设置截止日期"。
- * 开关只管一级：被允许的节点若自己设日期而不勾选，它的下一级立即回到跟随态。
- */
-function parentAllowsDate(parentRow) {
-  return !parentRow || parentRow.child_due === 1;
-}
-
-/**
  * 从 body 抽出重复相关字段, 归一到统一形状
  * 返回 { recurrence, recur_interval, recur_nth, recur_weekday }
  * - allowRecur=false(旧模式子任务 / 新模式主任务 / 新模式非叶子子任务)一律清空
@@ -154,81 +126,168 @@ async function listTodos({ request, env }) {
   return json({ success: true, todos: rows, stats });
 }
 
+function isTodoRequestUniqueError(err) {
+  const message = err && err.message ? String(err.message) : '';
+  return /UNIQUE constraint failed:\s*todos\.client_request_key|ux_todos_client_request_key/i.test(message);
+}
+
 /** POST /api/todo  新建任务  body: { parent_id?, title, priority?, due_date?, category?, child_due? } */
 async function createTodo({ request, env }) {
-  const auth = await requireAuth(request, env);
-  if (auth instanceof Response) return auth;
+  const auth0 = await requireAuth(request, env);
+  if (auth0 instanceof Response) return auth0;
   const body = await request.json().catch(() => ({}));
-  const title = normalizeNewTodoTitle(body.title);
-  if (!title) return error('请填写任务标题');
+  const aiMode = Object.prototype.hasOwnProperty.call(body, 'client_request_id');
+  try {
+    let auth = auth0;
+    let storage;
+    let dc;
+    let requestKey = null;
+    let title;
 
-  const storage = getStorage(env);
-  const dc = await requireDataContext(storage, auth, 'todo', request);
-  if (dc instanceof Response) return dc;
-  let parentId = null;
-  let parentRow = null;
-  let parentAcc = null;
-  if (body.parent_id != null && body.parent_id !== '') {
-    parentId = parseInt(body.parent_id, 10);
-    parentRow = await storage.todo.findById(parentId);
-    if (!parentRow) return error('父任务不存在', 404);
-    // 个人父任务须归属本人; 共享分类父任务须是该目录成员(todoAccess 统一校验)
-    parentAcc = await todoAccess(storage, dc, parentRow);
-    if (!parentAcc) return error('父任务不存在', 404);
+    if (aiMode) {
+      // AI 确认不能沿用草稿时的权限、开关或 Key 状态；这里重新解析会话、dc、总开关和 vault。
+      const prepared = await prepareAiWriteConfirmation({ request, env, module: 'todo' });
+      if (prepared instanceof Response) return prepared;
+      await resolveAiProvider(prepared);
+      auth = prepared.auth;
+      storage = prepared.storage;
+      dc = prepared.dc;
+      const clientRequestId = normalizeClientRequestId(body.client_request_id);
+      requestKey = await buildActionRequestKey(auth.user_id, clientRequestId);
+      title = normalizeAiTitle(body.title);
+    } else {
+      // 旧客户端不传 client_request_id：标题顺序、字段归一和错误行为保持原样。
+      title = normalizeNewTodoTitle(body.title);
+      if (!title) return error('请填写任务标题');
+      storage = getStorage(env);
+      dc = await requireDataContext(storage, auth, 'todo', request);
+      if (dc instanceof Response) return dc;
+    }
+
+    let parentId = null;
+    let parentRow = null;
+    let parentAcc = null;
+    if (body.parent_id != null && body.parent_id !== '') {
+      parentId = aiMode
+        ? parsePositiveContextId(body.parent_id, '父任务')
+        : parseInt(body.parent_id, 10);
+      const parent = await accessibleParent(storage, dc, parentId);
+      if (!parent) return error('父任务不存在', 404);
+      parentRow = parent.row;
+      parentAcc = parent.access;
+    }
+
+    let requestedSharedCatId = null;
+    if (aiMode && body.shared_cat_id != null && body.shared_cat_id !== '') {
+      requestedSharedCatId = parsePositiveContextId(body.shared_cat_id, '共享分类');
+    }
+
+    // child_due 只允许旧手动顶层请求；AI 确认不能自行打开开关。
+    const childDue = !aiMode && parentId == null ? !!body.child_due : false;
+    const allowsOwnDate = parentAllowsDate(parentRow) && !childDue;
+    let dueDate = null;
+    if (allowsOwnDate) {
+      if (aiMode) dueDate = validateTodoDate(body.due_date);
+      else dueDate = (body.due_date || '').trim() || null;
+    }
+    // AI 不接受 note/recurrence/alarm/child_due，忽略这些写入字段而不是信任模型或页面篡改。
+    const recFields = aiMode
+      ? { recurrence: null, recur_interval: null, recur_nth: null, recur_weekday: null }
+      : readRecurFields(body, allowsOwnDate);
+    let alarmMinute = null;
+    if (!aiMode && allowsOwnDate && dueDate) {
+      try { alarmMinute = normAlarmMinute(body.alarm_minute); }
+      catch (e) { return error(e.message); }
+    }
+    const priority = allowsOwnDate ? normPriority(body.priority) : null;
+    let category = null;
+    if (allowsOwnDate) {
+      category = aiMode ? normalizeAiCategory(body.category) : ((body.category || '').trim() || null);
+    }
+
+    let catId = parentAcc ? parentAcc.catId : null;
+    let ownerUid = parentAcc ? parentAcc.ownerUid : dc.uid;
+    if (parentId == null && (aiMode ? requestedSharedCatId != null : body.shared_cat_id)) {
+      const cid = aiMode ? requestedSharedCatId : parseInt(body.shared_cat_id, 10);
+      const access = await sharedCatAccess(storage, dc, cid);
+      if (!access.cat) return error('共享分类不存在', 404);
+      if (!access.member) return error('你不是该共享分类成员', 403);
+      catId = cid;
+      ownerUid = access.cat.owner_user_id;
+    }
+    // 个人父任务下新建子任务时直接选共享分类：行仍归父任务主人，仅打分类标签。
+    else if (parentId != null && parentAcc && parentAcc.catId == null
+      && (aiMode ? requestedSharedCatId != null : body.shared_cat_id)) {
+      const cid = aiMode ? requestedSharedCatId : parseInt(body.shared_cat_id, 10);
+      const access = await sharedCatAccess(storage, dc, cid);
+      if (!access.cat) return error('共享分类不存在', 404);
+      if (!access.member) return error('你不是该共享分类成员', 403);
+      catId = cid;
+      ownerUid = parentRow.user_id;
+    }
+
+    const taskData = {
+      parent_id: parentId,
+      title,
+      priority,
+      due_date: dueDate,
+      category,
+      note: aiMode ? null : ((body.note || '').trim() || null),
+      child_due: childDue ? 1 : 0,
+      recurrence: recFields.recurrence,
+      recur_interval: recFields.recur_interval,
+      recur_nth: recFields.recur_nth,
+      recur_weekday: recFields.recur_weekday,
+      shared_cat_id: catId,
+      created_by: catId != null ? auth.user_id : dc.uid,
+      alarm_minute: alarmMinute
+    };
+
+    let requestHash = null;
+    const replayResponse = async existing => {
+      if (existing.client_request_hash !== requestHash) {
+        throw aiError('IDEMPOTENCY_CONFLICT', '同一请求标识对应不同的写入内容，请刷新后重试', 409);
+      }
+      const access = await todoAccess(storage, dc, existing);
+      if (!access) return error('任务不存在或无权访问', 404);
+      return json({ success: true, message: '任务已添加', id: existing.id, duplicated: true });
+    };
+
+    if (aiMode) {
+      requestHash = await buildActionRequestHash({
+        dcUid: dc.uid,
+        module: 'todo',
+        action: 'create',
+        target: { parent_id: parentId, shared_cat_id: catId },
+        fields: { ...taskData, owner_uid: ownerUid }
+      });
+      // 先查只是快速路径；真正的并发保证是部分唯一索引 + 插入冲突回查。
+      const existing = await storage.todo.findByClientRequestKey(requestKey);
+      if (existing) return await replayResponse(existing);
+    }
+
+    let id;
+    try {
+      id = aiMode
+        ? await storage.todo.createWithRequest(ownerUid, taskData, requestKey, requestHash)
+        : await storage.todo.create(ownerUid, taskData);
+    } catch (err) {
+      if (!aiMode || !isTodoRequestUniqueError(err)) throw err;
+      const raced = await storage.todo.findByClientRequestKey(requestKey);
+      if (!raced) throw err;
+      return await replayResponse(raced);
+    }
+    return json({ success: true, message: '任务已添加', id, ...(aiMode ? { duplicated: false } : {}) });
+  } catch (err) {
+    if (aiMode && isAiError(err)) {
+      return json(
+        { success: false, code: err.code, message: err.message },
+        err.status || 400,
+        err.headers || {}
+      );
+    }
+    throw err;
   }
-  // child_due 开关仅新建顶层主任务时由勾选框传入; 子任务建后通过编辑勾选(逐级门控)
-  const childDue = parentId == null ? !!body.child_due : false;
-  // 自设日期/重复: 顶层恒可(勾选 child_due 后自身清空); 子任务须直接父勾选
-  const allowsOwnDate = parentAllowsDate(parentRow) && !childDue;
-  const dueDate = allowsOwnDate ? ((body.due_date || '').trim() || null) : null;
-  // 重复: 允许自设日期即可设(任意层级; 带子女的重复任务完成时整树克隆到下一周期)
-  const recFields = readRecurFields(body, allowsOwnDate);
-  // 闹钟: 允许自设日期且日期非空才接受
-  let alarmMinute = null;
-  if (allowsOwnDate && dueDate) {
-    try { alarmMinute = normAlarmMinute(body.alarm_minute); }
-    catch (e) { return error(e.message); }
-  }
-  // 共享分类归属: 子任务继承父任务所在分类; 顶层任务可显式指定 shared_cat_id(在分类视图下新建)
-  // 行归属分类 owner(ownerUid), shared_cat_id 为分类 id, created_by 记真实操作人;
-  // 个人任务: 归属 dc.uid, shared_cat_id NULL, created_by=dc.uid
-  let catId = parentAcc ? parentAcc.catId : null;
-  let ownerUid = parentAcc ? parentAcc.ownerUid : dc.uid;
-  if (parentId == null && body.shared_cat_id) {
-    const cid = parseInt(body.shared_cat_id, 10);
-    const cat = await storage.sharedCat.findCatById(cid);
-    if (!cat) return error('共享分类不存在', 404);
-    const member = await storage.sharedCat.findMember(cid, dc.uid);
-    if (!member) return error('你不是该共享分类成员', 403);
-    catId = cid;
-    ownerUid = cat.owner_user_id;
-  }
-  // 个人父任务下【新建子任务】时直接选了共享分类：
-  // 行归属保持父任务(树主人, 不转分类 owner)，仅打 shared_cat_id；成员资格校验同顶层移入。
-  else if (parentId != null && parentAcc && parentAcc.catId == null && body.shared_cat_id) {
-    const cid = parseInt(body.shared_cat_id, 10);
-    const cat = await storage.sharedCat.findCatById(cid);
-    if (!cat) return error('共享分类不存在', 404);
-    if (!(await storage.sharedCat.findMember(cid, dc.uid))) return error('你不是该共享分类成员', 403);
-    catId = cid;
-    ownerUid = parentRow.user_id;
-  }
-  const id = await storage.todo.create(ownerUid, {
-    parent_id: parentId, title,
-    priority: allowsOwnDate ? normPriority(body.priority) : null,
-    due_date: dueDate,
-    category: allowsOwnDate ? ((body.category || '').trim() || null) : null,
-    note: (body.note || '').trim() || null,
-    child_due: childDue ? 1 : 0,
-    recurrence: recFields.recurrence,
-    recur_interval: recFields.recur_interval,
-    recur_nth: recFields.recur_nth,
-    recur_weekday: recFields.recur_weekday,
-    shared_cat_id: catId,
-    created_by: catId != null ? auth.user_id : dc.uid,
-    alarm_minute: alarmMinute
-  });
-  return json({ success: true, message: '任务已添加', id });
 }
 
 /** PUT /api/todo/:id  修改任务  body: { title, priority?, due_date?, category?, child_due?, shared_cat_id? }

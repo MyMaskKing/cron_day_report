@@ -9,6 +9,7 @@ import { requireAuth, requireAdmin } from '../auth/middleware.js';
 import { generateToken } from '../auth/password.js';
 import { resolveBaseUrl } from '../config.js';
 import { requireDataContext } from './share.api.js';
+import { confirmMemberCreate, confirmRecord, weightAiErrorResponse } from './ai-weight.api.js';
 
 /** 取北京时区当天 YYYY-MM-DD */
 function todayCN() {
@@ -58,6 +59,13 @@ async function createMember({ request, env }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (body.client_request_id !== undefined) {
+    try {
+      return await confirmMemberCreate({ request, env, body });
+    } catch (err) {
+      return weightAiErrorResponse(err);
+    }
+  }
   const name = (body.name || '').trim();
   if (!name) return error('请填写成员名称');
   const storage = getStorage(env);
@@ -224,6 +232,13 @@ async function addRecord({ request, env }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+  if (body.client_request_id !== undefined) {
+    try {
+      return await confirmRecord({ request, env, body });
+    } catch (err) {
+      return weightAiErrorResponse(err);
+    }
+  }
   const memberId = parseInt(body.member_id, 10);
   const weight = parseFloat(body.weight);
   if (isNaN(weight) || weight <= 0) return error('请填写有效体重');

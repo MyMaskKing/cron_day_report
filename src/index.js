@@ -89,6 +89,16 @@ import {
   listCatMembers, leaveSharedCat, kickCatMember, deleteSharedCat
 } from './api/todoSharedCat.api.js';
 import { parseOffset, fmtShort } from './services/time.service.js';
+import {
+  getAiSettings, putAiSettings, setAiEnabled, deleteAiKey,
+  getAiModels, testAiConnection, aiContext, aiDraft, aiAnalyze
+} from './api/ai.api.js';
+// 模块注册副作用：待办 context/draft/analyze 由 /api/ai/:module/* 统一分派
+import './api/ai-todo.api.js';
+import './api/ai-fund.api.js';
+import './api/ai-weight.api.js';
+import './api/ai-asset.api.js';
+import './api/ai-monitor.api.js';
 
 // Pages
 import {
@@ -146,6 +156,17 @@ router.post('/api/auth/motto-seen', markMottoSeen);
 router.get('/api/auth/setup-status', setupStatus);
 router.post('/api/auth/bootstrap', bootstrap);
 router.post('/api/public/quick-login/:kind/:token', quickLoginByToken);
+
+// --- 个人 BYOK AI 设置与模块助手（具体模块由 ai.api 注册表分发）---
+router.get('/api/ai/settings', getAiSettings);
+router.put('/api/ai/settings', putAiSettings);
+router.put('/api/ai/settings/enabled', setAiEnabled);
+router.delete('/api/ai/settings/key', deleteAiKey);
+router.post('/api/ai/settings/models', getAiModels);
+router.post('/api/ai/settings/test', testAiConnection);
+router.get('/api/ai/:module/context', aiContext);
+router.post('/api/ai/:module/draft', aiDraft);
+router.post('/api/ai/:module/analyze', aiAnalyze);
 
 // --- 超管用户管理 API ---
 router.get('/api/admin/users', listUsers);
@@ -566,6 +587,7 @@ async function handlePages(request, env) {
     user.tzOffset = parseOffset(await _storage.settings.get('tz_offset'));
     // 界面主题（账号级偏好）：服务端直出 data-theme 防首屏闪白；非法/缺失回退 light
     const _me = await _storage.users.findById(session.user_id);
+    user.aiEnabled = !session.impersonating && !!(_me && _me.ai_enabled);
     user.theme = (_me && ['light', 'dark', 'eye'].includes(_me.theme)) ? _me.theme : 'light';
     // 界面背景（账号级偏好）：服务端直出 data-bg，与主题同口径；非法/缺失回退默认空串
     user.bgTheme = (_me && BG_THEMES.includes(_me.todo_bg_theme)) ? _me.todo_bg_theme : '';

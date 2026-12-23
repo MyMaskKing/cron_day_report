@@ -30,3 +30,7 @@ binding = "KV"
 # 3) ADMIN_BOOTSTRAP_TOKEN（初始超管创建）、CRON_SECRET（/cron 手动触发保护）属密钥：
 #    Dashboard Variables and Secrets 中类型选 Secret（加密），或 wrangler secret put <名称>；
 #    切勿写入本文件。
+# 4) AI_CREDENTIAL_SECRET 是 AI Key 保险库主密钥（base64 编码的 32 字节随机值），必须按 Secret 配置：
+#    npx wrangler secret put AI_CREDENTIAL_SECRET
+#    服务商地址不做白名单限制，仅校验 URL 形式与协议，无需额外配置地址相关变量。
+#    主密钥不进 D1 备份；丢失或更换后，用户需重新录入各自的 AI Key。

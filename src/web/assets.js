@@ -876,6 +876,10 @@ window.addEventListener('pageshow', function(e){ if (e.persisted) _resetLoadingF
 // ===== 数据共享(家庭/团队): 按模块记住当前查看的数据源(空=我的数据, 否则=主人 uid) =====
 // 登录态业务请求自动带 X-Data-As 头; 公开免密路径(/api/public/...)与共享管理(/api/share)不带
 function dataShareModOf(path){
+  if (path.indexOf('/api/ai/fund')===0) return 'fund';
+  if (path.indexOf('/api/ai/weight')===0) return 'weight';
+  if (path.indexOf('/api/ai/asset')===0) return 'asset';
+  if (path.indexOf('/api/ai/todo')===0) return 'todo';
   if (path.indexOf('/api/fund')===0) return 'fund';
   if (path.indexOf('/api/weight')===0) return 'weight';
   if (path.indexOf('/api/asset')===0) return 'asset';
@@ -2096,6 +2100,8 @@ function consumeAppBackLayer() {
   // 2. alertModal 独立结果弹窗(动态创建的无 id .modal-mask; 静态遮罩是 #modalMask)
   var amOk = document.querySelector('.modal-mask.show .amOk');
   if (amOk) { amOk.click(); return true; }
+  // 2.1 全局 AI 原生对话框：位于待办抽屉之前，关闭只消费一层返回
+  if (window.__aiConsumeBack && window.__aiConsumeBack()) return true;
   // 3. 待办抽屉打开 → 关抽屉
   var drawer = document.getElementById('todoDrawer');
   if (drawer && drawer.classList.contains('open')) {
@@ -3259,9 +3265,9 @@ function openMarkdownViewer(title, md, opts) {
         gHead.parentNode.insertBefore(gBtn, gHead.nextSibling);
       }
     }
-    if (fullReport && fullReport.byTypeTotal) renderTypeTotal(fullReport.byTypeTotal);
+    if (typeof fullReport !== 'undefined' && fullReport && fullReport.byTypeTotal) renderTypeTotal(fullReport.byTypeTotal);
     var recordsSummaryNow = document.getElementById('asRecordsSummary');
-    if (recordsSummaryNow && fullRecords && fullRecords.length) recordsSummaryNow.textContent = fullRecords.length + ' 笔';
+    if (recordsSummaryNow && typeof fullRecords !== 'undefined' && fullRecords && fullRecords.length) recordsSummaryNow.textContent = fullRecords.length + ' 笔';
 
     // 定时任务 & 通知渠道：顶栏批量按钮收口
     setupTopbarMore('.mon-topbar__actions', ['runNow', 'chEnableAll', 'chDisableAll']);
@@ -4309,9 +4315,197 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
   } catch(err){ showMsg(msg, err.message, false); }
 });
 
-// 设置页分段 tab：账号 / 偏好 / 勉励 / 共享（复用 adm-tabs/adm-pane 样式，本页仅此一组）
+// ===== 个人 BYOK AI 设置：保存配置与启用分离，删除 Key 由后端联动停用 =====
 (function(){
-  var PANES = ['account', 'pref', 'motto', 'share', 'session'];
+  var root = document.querySelector('.adm-pane[data-pane="ai"]');
+  if (!root) return;
+  var form = document.getElementById('aiSettingsForm');
+  var protocolEl = document.getElementById('aiProtocol');
+  var baseEl = document.getElementById('aiBaseUrl');
+  var modelEl = document.getElementById('aiModel');
+  var keyEl = document.getElementById('aiApiKey');
+  var hintEl = document.getElementById('aiKeyHint');
+  var enabledEl = document.getElementById('aiEnabledToggle');
+  var statusEl = document.getElementById('aiSettingsStatus');
+  var saveBtn = document.getElementById('aiSaveBtn');
+  var deleteBtn = document.getElementById('aiDeleteKeyBtn');
+  var modelsBtn = document.getElementById('aiFetchModelsBtn');
+  var testBtn = document.getElementById('aiTestBtn');
+  var probeStatus = document.getElementById('aiProbeStatus');
+  var modelPicker = document.getElementById('aiModelPicker');
+  var modelSelect = document.getElementById('aiModelSelect');
+  var current = null;
+  var busy = false;
+
+  function setStatus(text, isError) {
+    statusEl.textContent = text || '';
+    statusEl.style.color = isError ? 'var(--danger)' : '';
+  }
+  function setProbeStatus(text, isError) {
+    probeStatus.textContent = text;
+    probeStatus.style.color = isError ? 'var(--danger)' : '';
+  }
+  function canProbe() {
+    return current && current.enabled && current.ready;
+  }
+  function setBusy(next) {
+    busy = next;
+    saveBtn.disabled = deleteBtn.disabled = enabledEl.disabled = protocolEl.disabled = busy;
+    modelsBtn.disabled = testBtn.disabled = modelSelect.disabled = busy || !canProbe();
+  }
+  function setModels(models) {
+    modelSelect.options.length = 1;
+    modelSelect.selectedIndex = 0;
+    models.forEach(function(id) {
+      var option = document.createElement('option');
+      option.value = id;
+      option.textContent = id;
+      modelSelect.appendChild(option);
+    });
+    modelPicker.hidden = !models.length;
+  }
+  function applySettings(s, fillForm) {
+    current = s || {};
+    if (fillForm) {
+      // 当前仅 openai_chat 一个可选项；服务端回读的未知协议不写进下拉，回落到默认项
+      protocolEl.value = 'openai_chat';
+      if (current.protocol) protocolEl.value = current.protocol;
+      baseEl.value = current.base_url || '';
+      modelEl.value = current.model || '';
+    }
+    enabledEl.checked = !!current.enabled;
+    if (current.enabled === false) {
+      if (window.__AI_SHELL__) window.__AI_SHELL__.enabled = false;
+      document.querySelectorAll('[data-ai-open]').forEach(function(btn){ btn.remove(); });
+      document.dispatchEvent(new CustomEvent('ai:disabled'));
+    }
+    hintEl.textContent = current.api_key_configured
+      ? ('（已配置' + (current.api_key_hint ? '，末四位 ' + current.api_key_hint : '') + '）')
+      : '（未配置）';
+    if (!current.vault_available) {
+      setStatus('服务器保险库不可用：未配置合法的 AI_CREDENTIAL_SECRET。此时仍可保存 Base URL/模型，但不能保存新 Key，也不能启用已有 Key。', true);
+    } else if (current.enabled) {
+      setStatus('AI 已启用。实际发往服务商的分析、草稿、获取模型和测试连接请求均计入限流；写入仍需逐次预览确认。', false);
+    } else if (current.ready) {
+      setStatus('服务地址、模型和 Key 已完整配置，可以启用；保存 Key 本身不会启用 AI。', false);
+    } else {
+      setStatus('配置尚未完整。请填写 Base URL、模型和 API Key；未启用时设置接口仍可使用，但所有模块 AI 请求都会被拒绝。', false);
+    }
+    setModels([]);
+    setProbeStatus(canProbe()
+      ? '获取模型和测试连接均使用已保存的配置，不使用未保存的修改。'
+      : '请先保存配置并启用 AI 后再获取模型或测试连接。', false);
+  }
+  async function load() {
+    setBusy(true);
+    try {
+      var d = await api('/api/ai/settings', { silent: true });
+      applySettings(d.settings, true);
+    } catch (err) {
+      setStatus(err.message || 'AI 设置读取失败', true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  form.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      var body = { protocol: protocolEl.value, base_url: baseEl.value, model: modelEl.value };
+      if (keyEl.value) body.api_key = keyEl.value;
+      var d = await api('/api/ai/settings', { method: 'PUT', body: body });
+      keyEl.value = '';
+      applySettings(d.settings, true);
+      showMsg(msg, 'AI 服务配置已保存', true);
+    } catch (err) {
+      showMsg(msg, err.message || 'AI 配置保存失败', false);
+      setStatus(err.message || 'AI 配置保存失败', true);
+    } finally {
+      setBusy(false);
+    }
+  });
+  enabledEl.addEventListener('change', async function() {
+    if (busy) { enabledEl.checked = !enabledEl.checked; return; }
+    var next = enabledEl.checked;
+    var prev = !next;
+    setBusy(true);
+    try {
+      var d = await api('/api/ai/settings/enabled', { method: 'PUT', body: { enabled: next } });
+      applySettings(d.settings, false);
+      showMsg(msg, next ? 'AI 已启用' : 'AI 已关闭', true);
+      if (next) showToast('AI 已启用，刷新页面后显示全局 AI 入口', true);
+      else showToast('AI 已关闭，当前页面的 AI 入口已隐藏', true);
+    } catch (err) {
+      enabledEl.checked = prev;
+      showMsg(msg, err.message || 'AI 开关保存失败', false);
+      setStatus(err.message || 'AI 开关保存失败', true);
+    } finally {
+      setBusy(false);
+    }
+  });
+  deleteBtn.addEventListener('click', function() {
+    if (busy) return;
+    async function doDelete() {
+      if (busy) return;
+      setBusy(true);
+      try {
+        var d = await api('/api/ai/settings/key', { method: 'DELETE' });
+        keyEl.value = '';
+        applySettings(d.settings, false);
+        showMsg(msg, 'API Key 已删除，AI 已关闭；Base URL 和模型已保留', true);
+      } catch (err) {
+        showMsg(msg, err.message || 'Key 删除失败', false);
+      } finally {
+        setBusy(false);
+      }
+    }
+    if (current && current.api_key_configured) {
+      confirmModal('删除 AI Key', '删除后 AI 会立即关闭，需要重新填写 Key 才能启用。确定删除？', doDelete);
+    } else {
+      doDelete();
+    }
+  });
+  async function runProbe(kind, pending, failure, render) {
+    if (busy || !canProbe()) return;
+    setBusy(true);
+    setProbeStatus(pending, false);
+    try {
+      var d = await api('/api/ai/settings/' + kind, { method: 'POST', silent: true });
+      render(d);
+    } catch (err) {
+      setProbeStatus(failure + '：' + (err.message || '请稍后再试'), true);
+    } finally {
+      // 公共 api() 在响应结束后还保留 100 ms 防重；等它释放后再允许主动重试。
+      setTimeout(function() { setBusy(false); }, 100);
+    }
+  }
+  modelsBtn.addEventListener('click', function() {
+    runProbe('models', '正在获取模型…', '获取模型失败', function(d) {
+      var models = d.models;
+      setModels(models);
+      setProbeStatus(models.length
+        ? '已获取 ' + models.length + ' 个模型' + (d.truncated ? '（仅显示前 ' + models.length + ' 个）' : '') + '。'
+        : '服务商未返回可用模型，请手动输入模型名称。', false);
+    });
+  });
+  modelSelect.addEventListener('change', function() {
+    if (busy || !canProbe() || !modelSelect.value) return;
+    modelEl.value = modelSelect.value;
+    modelSelect.selectedIndex = 0;
+    setProbeStatus('已填入模型名称，请保存服务配置后生效。', false);
+  });
+  testBtn.addEventListener('click', function() {
+    runProbe('test', '正在测试连接…', '测试连接失败', function(d) {
+      setProbeStatus('连接成功（模型 ' + d.model + '，耗时 ' + d.latency_ms + ' ms）', false);
+    });
+  });
+  load();
+})();
+
+// 设置页分段 tab：账号 / 偏好 / AI / 勉励 / 共享（复用 adm-tabs/adm-pane 样式，本页仅此一组）
+(function(){
+  var PANES = ['account', 'pref', 'ai', 'motto', 'share', 'session'];
   function show(name, writeHash){
     document.querySelectorAll('.adm-tab').forEach(function(t){
       t.classList.toggle('is-on', t.dataset.pane === name);
@@ -6129,6 +6323,526 @@ if (mpSend) mpSend.addEventListener('click', async function(){
   try { await loadChannels(); await loadTasks(); await loadMonitorPush(); }
   catch(e){ if (String(e.message).indexOf('登录')>=0) navTo('/login'); else alertModal(e.message, {ok:false}); }
 })();
+
+// ============ 全局 AI：监控时间窗、本地 URL 输入与新建草稿确认 ============
+(function(){
+  function aiNode(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  }
+  function setHidden(el, hidden) {
+    if (el && el.hidden !== hidden) el.hidden = hidden;
+  }
+
+  // 公共壳没有模块专属时间窗/独立 URL 控件；仅在 monitor 请求前补这两个白名单字段。
+  function ensureComposerControls() {
+    var moduleSelect = document.getElementById('aiModule');
+    var target = document.getElementById('aiTarget');
+    if (!moduleSelect || !target || !target.parentNode) return null;
+    var row = target.parentNode;
+    var days = document.getElementById('aiMonitorDays');
+    if (!days) {
+      days = document.createElement('select');
+      days.id = 'aiMonitorDays';
+      days.setAttribute('aria-label', '监控分析时间窗');
+      var d30 = document.createElement('option');
+      d30.value = '30'; d30.textContent = '最近 30 天';
+      var d7 = document.createElement('option');
+      d7.value = '7'; d7.textContent = '最近 7 天';
+      days.appendChild(d30); days.appendChild(d7);
+      days.value = '30';
+      row.appendChild(days);
+    }
+    var url = document.getElementById('aiMonitorUrl');
+    if (!url) {
+      url = document.createElement('input');
+      url.id = 'aiMonitorUrl';
+      url.type = 'url';
+      url.maxLength = 2000;
+      url.autocomplete = 'off';
+      url.spellcheck = false;
+      url.placeholder = '新建监控 URL（也可写在上方描述中，不会发送给 AI）';
+      url.setAttribute('aria-label', '新建监控 URL');
+      url.style.flex = '1 1 230px';
+      url.style.minWidth = '170px';
+      url.style.margin = '0';
+      url.style.padding = '6px 9px';
+      url.style.fontSize = '12px';
+      row.appendChild(url);
+    }
+    function sync() {
+      var active = moduleSelect.value === 'monitor';
+      setHidden(days, !active);
+      setHidden(url, !active);
+    }
+    sync();
+    return { days: days, url: url, sync: sync };
+  }
+
+  function wrapMonitorFetch() {
+    if (window.__monitorAiFetchWrapped || typeof window.fetch !== 'function') return;
+    var nativeFetch = window.fetch;
+    window.__monitorAiFetchWrapped = true;
+    window.fetch = function(input, init) {
+      try {
+        var rawUrl = typeof input === 'string' ? input : ((input && input.url) || '');
+        if (rawUrl.indexOf('/api/ai/monitor/') >= 0 && init && init.method === 'POST'
+            && typeof init.body === 'string') {
+          var body = JSON.parse(init.body);
+          var controls = ensureComposerControls();
+          if (rawUrl.indexOf('/analyze') >= 0 && controls) {
+            body.days = Number(controls.days.value || 30);
+          } else if (rawUrl.indexOf('/draft') >= 0) {
+            if (controls && controls.url.value.trim()) body.url = controls.url.value.trim();
+            var channel = document.getElementById('aiChannel');
+            if (channel && channel.value) {
+              body.channel_id = /^[0-9]+$/.test(channel.value) ? Number(channel.value) : channel.value;
+            }
+          }
+          init = Object.assign({}, init, { body: JSON.stringify(body) });
+        }
+      } catch (e) {
+        // 解析失败时保持原请求，由公共 API 返回受控输入错误。
+      }
+      return nativeFetch.call(window, input, init);
+    };
+  }
+
+  document.addEventListener('input', function(e) {
+    if (!e.target || e.target.id !== 'aiInput') return;
+    var controls = ensureComposerControls();
+    if (!controls) return;
+    var text = e.target.value || '';
+    if (text.indexOf('7天') >= 0 || text.indexOf('7 天') >= 0 || text.indexOf('一周') >= 0) {
+      controls.days.value = '7';
+    } else if (text.indexOf('30天') >= 0 || text.indexOf('30 天') >= 0 || text.indexOf('一个月') >= 0) {
+      controls.days.value = '30';
+    }
+  }, true);
+  document.addEventListener('change', function(e) {
+    if (e.target && (e.target.id === 'aiModule' || e.target.id === 'aiAction')) {
+      setTimeout(function(){ var controls = ensureComposerControls(); if (controls) controls.sync(); }, 0);
+    }
+  }, true);
+
+  // 公共路由把泛称“任务”优先识别为待办；在已明确选择监控且没有其他模块实体词时，
+  // 提交前把该泛称展开为“监控”，避免“分析这个任务/新建监控任务”被误切到待办。
+  function normalizeMonitorWordingForRouting() {
+    var moduleSelect = document.getElementById('aiModule');
+    var input = document.getElementById('aiInput');
+    if (!moduleSelect || moduleSelect.value !== 'monitor' || !input) return;
+    var text = input.value || '';
+    if (text.indexOf('任务') < 0 || /待办|子任务|清单|基金|持仓|净值|体重|成员|资产|钱包|负债/.test(text)) return;
+    input.value = text.replace(/监控任务/g, '监控').replace(/任务/g, '监控');
+  }
+  document.addEventListener('keydown', function(e) {
+    if (e.target && e.target.id === 'aiInput' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      normalizeMonitorWordingForRouting();
+    }
+  }, true);
+  document.addEventListener('click', function(e) {
+    var submit = e.target && e.target.closest ? e.target.closest('#aiAnalyzeBtn,#aiDraftBtn') : null;
+    if (submit) normalizeMonitorWordingForRouting();
+    var btn = e.target && e.target.closest ? e.target.closest('[data-ai-open]') : null;
+    if (btn) setTimeout(function(){ var controls = ensureComposerControls(); if (controls) controls.sync(); }, 30);
+  }, true);
+
+  function metricRate(value) {
+    return value === null || value === undefined ? '暂无检查数据' : value + '%';
+  }
+  function metricMs(value) {
+    return value === null || value === undefined ? '—' : value + ' ms';
+  }
+  function decorateAnalysisMetrics() {
+    var list = document.querySelectorAll('details.ai-metrics:not([data-monitor-metrics])');
+    Array.prototype.forEach.call(list, function(details) {
+      var pre = details.querySelector('pre');
+      if (!pre) return;
+      var data;
+      try { data = JSON.parse(pre.textContent || '{}'); } catch (e) { return; }
+      if (!data || !data.totals || !Array.isArray(data.tasks)) return;
+      details.setAttribute('data-monitor-metrics', '1');
+      var totals = data.totals;
+      var summary = details.querySelector('summary');
+      if (summary) {
+        summary.textContent = '查看任务指标与统计范围（执行 ' + (totals.runCount || 0)
+          + ' · 失败 ' + (totals.failureCount || 0) + '）';
+      }
+      while (details.firstChild) details.removeChild(details.firstChild);
+      var head = aiNode('summary', '', '任务指标与统计范围（执行 ' + (totals.runCount || 0)
+        + ' · 失败 ' + (totals.failureCount || 0) + '）');
+      details.appendChild(head);
+      details.appendChild(aiNode('div', 'ai-analysis-summary',
+        '执行 ' + (totals.runCount || 0) + ' · 成功 ' + (totals.successCount || 0)
+        + ' · 失败 ' + (totals.failureCount || 0) + ' · 成功率 ' + metricRate(totals.successRate)
+        + ' · 平均耗时 ' + metricMs(totals.avgResponseMs)
+        + ' · 最大耗时 ' + metricMs(totals.maxResponseMs)
+        + (totals.noDataTaskCount ? ' · 无日志任务 ' + totals.noDataTaskCount : '')));
+      var scroll = document.createElement('div');
+      scroll.style.overflowX = 'auto';
+      scroll.style.maxWidth = '100%';
+      var table = document.createElement('table');
+      table.style.width = '100%';
+      table.style.minWidth = '560px';
+      table.style.borderCollapse = 'collapse';
+      table.style.fontSize = '12px';
+      var thead = document.createElement('thead');
+      var headRow = document.createElement('tr');
+      ['任务', '执行', '成功/失败', '成功率', '平均/最大耗时', '最后状态'].forEach(function(label) {
+        var th = aiNode('th', '', label);
+        th.style.textAlign = 'left';
+        th.style.padding = '6px 8px';
+        th.style.borderBottom = '1px solid var(--border)';
+        th.style.color = 'var(--muted)';
+        headRow.appendChild(th);
+      });
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+      var tbody = document.createElement('tbody');
+      data.tasks.forEach(function(task) {
+        var tr = document.createElement('tr');
+        var name = (task.alias || '监控') + (task.enabled === false ? '（停用）' : '');
+        var cells = [
+          name, String(task.runCount || 0),
+          String(task.successCount || 0) + ' / ' + String(task.failureCount || 0),
+          metricRate(task.successRate),
+          metricMs(task.avgResponseMs) + ' / ' + metricMs(task.maxResponseMs),
+          task.lastHttpStatus === null || task.lastHttpStatus === undefined ? '—' : String(task.lastHttpStatus)
+        ];
+        cells.forEach(function(text, index) {
+          var td = aiNode('td', '', text);
+          td.style.padding = '6px 8px';
+          td.style.borderBottom = '1px solid var(--border)';
+          if (index === 3 && task.runCount > 0 && task.failureCount > 0) td.style.color = 'var(--danger)';
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      scroll.appendChild(table);
+      details.appendChild(scroll);
+      if (data.truncated) {
+        details.appendChild(aiNode('div', 'ai-warning',
+          '模型快照仅含部分优先任务；此表保留本次范围内全部 ' + data.tasks.length + ' 个任务。'));
+      }
+    });
+  }
+  var observer = new MutationObserver(function() {
+    var controls = ensureComposerControls();
+    if (controls) controls.sync();
+    decorateAnalysisMetrics();
+  });
+  observer.observe(document.documentElement, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']
+  });
+  wrapMonitorFetch();
+
+  var monitorAdapter = {
+    renderDraft: function(msg, data, helpers) {
+      var draft = Object.assign({}, data.draft || {});
+      var requestId = data.request_id;
+      var oldDl = msg.querySelector('.ai-draft-grid');
+      if (oldDl) oldDl.remove();
+      var oldWarnings = msg.querySelectorAll('.ai-warning');
+      Array.prototype.forEach.call(oldWarnings, function(el) {
+        if (el.textContent.indexOf('还缺少：') === 0) el.remove();
+      });
+
+      var state = {
+        name: draft.name || '',
+        url: draft.url || '',
+        return_type: draft.return_type === 'html' ? 'html' : 'text',
+        channel_id: draft.channel_id == null ? '' : String(draft.channel_id),
+        enabled: draft.enabled === true,
+        allow_duplicate: false
+      };
+      var inputs = {};
+      var submitted = null;
+      var busy = false;
+      var dead = false;
+      var confirmed = false;
+      var duplicateRequired = !!(data.duplicate && data.duplicate.count);
+
+      var box = aiNode('div', 'ai-monitor-draft');
+      box.appendChild(aiNode('div', 'ai-analysis-summary', '请核对名称与完整 URL；确认前不会写入或探测网站。'));
+      var fieldsBox = aiNode('div', '');
+      box.appendChild(fieldsBox);
+
+      function addInput(key, labelText, kind) {
+        var label = aiNode('label', '', labelText);
+        label.style.display = 'block';
+        label.style.marginTop = '9px';
+        var input;
+        if (kind === 'textarea') {
+          input = document.createElement('textarea');
+          input.rows = 2;
+          input.style.minHeight = '54px';
+          input.style.resize = 'vertical';
+          input.style.overflowWrap = 'anywhere';
+        } else {
+          input = document.createElement('input');
+          input.type = kind || 'text';
+        }
+        input.value = state[key];
+        input.required = true;
+        if (key === 'name') input.maxLength = 80;
+        if (key === 'url') {
+          input.maxLength = 2000;
+          input.autocomplete = 'off';
+          input.spellcheck = false;
+        }
+        input.addEventListener('input', function() {
+          state[key] = input.value;
+          if (key === 'url') validateUrl();
+          updateConfirm();
+        });
+        input.addEventListener('change', function() {
+          state[key] = input.value;
+          if (key === 'url') validateUrl();
+          updateConfirm();
+        });
+        label.appendChild(input);
+        fieldsBox.appendChild(label);
+        inputs[key] = input;
+        return input;
+      }
+      function validateUrl() {
+        var input = inputs.url;
+        if (!input) return true;
+        var value = input.value.trim();
+        var valid = value.length > 0
+          && (value.indexOf('http://') === 0 || value.indexOf('https://') === 0);
+        if (valid) {
+          try { new URL(value); } catch (e) { valid = false; }
+        }
+        input.setCustomValidity(valid ? '' : '请输入以 http:// 或 https:// 开头的合法 URL');
+        return valid;
+      }
+
+      addInput('name', '任务名称（1–80 字符，可修改）', 'text');
+      addInput('url', '完整 URL（仅在本地确认，不发送给模型）', 'textarea');
+
+      var typeLabel = aiNode('label', '', '返回格式');
+      typeLabel.style.display = 'block';
+      typeLabel.style.marginTop = '9px';
+      var typeSelect = document.createElement('select');
+      [['text', 'text'], ['html', 'html']].forEach(function(pair) {
+        var opt = document.createElement('option');
+        opt.value = pair[0]; opt.textContent = pair[1];
+        typeSelect.appendChild(opt);
+      });
+      typeSelect.value = state.return_type;
+      typeSelect.addEventListener('change', function() {
+        state.return_type = typeSelect.value;
+        updateConfirm();
+      });
+      typeLabel.appendChild(typeSelect);
+      fieldsBox.appendChild(typeLabel);
+      inputs.return_type = typeSelect;
+
+      var channelLabel = aiNode('label', '', '通知渠道（仅可选本人渠道）');
+      channelLabel.style.display = 'block';
+      channelLabel.style.marginTop = '9px';
+      var channelSelect = document.createElement('select');
+      var noChannel = document.createElement('option');
+      noChannel.value = ''; noChannel.textContent = '不绑定通知渠道';
+      channelSelect.appendChild(noChannel);
+      var channelItems = Array.isArray(data.channels) && data.channels.length
+        ? data.channels
+        : (typeof channels !== 'undefined' ? channels : []);
+      channelItems.forEach(function(channel) {
+        if (!channel) return;
+        var opt = document.createElement('option');
+        opt.value = String(channel.id);
+        opt.textContent = String(channel.name || ('渠道 ' + channel.id));
+        channelSelect.appendChild(opt);
+      });
+      channelSelect.value = state.channel_id;
+      channelSelect.addEventListener('change', function() {
+        state.channel_id = channelSelect.value;
+        updateConfirm();
+      });
+      channelLabel.appendChild(channelSelect);
+      fieldsBox.appendChild(channelLabel);
+      inputs.channel_id = channelSelect;
+
+      var enabledLabel = document.createElement('label');
+      enabledLabel.style.display = 'inline-flex';
+      enabledLabel.style.alignItems = 'center';
+      enabledLabel.style.gap = '7px';
+      enabledLabel.style.marginTop = '10px';
+      var enabledCheck = document.createElement('input');
+      enabledCheck.type = 'checkbox';
+      enabledCheck.style.width = 'auto';
+      enabledCheck.checked = false;
+      enabledLabel.appendChild(enabledCheck);
+      enabledLabel.appendChild(document.createTextNode('创建后启用定时监控（默认暂停；不会立即探测）'));
+      enabledCheck.addEventListener('change', function() {
+        state.enabled = enabledCheck.checked;
+      });
+      fieldsBox.appendChild(enabledLabel);
+      inputs.enabled = enabledCheck;
+
+      var duplicateWrap = aiNode('div', 'ai-warning');
+      duplicateWrap.style.display = duplicateRequired ? '' : 'none';
+      var duplicateLabel = document.createElement('label');
+      duplicateLabel.style.display = 'inline-flex';
+      duplicateLabel.style.alignItems = 'center';
+      duplicateLabel.style.gap = '7px';
+      var duplicateCheck = document.createElement('input');
+      duplicateCheck.type = 'checkbox';
+      duplicateCheck.style.width = 'auto';
+      duplicateCheck.checked = false;
+      duplicateLabel.appendChild(duplicateCheck);
+      duplicateLabel.appendChild(document.createTextNode('该 URL 已有任务，我已知晓并仍要再创建一个'));
+      duplicateWrap.appendChild(duplicateLabel);
+      box.appendChild(duplicateWrap);
+      inputs.allow_duplicate = duplicateCheck;
+      duplicateCheck.addEventListener('change', updateConfirm);
+
+      box.appendChild(aiNode('div', 'ai-disclaimer',
+        '不会立即执行探测。启用后，现有调度会按既有规则访问该 URL；AI 不会修改通知、启停其他任务或执行删除。'));
+      var status = aiNode('div', 'ai-context-status');
+      status.hidden = true;
+      box.appendChild(status);
+
+      var actions = aiNode('div', 'ai-draft-actions');
+      var confirmBtn = aiNode('button', 'btn', '确认创建');
+      confirmBtn.type = 'button';
+      var cancelBtn = aiNode('button', 'btn gray', '取消');
+      cancelBtn.type = 'button';
+      actions.appendChild(confirmBtn);
+      actions.appendChild(cancelBtn);
+      box.appendChild(actions);
+      msg.appendChild(box);
+
+      function setStatus(text, isError) {
+        status.hidden = !text;
+        status.textContent = text || '';
+        status.classList.toggle('is-error', !!isError);
+      }
+      function fieldsValid() {
+        if (!inputs.name.checkValidity() || !inputs.url.checkValidity()) return false;
+        if (!inputs.name.value.trim()) return false;
+        if (duplicateRequired && !duplicateCheck.checked) return false;
+        return true;
+      }
+      function updateConfirm() {
+        confirmBtn.disabled = busy || dead || confirmed || (!submitted && !fieldsValid());
+      }
+      function setLocked(locked) {
+        Object.keys(inputs).forEach(function(key) { inputs[key].disabled = locked; });
+        confirmBtn.disabled = locked;
+      }
+      function unlockForCorrection(showDuplicate) {
+        submitted = null;
+        busy = false;
+        if (showDuplicate) {
+          duplicateRequired = true;
+          duplicateWrap.style.display = '';
+        }
+        setLocked(false);
+        updateConfirm();
+      }
+      function buildPayload() {
+        return {
+          client_request_id: requestId,
+          name: inputs.name.value.trim(),
+          url: inputs.url.value.trim(),
+          return_type: typeSelect.value,
+          channel_id: channelSelect.value ? Number(channelSelect.value) : null,
+          enabled: enabledCheck.checked,
+          standalone: false,
+          allow_duplicate: duplicateCheck.checked
+        };
+      }
+
+      cancelBtn.addEventListener('click', function() {
+        if (window.AiAssistant && typeof window.AiAssistant.close === 'function') window.AiAssistant.close();
+      });
+      confirmBtn.addEventListener('click', async function() {
+        if (busy || dead || confirmed) return;
+        if (!submitted) {
+          validateUrl();
+          if (!fieldsValid()) {
+            if (!inputs.name.checkValidity()) inputs.name.reportValidity();
+            else if (!inputs.url.checkValidity()) inputs.url.reportValidity();
+            else if (duplicateRequired && !duplicateCheck.checked) duplicateCheck.focus();
+            return;
+          }
+          submitted = JSON.stringify(buildPayload());
+        }
+        var payload;
+        try { payload = JSON.parse(submitted); } catch (e) { return; }
+        busy = true;
+        setStatus('正在确认创建，请勿重复提交…', false);
+        setLocked(true);
+        try {
+          var res = await fetch('/api/monitor/tasks', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload)
+          });
+          var result = {};
+          try { result = await res.json(); } catch (e2) {}
+          if (!res.ok || result.success === false) {
+            var err = new Error(result.message || ('确认失败（' + res.status + '）'));
+            err.code = result.code || '';
+            err.status = res.status;
+            throw err;
+          }
+          confirmed = true;
+          busy = false;
+          confirmBtn.textContent = result.duplicated ? '已处理，未重复创建' : '创建成功';
+          setStatus(result.duplicated ? '同一请求已成功处理，本次没有重复写入。' : '监控已创建，任务列表正在刷新。', false);
+          helpers.announce(result.duplicated ? '该请求已处理，未重复创建' : '监控创建成功，正在刷新');
+          updateConfirm();
+          helpers.refresh();
+        } catch (err) {
+          busy = false;
+          var code = err && err.code || '';
+          setStatus((err && err.message) || '网络异常，未确认是否写入；请使用同一请求重试，不要修改正文。', true);
+          helpers.announce((err && err.message) || '写入响应异常，可重试同一请求', true);
+          if (code === 'MONITOR_URL_EXISTS') {
+            unlockForCorrection(true);
+          } else if (err && err.status === 400) {
+            unlockForCorrection(false);
+          } else if (code === 'IDEMPOTENCY_CONFLICT') {
+            dead = true;
+            confirmBtn.textContent = '请重新生成草稿';
+            updateConfirm();
+          } else {
+            // 响应丢失/5xx/AI 门禁异常：保留同一 request ID 与同一正文，允许原样重试。
+            setLocked(true);
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = '使用同一请求重试';
+          }
+        }
+      });
+
+      validateUrl();
+      updateConfirm();
+    }
+  };
+
+  if (window.AiAssistant && typeof window.AiAssistant.registerModule === 'function') {
+    window.AiAssistant.registerModule('monitor', monitorAdapter);
+  } else {
+    window.__AI_MODULE_ADAPTERS__ = window.__AI_MODULE_ADAPTERS__ || [];
+    window.__AI_MODULE_ADAPTERS__.push({ module: 'monitor', adapter: monitorAdapter });
+  }
+  document.addEventListener('ai:data-changed', function(e) {
+    if (!e.detail || e.detail.module !== 'monitor') return;
+    if (typeof loadTasks === 'function') {
+      loadTasks().catch(function(err) {
+        if (String(err && err.message).indexOf('登录') >= 0) navTo('/login');
+      });
+    }
+  });
+})();
 `;
 
 // 通知渠道管理 JS（独立页）
@@ -7356,6 +8070,384 @@ function initStrategyPanel(){
   });
   _stratBindDrag();
 }
+
+// ============ 全局 AI：基金草稿编辑与严格确认（仅本模块适配器）============
+(function(){
+  function aiNode(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  }
+  function roundAi(n, digits) {
+    var p = Math.pow(10, digits);
+    return Math.round((n + Number.EPSILON) * p) / p;
+  }
+
+  var fundAdapter = {
+    renderDraft: function(msg, data, helpers) {
+      var draft = Object.assign({}, data.draft || {});
+      var action = data.action;
+      var requestId = data.request_id;
+      var oldDl = msg.querySelector('.ai-draft-grid');
+      if (oldDl) oldDl.remove();
+      var oldMissing = msg.querySelectorAll('.ai-warning');
+      Array.prototype.forEach.call(oldMissing, function(el){
+        if (el.textContent.indexOf('还缺少：') === 0) el.remove();
+      });
+
+      var state = {
+        mode: draft.mode === 'amount' ? 'amount' : 'shares',
+        code: draft.code || '',
+        name: draft.name || '',
+        amount: draft.amount == null ? '' : draft.amount,
+        buyNav: draft.buyNav == null ? '' : draft.buyNav,
+        buyDate: draft.buyDate || '',
+        shares: draft.shares == null ? '' : draft.shares,
+        cost_nav: draft.cost_nav == null ? '' : draft.cost_nav
+      };
+      var inputs = {};
+      var submitted = null;
+      var dead = false;
+      var busy = false;
+      var confirmed = false;
+
+      var box = aiNode('div', 'ai-fund-draft');
+      var targetText = '';
+      if (action === 'buy' && data.target) {
+        targetText = '加仓目标：' + (data.target.name || data.target.code) + '（' + data.target.code + '）';
+      }
+      if (targetText) box.appendChild(aiNode('div', 'ai-analysis-summary', targetText));
+
+      var modeRow = null;
+      var modeSelect = null;
+      if (action === 'create') {
+        modeRow = aiNode('label', '', '建仓方式');
+        modeSelect = document.createElement('select');
+        [['shares', '按份额建仓'], ['amount', '按金额买入']].forEach(function(pair){
+          var opt = document.createElement('option');
+          opt.value = pair[0];
+          opt.textContent = pair[1];
+          modeSelect.appendChild(opt);
+        });
+        modeSelect.value = state.mode;
+        modeRow.appendChild(modeSelect);
+        box.appendChild(modeRow);
+      }
+
+      var fieldsBox = aiNode('div', '');
+      box.appendChild(fieldsBox);
+      var duplicateCheck = null;
+      if (action === 'create' && data.duplicate && data.duplicate.count) {
+        var dupWrap = aiNode('div', 'ai-warning');
+        duplicateCheck = document.createElement('input');
+        duplicateCheck.type = 'checkbox';
+        duplicateCheck.id = 'aiFundAllowDuplicate';
+        var dupLabel = document.createElement('label');
+        dupLabel.htmlFor = duplicateCheck.id;
+        dupLabel.style.display = 'inline-flex';
+        dupLabel.style.alignItems = 'center';
+        dupLabel.style.gap = '7px';
+        dupLabel.appendChild(duplicateCheck);
+        dupLabel.appendChild(document.createTextNode('我已知晓该代码已有持仓，仍要新建一笔'));
+        dupWrap.appendChild(dupLabel);
+        box.appendChild(dupWrap);
+      }
+
+      var preview = aiNode('div', 'ai-metrics');
+      box.appendChild(preview);
+      var note = aiNode('div', 'ai-disclaimer', action === 'buy'
+        ? '只更新当前持仓的份额和成本，不生成交易流水，也不保存买入日期或交易历史。'
+        : '确认前不会写入；基金代码、名称、金额、份额和净值都可修改。');
+      box.appendChild(note);
+      var status = aiNode('div', 'ai-context-status');
+      status.hidden = true;
+      box.appendChild(status);
+      var actions = aiNode('div', 'ai-draft-actions');
+      var confirmBtn = aiNode('button', 'btn', action === 'buy' ? '确认加仓' : '确认新建');
+      confirmBtn.type = 'button';
+      var cancelBtn = aiNode('button', 'btn gray', '取消');
+      cancelBtn.type = 'button';
+      actions.appendChild(confirmBtn);
+      actions.appendChild(cancelBtn);
+      box.appendChild(actions);
+
+      if (action === 'create' && data.duplicate && data.duplicate.targets && data.duplicate.targets.length) {
+        var switchBtn = aiNode('button', 'btn gray', '改用已有基金加仓');
+        switchBtn.type = 'button';
+        actions.appendChild(switchBtn);
+        switchBtn.addEventListener('click', function(){
+          var target = data.duplicate.targets[0];
+          var actionEl = document.getElementById('aiAction');
+          var targetEl = document.getElementById('aiTarget');
+          if (actionEl) actionEl.value = 'buy';
+          if (targetEl) {
+            var exists = Array.prototype.some.call(targetEl.options, function(o){ return o.value === String(target.id); });
+            if (!exists) {
+              var opt = document.createElement('option');
+              opt.value = String(target.id);
+              opt.textContent = target.label;
+              targetEl.appendChild(opt);
+            }
+            targetEl.value = String(target.id);
+          }
+          var input = document.getElementById('aiInput');
+          if (input) {
+            input.value = '给这只基金加仓 ';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.focus();
+          }
+          helpers.announce('已选择已有基金，请输入加仓金额并重新生成草稿');
+        });
+      }
+      msg.appendChild(box);
+
+      function setStatus(text, isError) {
+        status.hidden = !text;
+        status.textContent = text || '';
+        status.classList.toggle('is-error', !!isError);
+      }
+      function addField(key, labelText, type, step, min) {
+        var label = aiNode('label', '', labelText);
+        var input = document.createElement('input');
+        input.type = type || 'text';
+        input.value = state[key] === undefined || state[key] === null ? '' : state[key];
+        if (step) input.step = step;
+        if (min) input.min = min;
+        if (key === 'code') {
+          input.maxLength = 6;
+          input.pattern = '[0-9]{6}';
+          input.placeholder = '6 位数字';
+          input.required = true;
+          input.autocomplete = 'off';
+        }
+        if (key === 'name') input.maxLength = 60;
+        if (key === 'amount' || key === 'shares' || key === 'buyNav' || key === 'cost_nav') input.required = true;
+        if (key === 'buyDate') input.max = data.today || '';
+        input.addEventListener('input', function(){
+          state[key] = input.value;
+          updatePreview();
+          updateConfirm();
+        });
+        input.addEventListener('change', function(){
+          state[key] = input.value;
+          updatePreview();
+          updateConfirm();
+        });
+        label.appendChild(input);
+        fieldsBox.appendChild(label);
+        inputs[key] = input;
+        return input;
+      }
+      function currentNumber(key) {
+        var n = Number(state[key]);
+        return Number.isFinite(n) ? n : 0;
+      }
+      function updatePreview() {
+        var text = '';
+        if (action === 'buy') {
+          var old = data.expected || {};
+          text = '当前份额 ' + (old.shares == null ? '—' : old.shares) + ' · 当前成本净值 ' +
+            (old.cost_nav == null ? '—' : old.cost_nav);
+          var amount = currentNumber('amount');
+          var nav = currentNumber('buyNav');
+          if (amount > 0 && nav > 0) {
+            var add = roundAi(amount / nav, 2);
+            var oldShares = Number(old.shares) || 0;
+            var oldCost = Number(old.cost_nav) || 0;
+            var newShares = roundAi(oldShares + add, 2);
+            var newCost = newShares > 0 ? Math.round(((oldShares * oldCost + amount) / newShares) * 10000) / 10000 : 0;
+            text += '\\n预计新增 ' + add + ' 份 · 加仓后 ' + newShares + ' 份 · 成本净值约 ' + newCost;
+          }
+        } else if (state.mode === 'amount') {
+          var amt = currentNumber('amount');
+          var buyNav = currentNumber('buyNav');
+          if (amt > 0 && buyNav > 0) {
+            text = '预计折算 ' + roundAi(amt / buyNav, 2) + ' 份 · 成本净值 ' +
+              (Math.round((buyNav + Number.EPSILON) * 10000) / 10000);
+          }
+        } else {
+          text = '将按填写的份额和成本净值新建持仓。';
+        }
+        preview.textContent = text;
+        preview.style.whiteSpace = 'pre-line';
+      }
+      function renderFields() {
+        while (fieldsBox.firstChild) fieldsBox.removeChild(fieldsBox.firstChild);
+        inputs = {};
+        if (action === 'create') {
+          addField('code', '基金代码（6 位数字）', 'text');
+          addField('name', '基金名称（可留空，由现有净值服务补全）', 'text');
+          if (state.mode === 'amount') {
+            addField('amount', '投入金额（元）', 'number', 'any', '0.00000001');
+            addField('buyNav', '买入净值（必须核对）', 'number', 'any', '0.00000001');
+            addField('buyDate', '买入日期（可选，仅用于本次净值查询）', 'date');
+          } else {
+            addField('shares', '持有份额', 'number', 'any', '0.00000001');
+            addField('cost_nav', '成本净值', 'number', 'any', '0.00000001');
+          }
+        } else {
+          addField('amount', '加仓金额（元）', 'number', 'any', '0.00000001');
+          addField('buyNav', '买入净值（必须核对）', 'number', 'any', '0.00000001');
+          addField('buyDate', '买入日期（可选，不保存为交易历史）', 'date');
+        }
+        updatePreview();
+        updateConfirm();
+      }
+      function fieldsValid() {
+        var keys = Object.keys(inputs);
+        for (var i = 0; i < keys.length; i++) {
+          if (!inputs[keys[i]].checkValidity()) return false;
+        }
+        if (action === 'create' && duplicateCheck && !duplicateCheck.checked) return false;
+        return true;
+      }
+      function updateConfirm() {
+        if (!confirmBtn) return;
+        confirmBtn.disabled = busy || dead || confirmed || (!submitted && !fieldsValid());
+      }
+      function setLocked(locked) {
+        if (modeSelect) modeSelect.disabled = locked;
+        Object.keys(inputs).forEach(function(key){ inputs[key].disabled = locked; });
+        if (duplicateCheck) duplicateCheck.disabled = locked;
+      }
+      function unlockForCorrection() {
+        submitted = null;
+        setLocked(false);
+        updateConfirm();
+      }
+      function buildPayload() {
+        var payload = { client_request_id: requestId };
+        if (action === 'buy') {
+          if (!data.target || data.target.id == null) return null;
+          payload.amount = Number(state.amount);
+          payload.buyNav = Number(state.buyNav);
+          payload.buyDate = state.buyDate || null;
+          payload.expected_shares = data.expected ? data.expected.shares : null;
+          payload.expected_cost_nav = data.expected ? data.expected.cost_nav : null;
+          return { path: '/api/fund/' + encodeURIComponent(data.target.id) + '/buy', payload: payload };
+        }
+        payload.mode = state.mode;
+        payload.code = state.code.trim();
+        payload.name = state.name.trim();
+        payload.allow_duplicate = duplicateCheck ? duplicateCheck.checked : false;
+        if (state.mode === 'amount') {
+          payload.amount = Number(state.amount);
+          payload.buyNav = Number(state.buyNav);
+          payload.buyDate = state.buyDate || null;
+        } else {
+          payload.shares = Number(state.shares);
+          payload.cost_nav = Number(state.cost_nav);
+        }
+        return { path: '/api/fund', payload: payload };
+      }
+
+      if (modeSelect) modeSelect.addEventListener('change', function(){
+        if (submitted || busy) return;
+        state.mode = modeSelect.value;
+        renderFields();
+      });
+      if (duplicateCheck) duplicateCheck.addEventListener('change', updateConfirm);
+
+      cancelBtn.addEventListener('click', function(){
+        if (window.AiAssistant && typeof window.AiAssistant.close === 'function') window.AiAssistant.close();
+      });
+      confirmBtn.addEventListener('click', async function(){
+        if (busy || dead || confirmed) return;
+        if (!submitted) {
+          if (!fieldsValid()) {
+            var firstInvalid = null;
+            Object.keys(inputs).some(function(key){
+              if (!inputs[key].checkValidity()) { firstInvalid = inputs[key]; return true; }
+              return false;
+            });
+            if (firstInvalid) firstInvalid.reportValidity();
+            else if (duplicateCheck && !duplicateCheck.checked) duplicateCheck.focus();
+            return;
+          }
+          var built = buildPayload();
+          if (!built) return;
+          submitted = JSON.stringify(built.payload);
+          confirmBtn._path = built.path;
+        }
+        var path = confirmBtn._path;
+        var payload;
+        try { payload = JSON.parse(submitted); } catch (e) { return; }
+        busy = true;
+        setStatus('正在确认写入，请勿重复提交…', false);
+        setLocked(true);
+        updateConfirm();
+        try {
+          var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+          var as = '';
+          try { as = window.AiAssistant.getDataAs('fund'); } catch (e) {}
+          if (!as) { try { as = localStorage.getItem('dataAs_fund') || ''; } catch (e2) {} }
+          if (as) headers['X-Data-As'] = as;
+          var res = await fetch(path, {
+            method: 'POST', headers: headers, credentials: 'same-origin', body: JSON.stringify(payload)
+          });
+          var result = {};
+          try { result = await res.json(); } catch (e3) {}
+          if (!res.ok || result.success === false) {
+            var err = new Error(result.message || ('确认失败（' + res.status + '）'));
+            err.code = result.code || '';
+            err.status = res.status;
+            throw err;
+          }
+          confirmed = true;
+          busy = false;
+          confirmBtn.textContent = result.duplicated ? '已处理，未重复写入' : '写入成功';
+          setStatus(result.duplicated ? '同一请求已成功处理，本次没有重复写入。' : '已写入，基金页正在刷新。', false);
+          helpers.announce(result.duplicated ? '该请求已处理，未重复写入' : '基金写入成功，正在刷新');
+          updateConfirm();
+          helpers.refresh();
+        } catch (err) {
+          busy = false;
+          var code = err && err.code || '';
+          setStatus((err && err.message) || '网络异常，未确认是否写入；请使用同一请求重试，不要修改正文。', true);
+          helpers.announce((err && err.message) || '写入响应异常，可重试同一请求', true);
+          if (err && err.status === 400) {
+            unlockForCorrection();
+          } else if (code === 'FUND_CODE_EXISTS') {
+            unlockForCorrection();
+          } else if (code === 'AI_TARGET_CHANGED' || code === 'AI_TARGET_ARCHIVED' ||
+                     code === 'AI_TARGET_NOT_FOUND' || code === 'IDEMPOTENCY_CONFLICT') {
+            dead = true;
+            confirmBtn.textContent = '请重新生成草稿';
+            updateConfirm();
+          } else {
+            // 响应丢失/5xx/撤权等：保留同一 request ID 与同一正文，允许原样重试。
+            setLocked(true);
+            updateConfirm();
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = '使用同一请求重试';
+          }
+        }
+      });
+
+      renderFields();
+      if (data.missing_field_labels && data.missing_field_labels.length) {
+        setStatus('还需补全：' + data.missing_field_labels.join('、'), false);
+      }
+      updateConfirm();
+    }
+  };
+
+  if (window.AiAssistant && typeof window.AiAssistant.registerModule === 'function') {
+    window.AiAssistant.registerModule('fund', fundAdapter);
+  } else {
+    window.__AI_MODULE_ADAPTERS__ = window.__AI_MODULE_ADAPTERS__ || [];
+    window.__AI_MODULE_ADAPTERS__.push({ module: 'fund', adapter: fundAdapter });
+  }
+  document.addEventListener('ai:data-changed', function(e){
+    if (!e.detail || e.detail.module !== 'fund') return;
+    if (typeof loadReport === 'function') {
+      loadReport().catch(function(err){
+        if (String(err && err.message).indexOf('登录') >= 0) navTo('/login');
+      });
+    }
+  });
+})();
 `;
 
 // 免密加仓公开页 JS（无需登录，通过 URL 中的 token 操作）
@@ -8869,6 +9961,531 @@ if (pushSend) pushSend.addEventListener('click', async function(){
   catch(e){ alertModal(e.message, { ok:false }); }
   finally { btn.disabled = false; btn.textContent = '立即推送'; }
 });
+
+// AI 体重适配器：仅在本模块区段内补充选项、草稿编辑和趋势展示。
+(function(){
+  function wNode(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  }
+  function wKgText(kg) {
+    if (kg === null || kg === undefined || !Number.isFinite(Number(kg))) return '无记录';
+    var n = Number(kg);
+    var shown = typeof unit !== 'undefined' && unit === 'jin' ? n * 2 : n;
+    shown = Math.round(shown * 10) / 10;
+    return shown + ' ' + (typeof unitLabel === 'function' ? unitLabel() : '公斤');
+  }
+  function wCurrentDataAs() {
+    try { return typeof dataShareGet === 'function' ? (dataShareGet('weight') || '') : ''; }
+    catch (e) { return ''; }
+  }
+  async function wPost(path, payload) {
+    var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    var as = wCurrentDataAs();
+    if (as) headers['X-Data-As'] = as;
+    var res = await fetch(path, {
+      method: 'POST', headers: headers, body: JSON.stringify(payload), credentials: 'same-origin'
+    });
+    var data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok || data.success === false) {
+      var err = new Error(data.message || ('请求失败（' + res.status + '）'));
+      err.code = data.code || '';
+      err.status = res.status;
+      err.current = data.current || null;
+      throw err;
+    }
+    return data;
+  }
+
+  // 公共壳的 analyze 会丢弃 days/scope，draft 会丢弃 target_id；这里只补本模块既有 DTO 字段，
+  // 不改变鉴权、数据源、请求 ID 或其他模块请求。
+  if (!window.__weightAiFetchPatched) {
+    window.__weightAiFetchPatched = true;
+    var wOriginalFetch = window.fetch;
+    window.fetch = function(input, init) {
+      try {
+        var url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (url.indexOf('/api/ai/weight/') >= 0 && init && init.method === 'POST' && typeof init.body === 'string') {
+          var body = JSON.parse(init.body);
+          if (url.indexOf('/draft') >= 0 && body.action === 'record') {
+            var target = document.getElementById('aiTarget');
+            if (target && target.value) body.target_id = Number(target.value);
+          } else if (url.indexOf('/analyze') >= 0) {
+            var days = document.getElementById('aiWeightDays');
+            var scope = document.getElementById('aiWeightScope');
+            if (days) body.days = Number(days.value);
+            if (scope) {
+              body.scope = scope.value;
+              if (scope.value === 'all') {
+                delete body.member_id;
+                delete body.target_id;
+              } else if (!body.member_id) {
+                var member = document.getElementById('aiTarget');
+                if (member && member.value) body.member_id = Number(member.value);
+              }
+            }
+          }
+          init = Object.assign({}, init, { body: JSON.stringify(body) });
+        }
+      } catch (e) {}
+      return wOriginalFetch.call(this, input, init);
+    };
+  }
+
+  function wSyncAggregateHeader() {
+    var ctx = document.getElementById('aiContext');
+    if (!ctx) return;
+    var base = (ctx.textContent || '').replace(/ · 仅汇总$/, '');
+    var family = base.indexOf('家庭共享：') >= 0;
+    var actionEl = document.getElementById('aiAction');
+    var scopeEl = document.getElementById('aiWeightScope');
+    var targetEl = document.getElementById('aiTarget');
+    var action = actionEl ? actionEl.value : '';
+    var shared = false;
+    var list = Array.isArray(members) ? members.filter(function(m) {
+      return !m.friend && !m.disabled && !m.archived;
+    }) : [];
+    var allScope = action !== 'record' && scopeEl && scopeEl.value === 'all';
+    var targetId = Number(targetEl && targetEl.value);
+    if (allScope) {
+      shared = list.some(function(m) { return Number(m.shared) === 1; });
+    } else {
+      var selected = targetId ? list.find(function(m) { return Number(m.id) === targetId; }) : null;
+      if (!selected && !targetId) {
+        selected = list.find(function(m) { return Number(m.shared) !== 1 && Number(m.is_self) === 1; })
+          || list.find(function(m) { return Number(m.shared) !== 1; })
+          || list[0]
+          || null;
+      }
+      shared = !!selected && Number(selected.shared) === 1;
+    }
+    var next = family || shared ? base + ' · 仅汇总' : base;
+    if (ctx.textContent !== next) ctx.textContent = next;
+    ctx.title = next;
+  }
+
+  function wEnsureOptions() {
+    var row = document.querySelector('#aiDialog .ai-target-row');
+    if (!row) return;
+    function select(id, label, values) {
+      var wrap = document.createElement('label');
+      wrap.id = id + 'Wrap';
+      wrap.style.cssText = 'display:none;align-items:center;gap:5px;color:var(--muted);font-size:12px;';
+      wrap.appendChild(document.createTextNode(label));
+      var sel = document.createElement('select');
+      sel.id = id;
+      sel.setAttribute('aria-label', label);
+      values.forEach(function(item) {
+        var opt = document.createElement('option');
+        opt.value = item.value;
+        opt.textContent = item.label;
+        sel.appendChild(opt);
+      });
+      wrap.appendChild(sel);
+      row.appendChild(wrap);
+      return sel;
+    }
+    if (!document.getElementById('aiWeightDays')) {
+      select('aiWeightDays', '天数', [{ value: '30', label: '30 天' }, { value: '90', label: '90 天' }]);
+      select('aiWeightScope', '范围', [{ value: 'member', label: '所选成员' }, { value: 'all', label: '全部成员' }]);
+    }
+    function sync() {
+      var active = document.getElementById('aiModule').value === 'weight';
+      ['aiWeightDaysWrap', 'aiWeightScopeWrap'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.style.display = active ? 'flex' : 'none';
+      });
+      if (active) wSyncAggregateHeader();
+    }
+    var moduleSel = document.getElementById('aiModule');
+    if (moduleSel && !moduleSel.__weightOptionSync) {
+      moduleSel.__weightOptionSync = true;
+      moduleSel.addEventListener('change', sync);
+    }
+    ['aiTarget', 'aiWeightScope', 'aiAction'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el && !el.__weightAggregateSync) {
+        el.__weightAggregateSync = true;
+        el.addEventListener('change', function() {
+          if (document.getElementById('aiModule').value === 'weight') wSyncAggregateHeader();
+        });
+      }
+    });
+    var context = document.getElementById('aiContext');
+    if (context && !context.__weightObserver) {
+      context.__weightObserver = new MutationObserver(sync);
+      context.__weightObserver.observe(context, { childList: true, characterData: true, subtree: true });
+    }
+    sync();
+  }
+
+  function wFormatMetrics() {
+    var messages = document.getElementById('aiMessages');
+    if (!messages) return;
+    Array.prototype.forEach.call(messages.querySelectorAll('.ai-metrics pre'), function(pre) {
+      if (pre.__weightFormatted) return;
+      pre.__weightFormatted = true;
+      var data;
+      try { data = JSON.parse(pre.textContent); } catch (e) { return; }
+      if (!data || !Array.isArray(data.members)) return;
+      var box = wNode('div', '');
+      if (!data.members.length) box.appendChild(wNode('div', 'ai-disclaimer', '所选范围内没有可统计的成员或记录。'));
+      var ul = wNode('ul', 'ai-analysis-list');
+      data.members.forEach(function(m) {
+        var text = m.alias + '：' + m.recordCount + ' 次记录';
+        if (m.recordCount) {
+          text += '；平均 ' + wKgText(m.averageKg) + '；最新 ' + wKgText(m.latestKg)
+            + '；首尾变化 ' + (m.deltaKg === null ? '数据不足' : wKgText(m.deltaKg))
+            + '；最低 ' + wKgText(m.minKg) + '，最高 ' + wKgText(m.maxKg)
+            + '（' + m.firstDate + ' 至 ' + m.lastDate + '）';
+        }
+        ul.appendChild(wNode('li', '', text));
+      });
+      if (data.members.length) box.appendChild(ul);
+      pre.parentNode.replaceChild(box, pre);
+    });
+  }
+
+  function wWatchMetrics() {
+    var messages = document.getElementById('aiMessages');
+    if (!messages || messages.__weightMetricsObserver) return;
+    messages.__weightMetricsObserver = new MutationObserver(wFormatMetrics);
+    messages.__weightMetricsObserver.observe(messages, { childList: true, subtree: true });
+    wFormatMetrics();
+  }
+
+  function wField(grid, label, input) {
+    grid.appendChild(wNode('dt', '', label));
+    var dd = wNode('dd', '');
+    input.style.width = '100%';
+    input.style.minHeight = '34px';
+    input.style.padding = '6px 9px';
+    dd.appendChild(input);
+    grid.appendChild(dd);
+  }
+
+  function wDraftShell(msg, data) {
+    var generic = msg.querySelector('.ai-draft-grid');
+    if (generic) generic.parentNode.removeChild(generic);
+    var grid = wNode('dl', 'ai-draft-grid');
+    msg.appendChild(grid);
+    var status = wNode('div', 'ai-warning');
+    msg.appendChild(status);
+    var error = wNode('div', 'ai-warning');
+    error.style.color = 'var(--danger)';
+    msg.appendChild(error);
+    var actions = wNode('div', 'ai-draft-actions');
+    var confirm = wNode('button', 'btn', '确认保存');
+    confirm.type = 'button';
+    var cancel = wNode('button', 'btn gray', '取消草稿');
+    cancel.type = 'button';
+    actions.appendChild(confirm);
+    actions.appendChild(cancel);
+    msg.appendChild(actions);
+    return { grid: grid, status: status, error: error, actions: actions, confirm: confirm, cancel: cancel };
+  }
+
+  function wRefreshAfterSave(helpers) {
+    helpers.refresh();
+    try {
+      if (typeof loadAll === 'function') loadAll().catch(function() {});
+    } catch (e) {}
+  }
+
+  function wRenderCreateMember(msg, data, helpers) {
+    var draft = data.draft || {};
+    var shell = wDraftShell(msg, data);
+    var name = document.createElement('input');
+    name.maxLength = 30;
+    name.value = draft.name || '';
+    name.setAttribute('aria-label', '成员名称');
+    wField(shell.grid, '成员名称', name);
+
+    var archivedLabel = document.createElement('label');
+    archivedLabel.style.cssText = 'display:none;grid-column:2;align-items:flex-start;gap:7px;font-size:12px;';
+    var restore = document.createElement('input');
+    restore.type = 'checkbox';
+    var archivedText = wNode('span', '');
+    archivedLabel.appendChild(restore);
+    archivedLabel.appendChild(archivedText);
+    shell.grid.appendChild(wNode('dt', '', '历史成员'));
+    shell.grid.appendChild(archivedLabel);
+
+    var duplicateLabel = document.createElement('label');
+    duplicateLabel.style.cssText = 'display:none;grid-column:2;align-items:flex-start;gap:7px;font-size:12px;';
+    var allow = document.createElement('input');
+    allow.type = 'checkbox';
+    duplicateLabel.appendChild(allow);
+    duplicateLabel.appendChild(wNode('span', '', '仍要新建同名成员；不恢复任何历史记录'));
+    shell.grid.appendChild(wNode('dt', '', '同名启用'));
+    shell.grid.appendChild(duplicateLabel);
+
+    var archivedId = data.archivedId || null;
+    function showArchived(id, archivedName) {
+      archivedId = id;
+      archivedText.textContent = '恢复“' + (archivedName || '同名成员') + '”及其历史记录（必须明确勾选）';
+      archivedLabel.style.display = 'flex';
+    }
+    if (data.needConfirm && archivedId) showArchived(archivedId, data.archivedName);
+    function showDuplicate() { duplicateLabel.style.display = 'flex'; }
+    if (data.duplicateName) showDuplicate();
+
+    var busy = false;
+    var done = false;
+    function sync() {
+      var hasName = name.value.trim().length > 0;
+      var needRestore = !!archivedId && !restore.checked;
+      var needAllow = duplicateLabel.style.display !== 'none' && !allow.checked && !(archivedId && restore.checked);
+      shell.confirm.disabled = busy || done || !hasName || needRestore || needAllow;
+      shell.status.textContent = needRestore
+        ? '发现同名归档成员：请勾选恢复，或取消草稿；不会自动恢复历史。'
+        : needAllow ? '已有同名启用成员：请明确勾选仍要创建。' : '确认前不会写入。';
+    }
+    name.addEventListener('input', sync);
+    restore.addEventListener('change', sync);
+    allow.addEventListener('change', sync);
+    shell.cancel.addEventListener('click', helpers.discardDraft);
+    shell.confirm.addEventListener('click', async function() {
+      if (shell.confirm.disabled) return;
+      busy = true;
+      shell.error.textContent = '';
+      shell.confirm.textContent = '保存中…';
+      sync();
+      var payload = {
+        client_request_id: data.request_id,
+        name: name.value.trim(),
+        restore: !!restore.checked,
+        allow_duplicate: !!allow.checked
+      };
+      if (restore.checked && archivedId) payload.archived_id = archivedId;
+      try {
+        var result = await wPost('/api/weight/members', payload);
+        if (result.needConfirm) {
+          if (result.archivedId) showArchived(result.archivedId, result.archivedName);
+          shell.error.textContent = '服务端要求明确选择是否恢复；本次没有创建或恢复成员。';
+          busy = false;
+          shell.confirm.textContent = '确认保存';
+          sync();
+          return;
+        }
+        done = true;
+        shell.status.textContent = result.duplicated ? '此前已保存，本次未重复写入。' : '成员已保存。';
+        shell.confirm.textContent = '已保存';
+        shell.confirm.disabled = true;
+        name.disabled = true; restore.disabled = true; allow.disabled = true;
+        helpers.announce('体重成员已保存');
+        wRefreshAfterSave(helpers);
+      } catch (err) {
+        busy = false;
+        shell.confirm.textContent = '确认保存';
+        shell.error.textContent = err.message || '保存失败，请重试';
+        helpers.announce(err.message || '成员保存失败', true);
+        if (err.code === 'WEIGHT_NAME_DUPLICATE') showDuplicate();
+        if (err.code === 'AI_TARGET_CHANGED' || err.code === 'IDEMPOTENCY_CONFLICT') {
+          done = true;
+          shell.confirm.disabled = true;
+        } else {
+          sync();
+        }
+      }
+    });
+    sync();
+  }
+
+  function wRenderRecord(msg, data, helpers) {
+    var draft = data.draft || {};
+    var shell = wDraftShell(msg, data);
+    var value = document.createElement('input');
+    value.type = 'number';
+    value.step = '0.1';
+    value.value = draft.value === null || draft.value === undefined ? '' : draft.value;
+    value.setAttribute('aria-label', '体重数值');
+    var unitSel = document.createElement('select');
+    unitSel.setAttribute('aria-label', '体重单位');
+    unitSel.style.minHeight = '34px';
+    [{ v: 'kg', t: '公斤 kg' }, { v: 'jin', t: '斤' }].forEach(function(item) {
+      var opt = document.createElement('option');
+      opt.value = item.v; opt.textContent = item.t;
+      unitSel.appendChild(opt);
+    });
+    unitSel.value = draft.unit === 'jin' ? 'jin' : 'kg';
+    var weightLine = document.createElement('div');
+    weightLine.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:7px;';
+    weightLine.appendChild(value);
+    weightLine.appendChild(unitSel);
+    wField(shell.grid, '体重', weightLine);
+
+    var kgHint = wNode('div', 'ai-disclaimer');
+    kgHint.style.margin = '2px 0 0';
+    shell.grid.appendChild(wNode('dt', '', '换算'));
+    shell.grid.appendChild(kgHint);
+
+    var date = document.createElement('input');
+    date.type = 'date';
+    date.min = '1900-01-01';
+    date.max = typeof todayStr === 'function' ? todayStr() : '';
+    date.value = draft.record_date || todayStr();
+    wField(shell.grid, '记录日期', date);
+
+    var note = document.createElement('input');
+    note.maxLength = 500;
+    note.value = draft.note || '';
+    note.setAttribute('aria-label', '备注');
+    wField(shell.grid, '备注（可选）', note);
+
+    var state = {
+      mode: draft.expected_mode === 'update' ? 'update' : 'create',
+      recordId: draft.existing_record_id || null,
+      oldWeight: draft.old_weight_kg === undefined ? null : draft.old_weight_kg,
+      oldNote: draft.old_note || '',
+      conflict: null,
+      dateDirty: false,
+      busy: false,
+      done: false
+    };
+    var useCurrent = wNode('button', 'btn gray', '');
+    useCurrent.type = 'button';
+    useCurrent.style.display = 'none';
+    shell.actions.appendChild(useCurrent);
+
+    function parsedKg() {
+      var n = Number(value.value);
+      if (!Number.isFinite(n)) return null;
+      var kg = unitSel.value === 'jin' ? n / 2 : n;
+      return kg >= 1 && kg <= 1000 ? kg : null;
+    }
+    function updateWeightHint() {
+      var kg = parsedKg();
+      kgHint.textContent = kg === null ? '请输入有效体重；换算后须为 1–1000 公斤。' : '折合 ' + (Math.round(kg * 1000) / 1000) + ' 公斤；确认接口统一提交 kg。';
+    }
+    function updateOverwriteText() {
+      if (state.conflict && state.mode === 'create') {
+        shell.status.textContent = '服务端当前旧记录：' + wKgText(state.conflict.old_weight_kg)
+          + ' → 本次提交 ' + wKgText(parsedKg())
+          + (state.conflict.old_note ? '；旧备注：' + state.conflict.old_note : '；旧备注为空')
+          + '。本次未写入；请明确点“改用当前旧值并覆盖”，或取消草稿。';
+      } else if (state.mode === 'update' && state.recordId) {
+        shell.status.textContent = '将覆盖旧记录：' + wKgText(state.oldWeight) + ' → ' + wKgText(parsedKg())
+          + (state.oldNote ? '；旧备注：' + state.oldNote : '；旧备注为空')
+          + '。这是同日同成员更新，不会新增第二条。';
+      } else {
+        shell.status.textContent = '该日期暂无旧记录，确认后新增；若期间出现新记录，服务端会停止并要求重新选择，不会静默覆盖。';
+      }
+    }
+    function sync() {
+      shell.confirm.disabled = state.busy || state.done || state.dateDirty || !!state.conflict || parsedKg() === null || !date.value;
+      updateWeightHint();
+      updateOverwriteText();
+      if (state.dateDirty) shell.status.textContent = '修改日期后，请重新生成草稿以检查新日期是否已有记录；当前确认已暂停。';
+    }
+    value.addEventListener('input', sync);
+    unitSel.addEventListener('change', function() {
+      var n = Number(value.value);
+      if (Number.isFinite(n) && value.value !== '') {
+        var converted = unitSel.value === 'jin' ? n * 2 : n / 2;
+        value.value = Math.round(converted * 1000) / 1000;
+      }
+      sync();
+    });
+    date.addEventListener('change', function() {
+      state.dateDirty = date.value !== (draft.record_date || '');
+      state.conflict = null;
+      useCurrent.style.display = 'none';
+      sync();
+    });
+    note.addEventListener('input', updateOverwriteText);
+
+    function adoptCurrent(current) {
+      if (!current) return;
+      state.mode = 'update';
+      state.recordId = current.existing_record_id;
+      state.oldWeight = current.old_weight_kg;
+      state.oldNote = current.old_note || '';
+      state.conflict = null;
+      state.dateDirty = false;
+      useCurrent.style.display = 'none';
+      shell.error.textContent = '已载入当前旧值；再次确认将明确覆盖这条记录。';
+      sync();
+    }
+    useCurrent.addEventListener('click', function() {
+      adoptCurrent(useCurrent.__current);
+    });
+
+    shell.cancel.addEventListener('click', helpers.discardDraft);
+
+    shell.confirm.addEventListener('click', async function() {
+      if (shell.confirm.disabled) return;
+      state.busy = true;
+      shell.error.textContent = '';
+      useCurrent.style.display = 'none';
+      shell.confirm.textContent = '保存中…';
+      sync();
+      var payload = {
+        client_request_id: data.request_id,
+        member_id: data.draft.member_id,
+        weight: parsedKg(),
+        record_date: date.value,
+        note: note.value,
+        expected_mode: state.mode
+      };
+      if (state.mode === 'update') {
+        payload.existing_record_id = state.recordId;
+        payload.expected_weight_kg = state.oldWeight;
+        payload.expected_note = state.oldNote;
+      }
+      try {
+        var result = await wPost('/api/weight/records', payload);
+        state.done = true;
+        shell.status.textContent = result.duplicated ? '此前已保存，本次重试未重复写入。' : (state.mode === 'update' ? '同日记录已更新。' : '记录已新增。');
+        shell.confirm.textContent = '已保存';
+        shell.confirm.disabled = true;
+        [value, unitSel, date, note].forEach(function(el) { el.disabled = true; });
+        helpers.announce('体重记录已保存');
+        wRefreshAfterSave(helpers);
+      } catch (err) {
+        state.busy = false;
+        shell.confirm.textContent = '确认保存';
+        shell.error.textContent = err.message || '保存失败，请重试';
+        helpers.announce(err.message || '体重保存失败', true);
+        if (err.current && err.current.existing_record_id) {
+          state.conflict = err.current;
+          useCurrent.__current = err.current;
+          useCurrent.textContent = state.mode === 'create' ? '改用当前旧值并覆盖' : '以刚读到的当前值为准并覆盖';
+          useCurrent.style.display = '';
+        }
+        if (err.code === 'AI_TARGET_NOT_FOUND' || err.code === 'IDEMPOTENCY_CONFLICT'
+          || ((err.code === 'AI_TARGET_CHANGED' || err.code === 'AI_RECORD_CONFLICT') && !err.current)) {
+          state.done = true;
+          shell.confirm.disabled = true;
+        } else {
+          sync();
+        }
+      }
+    });
+    sync();
+  }
+
+  var weightAdapter = {
+    renderDraft: function(msg, data, helpers) {
+      if (data.action === 'create_member') wRenderCreateMember(msg, data, helpers);
+      else if (data.action === 'record') wRenderRecord(msg, data, helpers);
+    }
+  };
+  if (window.AiAssistant && typeof window.AiAssistant.registerModule === 'function') {
+    window.AiAssistant.registerModule('weight', weightAdapter);
+  } else {
+    window.__AI_MODULE_ADAPTERS__ = window.__AI_MODULE_ADAPTERS__ || [];
+    window.__AI_MODULE_ADAPTERS__.push({ module: 'weight', adapter: weightAdapter });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { wEnsureOptions(); wWatchMetrics(); });
+  } else {
+    wEnsureOptions(); wWatchMetrics();
+  }
+})();
 
 (async function(){
   try { await loadAll(); initFilter(); await loadPush(); await initCompare(); await initShare(); }
@@ -10593,6 +12210,555 @@ Array.prototype.forEach.call(document.querySelectorAll('.as-tabs button'), funct
     document.getElementById('paneRec').classList.toggle('is-on', pane === 'rec');
   });
 });
+
+// ============ 全局 AI 助手：资产草稿适配器（不改本地 #aiVerdict/#aiNote 规则分析） ============
+(function(){
+  var TYPES = ['bank','alipay','wechat','investment','credit','cash'];
+  var TYPE_NAMES = { bank:'银行卡', alipay:'支付宝', wechat:'微信', investment:'投资', credit:'信用支付', cash:'现金' };
+  var MONTH_RE = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
+
+  function node(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  }
+  function field(labelText, control) {
+    var label = node('label', '', labelText);
+    label.style.cssText = 'display:grid;gap:4px;font-size:12px;color:var(--muted);';
+    label.appendChild(control);
+    return label;
+  }
+  function select(options, value) {
+    var el = document.createElement('select');
+    (options || []).forEach(function(opt){
+      var o = document.createElement('option');
+      o.value = String(opt.value);
+      o.textContent = opt.label;
+      if (String(opt.value) === String(value == null ? '' : value)) o.selected = true;
+      el.appendChild(o);
+    });
+    return el;
+  }
+  function numberInput(value, min) {
+    var el = document.createElement('input');
+    el.type = 'number';
+    el.step = '0.01';
+    if (min !== undefined) el.min = String(min);
+    el.value = value === null || value === undefined ? '' : String(value);
+    return el;
+  }
+  function monthInput(value) {
+    var el = document.createElement('input');
+    el.type = 'month';
+    el.min = '2000-01';
+    el.max = curMonth();
+    el.value = value || '';
+    return el;
+  }
+  function money(value) {
+    if (value === null || value === undefined || !isFinite(Number(value))) return '未填写';
+    return typeof assetMoney === 'function' ? assetMoney(Number(value)) : String(value);
+  }
+  function recordText(type, month, r) {
+    if (!r) return '未选择记录';
+    if (type === 'investment') {
+      return (month || r.month) + ' · 总金额 ' + money(r.balance !== undefined ? r.balance : r.total)
+        + '，本金 ' + money(r.principal) + '，收益 ' + money(r.profit);
+    }
+    return (month || r.month) + ' · 余额 ' + money(r.balance);
+  }
+  function dataAs() {
+    try { return window.AiAssistant && window.AiAssistant.getDataAs ? window.AiAssistant.getDataAs('asset') : (localStorage.getItem('dataAs_asset') || ''); }
+    catch (e) { return ''; }
+  }
+  async function writeApi(path, body, method) {
+    var headers = { 'Content-Type':'application/json', 'Accept':'application/json' };
+    var as = dataAs();
+    if (as) headers['X-Data-As'] = as;
+    // 保留错误 code，便于旧值/数量冲突后刷新并要求重新选择。
+    var res = await fetch(path, { method:method || 'POST', headers:headers, body:JSON.stringify(body), credentials:'same-origin' });
+    var data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok || data.success === false) {
+      var err = new Error(data.message || ('请求失败（' + res.status + '）'));
+      err.code = data.code || '';
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function setupRange() {
+    var moduleSel = document.getElementById('aiModule');
+    var row = document.querySelector('#aiDialog .ai-target-row');
+    if (!moduleSel || !row || document.getElementById('aiAssetMonths')) return;
+    var label = node('label', '', '分析范围');
+    label.style.cssText = 'display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);';
+    var range = select([{value:'6',label:'近 6 个有记录月'},{value:'12',label:'近 12 个有记录月'}], '6');
+    range.id = 'aiAssetMonths';
+    range.setAttribute('aria-label', '资产分析月份范围');
+    label.appendChild(range);
+    row.appendChild(label);
+    function sync() {
+      var visible = moduleSel.value === 'asset';
+      label.hidden = !visible;
+      label.style.display = visible ? 'flex' : 'none';
+    }
+    moduleSel.addEventListener('change', sync);
+    if (window.MutationObserver) {
+      var ctx = document.getElementById('aiContext');
+      if (ctx) new MutationObserver(sync).observe(ctx, { childList:true, characterData:true, subtree:true });
+    }
+    document.addEventListener('click', function(e){
+      var open = e.target && e.target.closest ? e.target.closest('[data-ai-open]') : null;
+      if (open) setTimeout(sync, 0);
+    });
+    sync();
+    function applyPhrase() {
+      var dialog = document.getElementById('aiDialog');
+      if (moduleSel.value !== 'asset' || !dialog || !dialog.open) return;
+      var input = document.getElementById('aiInput');
+      if (!input) return;
+      input.value = input.value.replace(/\s*统计范围：最近(6|12)个有记录月/g, '').trim();
+      input.value = (input.value ? input.value + '；' : '') + '统计范围：最近' + range.value + '个有记录月';
+    }
+    // 捕获阶段先于公共 AI 壳的 click/keydown 监听，确保本次请求就能带上范围短语。
+    document.addEventListener('click', function(e){
+      var t = e.target;
+      if (t && t.closest && t.closest('#aiAnalyzeBtn')) applyPhrase();
+    }, true);
+    document.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) applyPhrase();
+    }, true);
+  }
+
+  function mount(msg, data, helpers) {
+    setupRange();
+    var action = data.action;
+    var draft = data.draft || {};
+    var state = {
+      action: action,
+      requestId: data.request_id,
+      walletId: draft.wallet_id || null,
+      walletType: draft.wallet_type || '',
+      month: draft.month || '',
+      newMonth: draft.month || '',
+      mode: draft.mode || '',
+      recordId: null,
+      total: draft.total === undefined ? draft.balance : draft.total,
+      profit: draft.profit,
+      balance: draft.balance,
+      name: draft.name || '',
+      type: draft.type || 'bank',
+      ownerName: draft.owner_name || '',
+      allowDuplicate: !!draft.allow_duplicate,
+      allowAppend: false,
+      existing: data.existing_records || [],
+      expectedCount: data.existing_count || 0,
+      targetReady: !!draft.month,
+      targets: (typeof wallets !== 'undefined' ? wallets : []).filter(function(w){ return !w.archived; }),
+      busy: false,
+      done: false,
+      fatal: false,
+      statusText: '',
+      statusError: false,
+      lastAttempt: null,
+      needsRefresh: false
+    };
+    if (state.walletId && !state.targets.some(function(w){ return w.id === state.walletId; })) {
+      state.targets = state.targets.concat([{ id:state.walletId, name:'当前钱包', type:state.walletType }]);
+    }
+
+    function currentWallet() {
+      return state.targets.filter(function(w){ return w.id === state.walletId; })[0] || null;
+    }
+    function selectedRecord() {
+      return state.existing.filter(function(r){ return r.id === state.recordId; })[0] || null;
+    }
+    function knownDuplicate() {
+      if (action !== 'create_wallet' || !state.name || !state.type) return false;
+      return state.targets.some(function(w){ return w.type === state.type && w.name === state.name; });
+    }
+    function amountValid() {
+      if (action === 'create_wallet') {
+        return TYPES.indexOf(state.type) >= 0 && state.name.trim().length >= 1
+          && state.name.trim().length <= 40 && state.ownerName.length <= 30
+          && (!knownDuplicate() || state.allowDuplicate);
+      }
+      if (!MONTH_RE.test(state.month) || state.month < '2000-01' || state.month > curMonth()) return false;
+      if (!state.targetReady) return false;
+      if (state.mode === 'update') {
+        if (!MONTH_RE.test(state.newMonth) || state.newMonth < '2000-01' || state.newMonth > curMonth()) return false;
+        if (!state.recordId) return false;
+      }
+      if (state.existing.length && !state.mode) return false;
+      if (state.mode === 'append' && !state.allowAppend) return false;
+      if (state.walletType === 'investment') {
+        return isFinite(Number(state.total)) && Number(state.total) >= 0 && Math.abs(Number(state.total)) <= 1e12
+          && isFinite(Number(state.profit)) && Math.abs(Number(state.profit)) <= 1e12;
+      }
+      return isFinite(Number(state.balance)) && Number(state.balance) >= 0 && Number(state.balance) <= 1e12;
+    }
+    function syncValues() {
+      var nameEl = msg.querySelector('[data-af="name"]');
+      var ownerEl = msg.querySelector('[data-af="owner"]');
+      var typeEl = msg.querySelector('[data-af="type"]');
+      var totalEl = msg.querySelector('[data-af="total"]');
+      var profitEl = msg.querySelector('[data-af="profit"]');
+      var balanceEl = msg.querySelector('[data-af="balance"]');
+      var newMonthEl = msg.querySelector('[data-af="newMonth"]');
+      if (nameEl) state.name = nameEl.value;
+      if (ownerEl) state.ownerName = ownerEl.value;
+      if (typeEl) state.type = typeEl.value;
+      if (totalEl) state.total = totalEl.value;
+      if (profitEl) state.profit = profitEl.value;
+      if (balanceEl) state.balance = balanceEl.value;
+      if (newMonthEl) state.newMonth = newMonthEl.value;
+    }
+
+    async function refreshMonth() {
+      syncValues();
+      var monthEl = msg.querySelector('[data-af="month"]');
+      var walletEl = msg.querySelector('[data-af="wallet"]');
+      if (monthEl) state.month = monthEl.value;
+      if (walletEl) state.walletId = Number(walletEl.value);
+      if (!state.walletId || !MONTH_RE.test(state.month) || state.month < '2000-01' || state.month > curMonth()) {
+        state.targetReady = false;
+        state.statusText = '请选择 2000-01 至本月之间的有效月份。';
+        state.statusError = true;
+        render();
+        return;
+      }
+      state.targetReady = false;
+      state.needsRefresh = false;
+      state.busy = true;
+      state.statusText = '正在重新检查该钱包和月份的记录…';
+      state.statusError = false;
+      render();
+      try {
+        var report = await api('/api/asset/report');
+        state.targets = (report.wallets || []).filter(function(w){ return !w.archived; });
+        var w = state.targets.filter(function(item){ return item.id === state.walletId; })[0];
+        if (!w) throw new Error('钱包已删除、封存或无权访问，请重新选择');
+        state.walletType = w.type;
+        state.existing = (report.records || []).filter(function(r){
+          return r.wallet_id === state.walletId && r.month === state.month;
+        }).map(function(r){
+          return { id:r.id, month:r.month, balance:r.balance, principal:r.principal, profit:r.profit, created_at:r.created_at };
+        });
+        state.expectedCount = state.existing.length;
+        state.mode = state.existing.length ? '' : 'create';
+        state.recordId = null;
+        state.newMonth = state.month;
+        state.allowAppend = false;
+        state.targetReady = true;
+        state.needsRefresh = false;
+        state.lastAttempt = null;
+        state.statusText = state.existing.length
+          ? '该月现有 ' + state.existing.length + ' 条记录，请明确选择更正或追加。'
+          : '该月暂无记录，可确认新增一条。';
+        state.statusError = false;
+      } catch (err) {
+        state.targetReady = false;
+        state.needsRefresh = true;
+        state.statusText = err.message || '刷新记录失败，请重试';
+        state.statusError = true;
+      } finally {
+        state.busy = false;
+        render();
+      }
+    }
+
+    function buildConfirmation() {
+      var headers = { client_request_id: state.requestId, mode: state.mode };
+      if (action === 'create_wallet') {
+        return {
+          path: '/api/asset/wallets',
+          body: {
+            client_request_id: state.requestId,
+            type: state.type,
+            name: state.name.trim(),
+            owner_name: state.ownerName.trim(),
+            allow_duplicate: state.allowDuplicate
+          }
+        };
+      }
+      var values = state.walletType === 'investment'
+        ? { total:Number(state.total), profit:Number(state.profit) }
+        : { balance:Number(state.balance) };
+      if (state.mode === 'update') {
+        var old = selectedRecord();
+        return {
+          path: '/api/asset/records/' + old.id,
+          method: 'PUT',
+          body: {
+            client_request_id: state.requestId,
+            mode: 'update',
+            wallet_id: state.walletId,
+            month: state.newMonth,
+            ...values,
+            expected: {
+              month: old.month,
+              balance: Number(old.balance || 0),
+              principal: Number(old.principal || 0),
+              profit: Number(old.profit || 0),
+              wallet_type: state.walletType
+            }
+          }
+        };
+      }
+      return {
+        path: '/api/asset/records',
+        method: 'POST',
+        body: {
+          client_request_id: state.requestId,
+          mode: state.mode,
+          wallet_id: state.walletId,
+          month: state.month,
+          expected_existing_count: state.expectedCount,
+          expected_wallet_type: state.walletType,
+          allow_multiple: state.mode === 'append',
+          ...values
+        }
+      };
+    }
+
+    async function submitAttempt(attempt) {
+      if (state.busy || state.done || state.fatal) return;
+      state.busy = true;
+      state.statusText = '正在提交确认…';
+      state.statusError = false;
+      render();
+      try {
+        var result = await writeApi(attempt.path, attempt.body, attempt.method);
+        state.done = true;
+        state.statusText = result.duplicated ? '该请求已成功处理过，本次没有重复写入。' : '已写入，正在刷新资产页面。';
+        state.statusError = false;
+        state.lastAttempt = null;
+        render();
+        helpers.refresh();
+      } catch (err) {
+        state.busy = false;
+        state.lastAttempt = attempt;
+        state.statusText = (err.message || '写入失败') + '。如网络中断，可使用原请求重试，不会生成新的请求标识。';
+        state.statusError = true;
+        if (err.code === 'AI_TARGET_CHANGED' || err.code === 'AI_RECORD_CONFLICT') state.needsRefresh = true;
+        if (err.code === 'IDEMPOTENCY_CONFLICT') state.fatal = true;
+        render();
+        if (state.needsRefresh) {
+          try { await loadAll(); } catch (e) {}
+        }
+      }
+    }
+
+    function render() {
+      while (msg.firstChild) msg.removeChild(msg.firstChild);
+      msg.appendChild(node('div', 'ai-analysis-summary', state.done ? '本次资产操作已完成。' : '请核对并修改草稿；确认前不会写入。'));
+      if (action === 'create_wallet') {
+        var type = select(TYPES.map(function(t){ return {value:t,label:TYPE_NAMES[t]}; }), state.type);
+        type.setAttribute('data-af', 'type');
+        type.disabled = state.busy || state.done;
+        type.addEventListener('change', function(){ syncValues(); state.type = type.value; render(); });
+        msg.appendChild(field('钱包类型', type));
+        var name = node('input');
+        name.setAttribute('data-af', 'name');
+        name.maxLength = 40;
+        name.value = state.name;
+        name.disabled = state.busy || state.done;
+        name.addEventListener('input', function(){ state.name = name.value; updateConfirm(); });
+        msg.appendChild(field('钱包名称（1–40 字）', name));
+        var owner = node('input');
+        owner.setAttribute('data-af', 'owner');
+        owner.maxLength = 30;
+        owner.value = state.ownerName;
+        owner.disabled = state.busy || state.done;
+        owner.addEventListener('input', function(){ state.ownerName = owner.value; updateConfirm(); });
+        msg.appendChild(field('所属人显示分组（可选，仅用于页面分组，不改变数据归属）', owner));
+        var dup = knownDuplicate();
+        if (dup) msg.appendChild(node('div', 'ai-warning', '已有同名同类型钱包。只有勾选下方确认后才会创建。'));
+        var allowWrap = node('label', '');
+        allowWrap.style.cssText = 'display:flex;gap:7px;align-items:flex-start;margin-top:8px;font-size:12px;line-height:1.5;color:var(--text);';
+        var allow = node('input');
+        allow.type = 'checkbox';
+        allow.checked = state.allowDuplicate;
+        allow.disabled = state.busy || state.done;
+        allow.addEventListener('change', function(){ state.allowDuplicate = allow.checked; updateConfirm(); });
+        allowWrap.appendChild(allow);
+        allowWrap.appendChild(node('span', '', '我确认仍要新建一个同名同类型钱包'));
+        msg.appendChild(allowWrap);
+      } else {
+        var walletOptions = state.targets.map(function(w){
+          return { value:w.id, label:w.name + ' · ' + (TYPE_NAMES[w.type] || w.type) };
+        });
+        var wallet = select(walletOptions, state.walletId);
+        wallet.setAttribute('data-af', 'wallet');
+        wallet.disabled = state.busy || state.done;
+        wallet.addEventListener('change', refreshMonth);
+        msg.appendChild(field('目标钱包（只能选择当前可见且未封存的钱包）', wallet));
+        var month = monthInput(state.month);
+        month.setAttribute('data-af', 'month');
+        month.disabled = state.busy || state.done;
+        month.addEventListener('change', refreshMonth);
+        msg.appendChild(field(state.mode === 'update' ? '原记录月份（切换后需重新选择记录）' : '记录月份', month));
+
+        if (state.existing.length) {
+          msg.appendChild(node('div', 'ai-warning', '该钱包本月已有 ' + state.existing.length + ' 条记录。录入接口会新增记录，不会自动覆盖；请明确选择更正或追加。'));
+          var mode = select([
+            {value:'',label:'请选择更正某条，或本月再追加一条'},
+            {value:'update',label:'更正指定记录（覆盖所选旧值）'},
+            {value:'append',label:'本月再追加一条（月报累加）'}
+          ], state.mode);
+          mode.setAttribute('data-af', 'mode');
+          mode.disabled = state.busy || state.done;
+          mode.addEventListener('change', function(){
+            syncValues();
+            state.mode = mode.value;
+            state.recordId = null;
+            state.allowAppend = false;
+            state.newMonth = state.month;
+            render();
+          });
+          msg.appendChild(field('记录处理方式', mode));
+        } else if (state.month) {
+          state.mode = 'create';
+          msg.appendChild(node('div', 'ai-disclaimer', '该钱包本月暂无记录，本次将新增第一条。'));
+        }
+
+        if (state.mode === 'update') {
+          var recordOptions = [{value:'',label:'请选择要更正的记录'}].concat(state.existing.map(function(r){
+            return { value:r.id, label:'记录 #' + r.id + ' · ' + recordText(state.walletType, state.month, r) };
+          }));
+          var record = select(recordOptions, state.recordId || '');
+          record.setAttribute('data-af', 'record');
+          record.disabled = state.busy || state.done;
+          record.addEventListener('change', function(){ state.recordId = Number(record.value) || null; render(); });
+          msg.appendChild(field('要更正的记录', record));
+          var newMonth = monthInput(state.newMonth || state.month);
+          newMonth.setAttribute('data-af', 'newMonth');
+          newMonth.disabled = state.busy || state.done;
+          newMonth.addEventListener('input', function(){ state.newMonth = newMonth.value; updateConfirm(); });
+          newMonth.addEventListener('change', function(){ state.newMonth = newMonth.value; updateConfirm(); });
+          msg.appendChild(field('更正后的月份', newMonth));
+        }
+
+        if (state.walletType === 'investment') {
+          var total = numberInput(state.total, 0);
+          total.setAttribute('data-af', 'total');
+          total.disabled = state.busy || state.done;
+          total.addEventListener('input', function(){ state.total = total.value; updateConfirm(); });
+          msg.appendChild(field('总金额（当前市值，必须 ≥ 0）', total));
+          var profit = numberInput(state.profit);
+          profit.setAttribute('data-af', 'profit');
+          profit.disabled = state.busy || state.done;
+          profit.addEventListener('input', function(){ state.profit = profit.value; updateConfirm(); });
+          msg.appendChild(field('持有收益（可为负数；本金 = 总金额 − 收益）', profit));
+        } else {
+          var balance = numberInput(state.balance, 0);
+          balance.setAttribute('data-af', 'balance');
+          balance.disabled = state.busy || state.done;
+          balance.addEventListener('input', function(){ state.balance = balance.value; updateConfirm(); });
+          msg.appendChild(field(state.walletType === 'credit' ? '欠款金额（正数，计入负债）' : '余额（必须 ≥ 0）', balance));
+        }
+
+        if (state.mode === 'update' && selectedRecord()) {
+          var old = selectedRecord();
+          var principal = state.walletType === 'investment' && isFinite(Number(state.total)) && isFinite(Number(state.profit))
+            ? Math.round((Number(state.total) - Number(state.profit) + Number.EPSILON) * 100) / 100
+            : null;
+          var newPreview = state.walletType === 'investment'
+            ? { balance:Number(state.total), principal:principal, profit:Number(state.profit) }
+            : { balance:Number(state.balance) };
+          msg.appendChild(node('div', 'ai-disclaimer', '旧值 → 新值：' + recordText(state.walletType, old.month, old)
+            + '  →  ' + recordText(state.walletType, state.newMonth, newPreview)));
+        }
+        if (state.mode === 'append') {
+          var appendWrap = node('label', '');
+          appendWrap.style.cssText = 'display:flex;gap:7px;align-items:flex-start;margin-top:8px;font-size:12px;line-height:1.5;color:var(--text);';
+          var appendCheck = node('input');
+          appendCheck.type = 'checkbox';
+          appendCheck.checked = state.allowAppend;
+          appendCheck.disabled = state.busy || state.done;
+          appendCheck.addEventListener('change', function(){ state.allowAppend = appendCheck.checked; updateConfirm(); });
+          appendWrap.appendChild(appendCheck);
+          appendWrap.appendChild(node('span', '', '我确认本月再追加一条；保留已有记录，本次金额参与月累加'));
+          msg.appendChild(appendWrap);
+        }
+      }
+
+      var status = node('div', state.statusError ? 'ai-warning' : 'ai-disclaimer', state.statusText || (
+        state.existing && state.existing.length && !state.mode ? '请先选择“更正”或“追加”，确认按钮在选择前保持禁用。' : ''
+      ));
+      status.setAttribute('role', state.statusError ? 'alert' : 'status');
+      msg.appendChild(status);
+
+      var actions = node('div', 'ai-draft-actions');
+      var confirm = node('button', 'btn', state.mode === 'update' ? '确认更正所选记录' : state.mode === 'append' ? '确认本月再追加一条' : '确认写入');
+      confirm.type = 'button';
+      confirm.disabled = true;
+      confirm.style.minHeight = '36px';
+      confirm.addEventListener('click', function(){
+        syncValues();
+        if (!amountValid()) {
+          state.statusText = '请先补全合法字段，并完成追加/同名确认。';
+          state.statusError = true;
+          render();
+          return;
+        }
+        submitAttempt(buildConfirmation());
+      });
+      actions.appendChild(confirm);
+
+      if (state.needsRefresh) {
+        var refresh = node('button', 'btn gray', '刷新最新记录并重新选择');
+        refresh.type = 'button';
+        refresh.disabled = state.busy || state.done;
+        refresh.addEventListener('click', refreshMonth);
+        actions.appendChild(refresh);
+      }
+      if (state.lastAttempt && !state.done && !state.fatal) {
+        var retry = node('button', 'btn gray', '用原请求重试确认');
+        retry.type = 'button';
+        retry.disabled = state.busy;
+        retry.addEventListener('click', function(){ submitAttempt(state.lastAttempt); });
+        actions.appendChild(retry);
+      }
+      if (!state.done) {
+        var cancel = node('button', 'btn gray', '取消草稿');
+        cancel.type = 'button';
+        cancel.disabled = state.busy;
+        cancel.addEventListener('click', helpers.discardDraft);
+        actions.appendChild(cancel);
+      }
+      msg.appendChild(actions);
+      if (!state.done) {
+        msg.appendChild(node('div', 'ai-disclaimer', '金额单位为元；确认会重新检查归属、封存状态、旧值和同月记录数。AI 不会修改目标、人员转移、钱包封存或月度复盘。'));
+      }
+      function updateConfirm() {
+        syncValues();
+        confirm.disabled = state.busy || state.done || state.fatal || !amountValid();
+      }
+      state.updateConfirm = updateConfirm;
+      updateConfirm();
+    }
+
+    render();
+  }
+
+  var adapter = { renderDraft: mount };
+  if (window.AiAssistant && window.AiAssistant.registerModule) window.AiAssistant.registerModule('asset', adapter);
+  else {
+    window.__AI_MODULE_ADAPTERS__ = window.__AI_MODULE_ADAPTERS__ || [];
+    window.__AI_MODULE_ADAPTERS__.push({ module:'asset', adapter:adapter });
+  }
+  document.addEventListener('ai:data-changed', function(e){
+    if (!e.detail || e.detail.module !== 'asset') return;
+    loadAll().catch(function(err){
+      if (typeof announce === 'function') announce(err.message || '资产页面刷新失败', true);
+    });
+  });
+  setTimeout(setupRange, 0);
+})();
 
 (async function(){
   try {
@@ -17043,7 +19209,7 @@ function taExplain(key) {
   var x = T[key];
   if (x) taInfoModal(x.t, x.h);
 }
-// 分析弹窗通用说明浮层(同 alertModal 模式): 不替换 #modalMask 内容, 关掉后分析弹窗仍在；text 支持 \n 换行
+// 分析弹窗通用说明浮层(同 alertModal 模式): 不替换 #modalMask 内容, 关掉后分析弹窗仍在；text 可包含换行符
 // extraHtml 追加在摘要文本之后（调用方须自行转义其中的用户内容）
 function taInfoModal(title, text, extraHtml) {
   var mask = document.createElement('div');
@@ -17069,13 +19235,24 @@ function taInfoModal(title, text, extraHtml) {
 // 任务分析弹窗：关键数据 + 智能分析（报告视图）+ 7列达标日历热力图
 // buildUrl(days) 由调用页提供：登录态 /api/todo/analyze，公开页 /api/public/todo-analyze/:token
 var _taDays = 30;
-function openTodoAnalysis(buildUrl) {
+function openTodoAnalysis(buildUrl, options) {
   _taDays = 30;
+  var aiEnabled = !!(options && options.ai);
   var body =
     '<div class="ta-top-row">' +
       '<span class="muted" style="font-size:12px;">统计周期</span>' +
       '<div class="todo-range" id="taRange"><button data-days="30" class="active">近30天</button><button data-days="60">近60天</button></div>' +
+      (aiEnabled ? '<button type="button" class="btn sm gray" id="taAiRun" style="margin-left:auto;">AI 解读当前统计</button>' : '') +
     '</div>' +
+    (aiEnabled
+      ? '<section class="ta-insight-card" id="taAiPanel" hidden aria-live="polite">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '<strong style="font-size:13px;">AI 解读</strong>' +
+            '<span class="muted" id="taAiStatus" style="font-size:12px;"></span>' +
+          '</div>' +
+          '<div id="taAiBody" style="margin-top:8px;"></div>' +
+        '</section>'
+      : '') +
     '<section class="ta-insight-card" id="taInsightCard">' +
       '<div class="ta-insight-head"><span class="ta-insight-title">' + ICONS.lightbulb + '智能解读</span><span class="ta-hero-badge" id="taHero">正在分析</span></div>' +
       '<div class="ta-insight-msg" id="taNote">正在整理最近的完成节奏…</div>' +
@@ -17244,6 +19421,102 @@ function openTodoAnalysis(buildUrl) {
     document.getElementById('taCalSub').textContent = '近 ' + a.days + ' 天';
   }
 
+  // 登录态 BYOK AI 解读：只在用户点击后调用；公开报告页 options.ai=false，不渲染入口。
+  var aiPanel = document.getElementById('taAiPanel');
+  var aiRun = document.getElementById('taAiRun');
+  var aiSeq = 0;
+  function aiEl(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  }
+  function aiClear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+  function resetAiForRange() {
+    if (!aiPanel || !aiRun) return;
+    aiSeq++;
+    aiRun.disabled = false;
+    aiRun.textContent = 'AI 解读当前统计';
+    if (aiPanel.dataset.used === '1') {
+      aiPanel.hidden = false;
+      document.getElementById('taAiStatus').textContent = '周期已切换，请重新生成';
+      aiClear(document.getElementById('taAiBody'));
+    }
+  }
+  function renderAiTodoResult(data, days) {
+    var body = document.getElementById('taAiBody');
+    aiClear(body);
+    if (data.empty) {
+      body.appendChild(aiEl('div', 'muted', data.empty_message || '当前周期没有可分析的数据。'));
+      return;
+    }
+    var a = data.analysis || {};
+    body.appendChild(aiEl('div', 'ai-analysis-summary', a.summary || ''));
+    function list(label, values) {
+      if (!Array.isArray(values) || !values.length) return;
+      body.appendChild(aiEl('div', 'ai-analysis-label', label));
+      var ul = aiEl('ul', 'ai-analysis-list');
+      values.forEach(function(text){ ul.appendChild(aiEl('li', '', text)); });
+      body.appendChild(ul);
+    }
+    list('发现', a.findings);
+    list('建议', a.suggestions);
+    if (data.shared_aggregate_only) {
+      body.appendChild(aiEl('div', 'ai-warning', '家庭共享数据源仅发送聚合统计，未发送任务标题或路径。'));
+    }
+    if (data.truncated) {
+      body.appendChild(aiEl('div', 'ai-warning', '任务摘要超过发送上限，本次只使用了优先排序后的有限样本。'));
+    }
+    (data.warnings || []).forEach(function(w){
+      var text = typeof w === 'string' ? w : w && w.message;
+      if (text) body.appendChild(aiEl('div', 'ai-warning', text));
+    });
+    if (data.disclaimer) body.appendChild(aiEl('div', 'ai-disclaimer', data.disclaimer));
+    if (data.metrics) {
+      var details = aiEl('details', 'ai-metrics');
+      details.appendChild(aiEl('summary', '', '查看本次服务端统计口径'));
+      details.appendChild(aiEl('pre', '', JSON.stringify({ range: data.range, metrics: data.metrics }, null, 2)));
+      body.appendChild(details);
+    }
+  }
+  async function runAiTodoAnalysis() {
+    if (!aiPanel || !aiRun) return;
+    var days = _taDays;
+    var seq = ++aiSeq;
+    var status = document.getElementById('taAiStatus');
+    var body = document.getElementById('taAiBody');
+    aiPanel.hidden = false;
+    aiPanel.dataset.used = '1';
+    aiRun.disabled = true;
+    aiRun.textContent = '分析中…';
+    status.textContent = '正在发送白名单统计，不会修改任务';
+    aiClear(body);
+    try {
+      var data = await api('/api/ai/todo/analyze', {
+        method: 'POST', body: { days: days }, silent: true
+      });
+      if (seq !== aiSeq || !aiPanel.isConnected) return;
+      renderAiTodoResult(data, days);
+      status.textContent = (data.empty ? '暂无数据' : '已生成') + ' · 近 ' + days + ' 天';
+    } catch (err) {
+      if (seq !== aiSeq || !aiPanel.isConnected) return;
+      status.textContent = '请求失败，本地统计仍保留';
+      var msg = aiEl('div', 'ai-warning', err.message || 'AI 分析失败，请稍后重试');
+      var retry = aiEl('button', 'btn sm gray', '重试');
+      retry.type = 'button';
+      retry.style.marginLeft = '8px';
+      retry.addEventListener('click', runAiTodoAnalysis);
+      msg.appendChild(retry);
+      body.appendChild(msg);
+    } finally {
+      if (seq === aiSeq && aiPanel.isConnected) {
+        aiRun.disabled = false;
+        aiRun.textContent = '重新生成 AI 解读';
+      }
+    }
+  }
+  if (aiRun) aiRun.addEventListener('click', runAiTodoAnalysis);
+
   async function load() {
     try {
       var d = await api(buildUrl(_taDays));
@@ -17257,6 +19530,7 @@ function openTodoAnalysis(buildUrl) {
     this.querySelectorAll('button').forEach(function(x){ x.classList.remove('active'); });
     b.classList.add('active');
     _taDays = parseInt(b.getAttribute('data-days'), 10);
+    resetAiForRange();
     load();
   });
   load();
@@ -18819,7 +21093,7 @@ bindTodoRange(function(r){
 bindTodoChartRefresh(loadChart);
 // 任务分析弹窗（登录态，随 X-Data-As 数据源切换）
 document.getElementById('todoAnalyzeBtn').addEventListener('click', function(){
-  openTodoAnalysis(function(days){ return '/api/todo/analyze?days=' + days; });
+  openTodoAnalysis(function(days){ return '/api/todo/analyze?days=' + days; }, { ai: true });
 });
 
 // 推送配置（待办日报）
@@ -19070,6 +21344,187 @@ document.getElementById('bgSave').addEventListener('click', async function(){
     bgClose(false);
     showToast('背景已应用', true);
   } catch(err){ showToast(err.message, false); }
+});
+
+// ===== 全局 AI 助手：待办单条草稿编辑与确认（公开页不加载 TODO_JS） =====
+(function registerTodoAiDraft(){
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  var adapter = {
+    renderDraft: function(msg, data, helpers) {
+      // 通用只读键值表替换为可编辑表单；服务端已保证 draft 只有四个白名单字段。
+      Array.prototype.forEach.call(msg.querySelectorAll('.ai-draft-grid'), function(grid){ grid.remove(); });
+      var warningText = {
+        PAST_DUE: '这是过去日期，将保留为逾期任务，不会自动改期。',
+        DATE_NOT_ALLOWED_DROPPED: '该父任务不允许子任务单独设置日期、优先级和分类，这些字段会被忽略。',
+        UNKNOWN_CATEGORY_DROPPED: '模型给出的分类不在现有分类候选中，已留空；你也可以手动填写新分类。'
+      };
+      var pastWarning = null;
+      Array.prototype.forEach.call(msg.querySelectorAll('.ai-warning'), function(w){
+        if (!warningText[w.textContent]) return;
+        if (w.textContent === 'PAST_DUE') pastWarning = w;
+        w.textContent = warningText[w.textContent];
+      });
+
+      var draft = data.draft || {};
+      var ctx = data.context || { parent_id: null, shared_cat_id: null, due_allowed: true };
+      var requestId = data.request_id || '';
+      var dueAllowed = ctx.due_allowed !== false;
+      var form = el('div');
+      form.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px;';
+      function addField(labelText, control, full) {
+        var label = el('label', '', labelText);
+        label.style.cssText = 'font-size:12px;color:var(--muted);' + (full ? 'grid-column:1 / -1;' : '');
+        control.style.cssText = 'width:100%;box-sizing:border-box;margin-top:4px;';
+        label.appendChild(control);
+        form.appendChild(label);
+        return control;
+      }
+      var title = document.createElement('input');
+      title.type = 'text';
+      title.maxLength = 200;
+      title.value = draft.title || '';
+      title.autocomplete = 'off';
+      addField('标题（确认前可修改）', title, true);
+
+      var due = document.createElement('input');
+      due.type = 'date';
+      due.min = '1000-01-01';
+      due.max = '9999-12-31';
+      due.value = draft.due_date || '';
+      due.disabled = !dueAllowed;
+      addField('截止日期', due, false);
+
+      var priority = document.createElement('select');
+      [['', '无优先级'], ['0', '低'], ['1', '中'], ['2', '高']].forEach(function(item){
+        var opt = document.createElement('option');
+        opt.value = item[0];
+        opt.textContent = item[1];
+        priority.appendChild(opt);
+      });
+      priority.value = draft.priority === null || draft.priority === undefined ? '' : String(draft.priority);
+      priority.disabled = !dueAllowed;
+      addField('优先级', priority, false);
+
+      var category = document.createElement('input');
+      category.type = 'text';
+      category.maxLength = 80;
+      category.value = draft.category || '';
+      category.autocomplete = 'off';
+      category.disabled = !dueAllowed;
+      addField('分类', category, true);
+      msg.appendChild(form);
+      // 用户手改日期后即时提示：不完整的日期不提交；过去日期按补录保留，不自动改期。
+      var dueNote = el('div', 'ai-warning');
+      dueNote.hidden = true;
+      msg.appendChild(dueNote);
+      function dueInvalid() { return dueAllowed && !!due.validity && !!due.validity.badInput; }
+      function syncDueNote() {
+        if (pastWarning) { pastWarning.remove(); pastWarning = null; }
+        var bad = dueInvalid();
+        var past = dueAllowed && !bad && !!due.value && due.value < todayStr();
+        dueNote.hidden = !(bad || past);
+        dueNote.textContent = bad ? '截止日期无效，请填写完整日期或清空。' : '这是过去日期，将保留为逾期任务，不会自动改期。';
+      }
+      due.addEventListener('input', syncDueNote);
+      due.addEventListener('change', syncDueNote);
+      // Chrome 日期框只填了部分日期段时不触发 input/change，补 keyup 才能即时提示
+      due.addEventListener('keyup', syncDueNote);
+
+      var contextLine = '';
+      if (ctx.parent_id != null) contextLine = '将创建为父任务 #' + ctx.parent_id + ' 的子任务。';
+      else if (ctx.shared_cat_id != null) contextLine = '将创建到共享分类 #' + ctx.shared_cat_id + '。';
+      else contextLine = '将创建到当前数据源的个人清单。';
+      msg.appendChild(el('div', 'ai-disclaimer', contextLine + ' 确认前不会写入。'));
+
+      var error = el('div', 'ai-warning');
+      error.hidden = true;
+      error.setAttribute('role', 'alert');
+      msg.appendChild(error);
+      var actions = el('div', 'ai-draft-actions');
+      var confirm = el('button', 'btn', '确认创建');
+      confirm.type = 'button';
+      confirm.disabled = !requestId;
+      actions.appendChild(confirm);
+      msg.appendChild(actions);
+      var done = false;
+      var busy = false;
+
+      confirm.addEventListener('click', async function(){
+        if (busy || done) return;
+        var titleValue = title.value.trim();
+        if (!titleValue) {
+          error.hidden = false;
+          error.textContent = '请填写任务标题。';
+          title.focus();
+          return;
+        }
+        if (dueInvalid()) {
+          error.hidden = false;
+          error.textContent = '截止日期无效，请填写完整日期或清空。';
+          due.focus();
+          return;
+        }
+        busy = true;
+        confirm.disabled = true;
+        confirm.textContent = '创建中…';
+        error.hidden = true;
+        var payload = {
+          client_request_id: requestId,
+          title: titleValue,
+          due_date: dueAllowed ? (due.value || null) : null,
+          priority: dueAllowed && priority.value !== '' ? Number(priority.value) : null,
+          category: dueAllowed ? (category.value.trim() || null) : null,
+          parent_id: ctx.parent_id == null ? null : ctx.parent_id,
+          shared_cat_id: ctx.shared_cat_id == null ? null : ctx.shared_cat_id
+        };
+        try {
+          var result = await api('/api/todo', { method: 'POST', body: payload, silent: true });
+          done = true;
+          confirm.textContent = result.duplicated ? '已找到原任务' : '已创建';
+          Array.prototype.forEach.call(form.querySelectorAll('input,select'), function(input){ input.disabled = true; });
+          error.hidden = false;
+          error.style.color = 'var(--ok-text)';
+          error.textContent = result.duplicated
+            ? '同一请求已成功创建过任务，本次没有重复新增。'
+            : '任务已添加，正在刷新清单。';
+          helpers.announce(result.duplicated ? '任务已存在，未重复创建' : '待办已创建');
+          helpers.refresh();
+        } catch (err) {
+          error.hidden = false;
+          error.style.color = '';
+          error.textContent = (err.message || '创建失败') + '（网络或服务临时异常时可再次点击确认，同一请求标识不会重复创建）';
+          helpers.announce(err.message || '待办创建失败', true);
+        } finally {
+          busy = false;
+          if (!done) {
+            confirm.disabled = false;
+            confirm.textContent = '重试确认创建';
+          }
+        }
+      });
+    }
+  };
+  if (window.AiAssistant && typeof window.AiAssistant.registerModule === 'function') {
+    window.AiAssistant.registerModule('todo', adapter);
+  } else {
+    window.__AI_MODULE_ADAPTERS__ = window.__AI_MODULE_ADAPTERS__ || [];
+    window.__AI_MODULE_ADAPTERS__.push({ module: 'todo', adapter: adapter });
+  }
+})();
+
+document.addEventListener('ai:data-changed', function(e){
+  if (e.detail && e.detail.module && e.detail.module !== 'todo') return;
+  if (typeof loadTodos === 'function') {
+    Promise.resolve(loadTodos()).catch(function(){
+      if (typeof todoToast === 'function') todoToast('任务已保存，请刷新清单查看');
+    });
+  }
+  if (typeof loadChart === 'function') loadChart();
 });
 `;
 

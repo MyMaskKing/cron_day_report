@@ -3,7 +3,7 @@
  * 各功能模块页面（monitor/fund/weight）将在后续阶段补充
  */
 
-import { renderPage, renderTopbar, FAVICON_SVG } from './layout.js';
+import { renderPage, renderTopbar, renderTodoAiEntry, FAVICON_SVG } from './layout.js';
 import {
   LOGIN_JS, DASHBOARD_JS, ADMIN_JS, SETUP_JS, MONITOR_JS, FUND_JS, PUBLIC_BUY_JS,
   WEIGHT_JS, PUBLIC_WEIGHT_JS, SETTINGS_JS, ASSET_JS, PUBLIC_ASSET_JS, CHANNELS_JS,
@@ -1237,6 +1237,7 @@ function settingsPage(user) {
       <div class="adm-tabs" role="tablist" style="margin-top:12px;">
         <button class="adm-tab is-on" data-pane="account" type="button" role="tab">账号</button>
         <button class="adm-tab" data-pane="pref" type="button" role="tab">偏好</button>
+        <button class="adm-tab" data-pane="ai" type="button" role="tab">AI</button>
         <button class="adm-tab" data-pane="motto" type="button" role="tab">勉励</button>
         <button class="adm-tab" data-pane="share" type="button" role="tab">共享</button>
         <button class="adm-tab" data-pane="session" type="button" role="tab">登录</button>
@@ -1335,6 +1336,50 @@ function settingsPage(user) {
             <button class="btn sm gray" type="button" id="resetViewBtn" style="margin-left:auto;">恢复默认</button>
           </div>
         </div>
+      </div>
+
+      <!-- AI：个人 BYOK 服务与总开关；保存 Key 不会自动启用 -->
+      <div class="adm-pane" data-pane="ai">
+        <h2 style="font-size:15px;">AI 服务（自带 API Key）</h2>
+        <p class="muted" style="font-size:12px;">使用兼容 OpenAI Chat Completions 的服务，地址可填官方、自建网关或中转站。Key 经服务端加密保存，页面只显示末四位；保存 Key 不等于启用，需单独打开“启用 AI”。关闭后不会发起模型调用，所有登录页也不显示全局 AI 入口。</p>
+        <div id="aiSettingsStatus" class="muted" role="status" style="font-size:12px;margin:8px 0;">正在读取 AI 设置…</div>
+        <form id="aiSettingsForm" autocomplete="off">
+          <label for="aiProtocol">协议类型</label>
+          <select id="aiProtocol">
+            <option value="openai_chat">OpenAI Chat Completions</option>
+          </select>
+          <p class="muted" style="font-size:12px;margin:4px 0 0;">服务商需兼容 OpenAI Chat Completions；其他协议（如 Claude Messages）后续接入。</p>
+          <label for="aiBaseUrl">Base URL</label>
+          <input id="aiBaseUrl" maxlength="500" spellcheck="false" placeholder="https://api.openai.com/v1">
+          <label for="aiModel">模型名称</label>
+          <input id="aiModel" maxlength="150" spellcheck="false" placeholder="由你的服务商提供">
+          <label for="aiApiKey">API Key <span id="aiKeyHint" class="muted" style="font-weight:normal;"></span></label>
+          <input id="aiApiKey" type="password" maxlength="1024" autocomplete="new-password" placeholder="留空表示保留已保存的 Key">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button class="btn" type="submit" id="aiSaveBtn">保存服务配置</button>
+            <button class="btn gray" type="button" id="aiDeleteKeyBtn">删除已保存 Key</button>
+          </div>
+        </form>
+        <hr style="margin:20px 0;border:none;border-top:1px solid var(--border);">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:normal;margin-top:8px;">
+          <input type="checkbox" id="aiEnabledToggle" style="width:auto;margin:0;"> 启用 AI 助手
+        </label>
+        <p class="muted" style="font-size:12px;">启用前必须完整填写 Base URL、模型和 API Key，且服务器能够解密 Key。修改 Base URL 或模型导致配置不完整时会自动关闭；删除 Key 也会立即关闭。限流按账号合并计算：每分钟 10 次、每个 UTC+8 自然日 100 次，统计实际发往服务商的分析、草稿、获取模型和测试连接请求。</p>
+        <style>
+          #aiFetchModelsBtn, #aiTestBtn, #aiModelSelect { min-height: 48px; }
+          #aiFetchModelsBtn:disabled, #aiTestBtn:disabled { opacity: .55; cursor: not-allowed; }
+          #aiModelSelect { font-size: max(1rem, 1em); }
+        </style>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button class="btn gray" type="button" id="aiFetchModelsBtn" aria-describedby="aiProbeStatus" disabled>获取模型</button>
+          <button class="btn gray" type="button" id="aiTestBtn" aria-describedby="aiProbeStatus" disabled>测试连接</button>
+        </div>
+        <p id="aiProbeStatus" class="muted" role="status" style="font-size:12px;margin:8px 0;overflow-wrap:anywhere;">请先保存配置并启用 AI 后再获取模型或测试连接。</p>
+        <div id="aiModelPicker" hidden>
+          <label for="aiModelSelect">从服务商列表选择模型</label>
+          <select id="aiModelSelect"><option value="">请选择模型（不会自动保存）</option></select>
+        </div>
+        <p class="muted" style="font-size:12px;">仅当前模块的必要问题和服务端白名单统计/字段会发送给你配置的服务商；不会发送 Key、密文或原始用户标识。家庭共享默认只发送聚合信息，体重好友数据不进入 AI，监控 URL 不会由服务端快照发送，也不会触发网站探测。AI 分析仅供参考，写入均需先预览并由你确认。</p>
       </div>
 
       <!-- 勉励：每日勉励 -->
@@ -1717,6 +1762,7 @@ function todoPage(user) {
       <div class="todo-topbar__intro">
         <div class="todo-topbar__title">待办清单</div>
         <div class="todo-topbar__sub"><span id="todoRootCount">0</span> 个主任务</div>
+        ${renderTodoAiEntry(user)}
       </div>
       <div class="todo-topbar__actions">
         <button class="btn sm gray" id="viewToggle">${ICO_CARDS}卡片视图</button>
@@ -1814,6 +1860,7 @@ function todoPage(user) {
       <div class="todo-fs-top">
         <button class="fs-iconbtn" id="drawerToggle" style="display:none;" aria-label="分类">${ICO_MENU}</button>
         <button class="fs-iconbtn" id="tAddFs" aria-label="添加任务">＋</button>
+        ${renderTodoAiEntry(user, true)}
         <button class="fs-segbtn" id="viewSwitchBtn" title="切换视图">${ICO_VIEW_CARD}<span class="fs-segbtn-name">卡片视图</span></button>
         <input type="checkbox" id="hideDoneFs" checked hidden>
         <button class="fs-iconbtn" id="displayOptsFs" title="显示选项">${ICO_SLIDERS}</button>

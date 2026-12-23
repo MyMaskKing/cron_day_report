@@ -1,0 +1,367 @@
+/**
+ * AI 设置与模块请求公共入口。
+ * 设置读写不要求 ai_enabled；设置探测与模块 AI 请求必须先通过总开关。
+ */
+
+import { requireAuth } from '../auth/middleware.js';
+import { json } from '../router.js';
+import { getStorage } from '../storage/adapter.js';
+import { requireDataContext } from './share.api.js';
+import {
+  AI_MODULES,
+  aiError,
+  isAiError,
+  assertAiModule,
+  optionalText,
+  booleanValue,
+  normalizeClientRequestId,
+  buildActionRequestKey,
+  readJsonBody,
+  consumeAiRateLimit
+} from '../services/ai-common.service.js';
+import {
+  loadAiMasterKey,
+  encryptAiKey,
+  decryptAiKey,
+  aiKeyHint
+} from '../services/ai-credential.service.js';
+import {
+  AI_PROTOCOLS,
+  DEFAULT_AI_PROTOCOL,
+  normalizeAiProtocol,
+  normalizeProviderBaseUrl,
+  resolveAiAdapter
+} from '../services/ai-provider.service.js';
+
+const moduleHandlers = new Map();
+
+/** 后续模块只注册自己的 context/draft/analyze，不在 index.js 重复写鉴权与路由。 */
+function registerAiModule(module, handlers) {
+  assertAiModule(module);
+  if (!handlers || typeof handlers !== 'object') throw new Error('invalid AI module handlers');
+  moduleHandlers.set(module, handlers);
+}
+
+function aiErrorResponse(err) {
+  if (isAiError(err)) {
+    return json(
+      { success: false, code: err.code, message: err.message },
+      err.status || 400,
+      err.headers || {}
+    );
+  }
+  // 不返回 err.message / stack：底层 SQL、fetch 或第三方异常可能含敏感信息。
+  return json(
+    { success: false, code: 'AI_INTERNAL_ERROR', message: 'AI 服务暂时不可用，请稍后重试' },
+    500
+  );
+}
+
+function withAi(handler) {
+  return async context => {
+    try {
+      return await handler(context);
+    } catch (err) {
+      return aiErrorResponse(err);
+    }
+  };
+}
+
+/**
+ * AI 统一会话门禁：模拟登录一律拒绝；免密受限会话按 module 区分放行范围。
+ * module 为 null 表示设置面（settings/models/test/enabled/delete-key）——受限会话即使
+ * 只读也会改写主人的 Base URL 并借 test 外带已存 Key，因此整面拒绝；传模块名时只允许
+ * 与会话自带的 quicklogin_module 一致的那一个。判定先于业务数据读取与供应商调用。
+ * 依据一律取服务端会话里的 quicklogin_module，不信任前端变量或自报请求头。
+ */
+async function requireAiSession(request, env, module = null) {
+  const auth = await requireAuth(request, env);
+  if (auth instanceof Response) return auth;
+  if (auth.impersonating) {
+    throw aiError('AI_IMPERSONATION_DISABLED', '模拟登录状态下不能使用 AI', 403);
+  }
+  const quick = auth.quicklogin_module || '';
+  if (quick) {
+    if (!module) {
+      throw aiError('AI_FORBIDDEN', '免密登录会话不能修改或探测 AI 设置，请用完整登录操作', 403);
+    }
+    if (module !== quick) {
+      throw aiError('AI_FORBIDDEN', '免密登录会话只能使用对应模块的 AI', 403);
+    }
+  }
+  return { auth, storage: getStorage(env) };
+}
+
+async function getAiSettingsRow(storage, uid) {
+  const row = await storage.users.getAiSettings(uid);
+  if (!row) throw aiError('AI_NOT_CONFIGURED', 'AI 设置尚不可用', 409);
+  return row;
+}
+
+async function assertAiEnabled(storage, uid) {
+  const row = await getAiSettingsRow(storage, uid);
+  if (Number(row.ai_enabled) !== 1) {
+    throw aiError('AI_DISABLED', 'AI 尚未启用，请先在个人设置中开启', 403);
+  }
+  return row;
+}
+
+function settingsView(row, vaultAvailable) {
+  const baseUrl = row.ai_base_url || '';
+  const model = row.ai_model || '';
+  const cipher = row.ai_api_key_cipher || '';
+  const configured = !!cipher;
+  return {
+    protocol: row.ai_protocol || DEFAULT_AI_PROTOCOL,
+    base_url: baseUrl,
+    model,
+    api_key_configured: configured,
+    configured,
+    api_key_hint: row.ai_api_key_hint || '',
+    vault_available: !!vaultAvailable,
+    enabled: Number(row.ai_enabled) === 1,
+    ready: !!(baseUrl && model && configured)
+  };
+}
+
+async function vaultAvailable(env) {
+  return !!(await loadAiMasterKey(env.AI_CREDENTIAL_SECRET));
+}
+
+const getAiSettings = withAi(async ({ request, env }) => {
+  const session = await requireAiSession(request, env);
+  if (session instanceof Response) return session;
+  const { auth, storage } = session;
+  const row = await getAiSettingsRow(storage, auth.user_id);
+  return json({ success: true, settings: settingsView(row, await vaultAvailable(env)) });
+});
+
+const putAiSettings = withAi(async ({ request, env }) => {
+  const session = await requireAiSession(request, env);
+  if (session instanceof Response) return session;
+  const { auth, storage } = session;
+  const body = await readJsonBody(request);
+  if (Object.prototype.hasOwnProperty.call(body, 'enabled')) {
+    throw aiError('AI_INPUT_INVALID', '请使用独立的启用开关接口', 400);
+  }
+  const baseUrl = optionalText(body.base_url, 500, 'AI 服务地址');
+  const model = optionalText(body.model, 150, '模型名称');
+  if (baseUrl) normalizeProviderBaseUrl(baseUrl);
+  // 协议：缺省或 null 保留旧值；空串回落默认；其余必须在已支持清单内，非法值 400 且不落库
+  const protocol = body.protocol === undefined || body.protocol === null
+    ? undefined
+    : normalizeAiProtocol(optionalText(body.protocol, 50, '协议类型'));
+  const newKey = body.api_key === undefined || body.api_key === null
+    ? ''
+    : optionalText(body.api_key, 1024, 'AI Key', { trim: false });
+  // 空串沿用旧契约：保留原 Key；不把 Key 写进日志或响应。
+  const replaceKey = newKey !== '';
+  const master = await loadAiMasterKey(env.AI_CREDENTIAL_SECRET);
+  let cipher = null;
+  let hint = null;
+  if (replaceKey) {
+    if (!master) throw aiError('AI_VAULT_UNAVAILABLE', '服务器尚未配置 AI Key 保险库，暂时不能保存 Key', 503);
+    cipher = await encryptAiKey(newKey, auth.user_id, master);
+    hint = aiKeyHint(newKey);
+  }
+  await storage.users.saveAiSettings(auth.user_id, {
+    baseUrl,
+    model,
+    protocol,
+    cipher,
+    hint,
+    replaceKey
+  });
+  const row = await getAiSettingsRow(storage, auth.user_id);
+  return json({ success: true, settings: settingsView(row, !!master) });
+});
+
+const setAiEnabled = withAi(async ({ request, env }) => {
+  const session = await requireAiSession(request, env);
+  if (session instanceof Response) return session;
+  const { auth, storage } = session;
+  const body = await readJsonBody(request);
+  const enabled = booleanValue(body.enabled, '启用状态');
+  if (enabled) {
+    const row = await getAiSettingsRow(storage, auth.user_id);
+    if (!row.ai_base_url || !row.ai_model || !row.ai_api_key_cipher) {
+      throw aiError('AI_NOT_CONFIGURED', '请先填写服务地址、模型和 API Key', 409);
+    }
+    normalizeProviderBaseUrl(row.ai_base_url);
+    const master = await loadAiMasterKey(env.AI_CREDENTIAL_SECRET);
+    if (!master) throw aiError('AI_VAULT_UNAVAILABLE', '服务器尚未配置 AI Key 保险库', 503);
+    await decryptAiKey(row.ai_api_key_cipher, auth.user_id, master);
+  }
+  await storage.users.setAiEnabled(auth.user_id, enabled);
+  const row = await getAiSettingsRow(storage, auth.user_id);
+  return json({ success: true, settings: settingsView(row, await vaultAvailable(env)) });
+});
+
+const deleteAiKey = withAi(async ({ request, env }) => {
+  const session = await requireAiSession(request, env);
+  if (session instanceof Response) return session;
+  const { auth, storage } = session;
+  await storage.users.clearAiKey(auth.user_id);
+  const row = await getAiSettingsRow(storage, auth.user_id);
+  return json({ success: true, settings: settingsView(row, await vaultAvailable(env)) });
+});
+
+/**
+ * 模块公共准备：auth/impersonation → body（调用方已读）→ dc → ai_enabled。
+ * requireDataContext 只解析共享授权；enabled 检查先于模块目标和业务明细读取。
+ * monitor 始终使用 auth.user_id，不接受 X-Data-As。
+ */
+async function prepareAiModule({ request, env, module, body = null }) {
+  assertAiModule(module);
+  const session = await requireAiSession(request, env, module);
+  if (session instanceof Response) return session;
+  const { auth, storage } = session;
+  let dc = { uid: auth.user_id, shared: false, owner: null };
+  if (module !== 'monitor') {
+    const result = await requireDataContext(storage, auth, module, request);
+    if (result instanceof Response) return result;
+    dc = result;
+  }
+  const settings = await assertAiEnabled(storage, auth.user_id);
+  return { request, env, auth, storage, module, body, settings, dc };
+}
+
+/** 现有写入 API 的 AI 确认分支复用同一套登录、开关与 dc 检查。 */
+async function prepareAiWriteConfirmation({ request, env, module }) {
+  return await prepareAiModule({ request, env, module });
+}
+
+async function resolveAiProvider(ai) {
+  const { env, auth, settings } = ai;
+  if (!settings.ai_base_url || !settings.ai_model || !settings.ai_api_key_cipher) {
+    throw aiError('AI_NOT_CONFIGURED', 'AI 配置不完整，请先在个人设置中补全', 409);
+  }
+  // 协议先于解密解析：未支持的协议不会解密 Key，也不会发起任何请求
+  const protocol = normalizeAiProtocol(settings.ai_protocol);
+  const adapter = resolveAiAdapter(protocol);
+  normalizeProviderBaseUrl(settings.ai_base_url);
+  const master = await loadAiMasterKey(env.AI_CREDENTIAL_SECRET);
+  if (!master) throw aiError('AI_VAULT_UNAVAILABLE', 'AI Key 保险库不可用，请联系管理员', 503);
+  const apiKey = await decryptAiKey(settings.ai_api_key_cipher, auth.user_id, master);
+  return {
+    protocol,
+    adapter,
+    baseUrl: settings.ai_base_url,
+    model: settings.ai_model,
+    apiKey
+  };
+}
+
+async function consumeProviderRateLimit(ai) {
+  return await consumeAiRateLimit(ai.env, ai.auth.user_id);
+}
+
+function withSettingsProbe(probe) {
+  return withAi(async ({ request, env }) => {
+    const session = await requireAiSession(request, env);
+    if (session instanceof Response) return session;
+    const { auth, storage } = session;
+    // 不读取请求体或共享数据源：只用操作者已保存且已启用的配置。
+    const settings = await assertAiEnabled(storage, auth.user_id);
+    const ai = { env, auth, settings };
+    const provider = await resolveAiProvider(ai);
+    await consumeProviderRateLimit(ai);
+    // 两条探测路径都按协议走适配器表；未支持协议在 resolveAiProvider 已受控拒绝，不会扣减限流
+    const result = await probe(provider.adapter, provider, settings);
+    return json({ success: true, ...result });
+  });
+}
+
+const getAiModels = withSettingsProbe((adapter, provider, settings) =>
+  adapter.models({ ...provider, cipher: settings.ai_api_key_cipher })
+);
+const testAiConnection = withSettingsProbe((adapter, provider) =>
+  adapter.test(provider)
+);
+
+/**
+ * AI 严格写入分支的收据预检。只返回收据本身，不返回任何业务资源；
+ * 调用方仍须重新检查 dc/目标权限，重放也不能跳过授权。
+ * requestHash 必须覆盖 dcUid/module/action/target/expected/最终 fields。
+ */
+async function prepareAiActionReceipt({
+  storage, authUid, dcUid, module, action, clientRequestId, requestHash
+}) {
+  const normalizedId = normalizeClientRequestId(clientRequestId);
+  const requestKey = await buildActionRequestKey(authUid, normalizedId);
+  const receipt = await storage.aiAction.findByKey(requestKey);
+  if (receipt) {
+    const same = Number(receipt.auth_uid) === Number(authUid)
+      && Number(receipt.dc_uid) === Number(dcUid)
+      && receipt.module === module
+      && receipt.action === action
+      && receipt.request_hash === requestHash;
+    if (!same) {
+      throw aiError('IDEMPOTENCY_CONFLICT', '同一请求标识对应不同的写入内容，请刷新后重试', 409);
+    }
+  }
+  return { requestKey, receipt };
+}
+
+function baseContext(ai) {
+  const ownerName = ai.dc.shared
+    ? (ai.dc.owner && (ai.dc.owner.nickname || ai.dc.owner.username)) || '共享数据主人'
+    : (ai.auth.nickname || ai.auth.username || '我的数据');
+  return {
+    module: ai.module,
+    ready: false,
+    context: {
+      shared: !!ai.dc.shared,
+      owner_name: ownerName,
+      aggregate_only: !!ai.dc.shared
+    },
+    capabilities: { analysis: false, actions: [] },
+    targets: [],
+    defaults: {},
+    message: '该模块助手尚未就绪'
+  };
+}
+
+async function dispatchModule(kind, { request, env, params }) {
+  const module = params.module;
+  assertAiModule(module);
+  let body = null;
+  if (kind !== 'context') body = await readJsonBody(request);
+  const ai = await prepareAiModule({ request, env, module, body });
+  if (ai instanceof Response) return ai;
+  const handler = moduleHandlers.get(module);
+  if (handler && typeof handler[kind] === 'function') {
+    const result = await handler[kind](ai);
+    if (result instanceof Response) return result;
+    return json({ success: true, ...result });
+  }
+  if (kind === 'context') return json({ success: true, ...baseContext(ai) });
+  throw aiError('AI_MODULE_NOT_READY', '该模块助手尚未就绪', 501);
+}
+
+const aiContext = withAi(async context => await dispatchModule('context', context));
+const aiDraft = withAi(async context => await dispatchModule('draft', context));
+const aiAnalyze = withAi(async context => await dispatchModule('analyze', context));
+
+export {
+  AI_MODULES,
+  registerAiModule,
+  aiErrorResponse,
+  withAi,
+  requireAiSession,
+  assertAiEnabled,
+  prepareAiModule,
+  prepareAiWriteConfirmation,
+  resolveAiProvider,
+  consumeProviderRateLimit,
+  prepareAiActionReceipt,
+  getAiSettings,
+  putAiSettings,
+  setAiEnabled,
+  deleteAiKey,
+  getAiModels,
+  testAiConnection,
+  aiContext,
+  aiDraft,
+  aiAnalyze
+};

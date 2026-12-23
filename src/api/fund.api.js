@@ -19,6 +19,25 @@ import { resolveBaseUrl, ALLOWED_FORMATS, effectiveFormat } from '../config.js';
 import { requireDataContext } from './share.api.js';
 import { getFileStore } from '../storage/file-store.js';
 import { pruneRefFiles } from './file.api.js';
+import {
+  aiErrorResponse,
+  prepareAiActionReceipt,
+  prepareAiWriteConfirmation,
+  resolveAiProvider
+} from './ai.api.js';
+import {
+  aiError,
+  buildActionRequestHash,
+  normalizeClientRequestId
+} from '../services/ai-common.service.js';
+import {
+  fundToday,
+  normalizeCreateFields,
+  normalizeBuyFields,
+  normalizeExpected,
+  expectedMatches,
+  positiveId
+} from '../services/ai-fund.service.js';
 
 /** 校验持仓字段 */
 function validateFund(f) {
@@ -26,6 +45,216 @@ function validateFund(f) {
   if (f.shares == null || isNaN(parseFloat(f.shares)) || parseFloat(f.shares) < 0) return '份额需为非负数';
   if (f.cost_nav == null || isNaN(parseFloat(f.cost_nav)) || parseFloat(f.cost_nav) < 0) return '成本净值需为非负数';
   return null;
+}
+
+function hasAiClientRequest(body) {
+  return !!body && Object.prototype.hasOwnProperty.call(body, 'client_request_id');
+}
+
+function aiDuplicateMessage(action) {
+  return action === 'buy' ? '该加仓请求已处理，未重复增加份额' : '该新建请求已处理，未重复创建持仓';
+}
+
+async function sameAiReceipt(storage, requestKey, requestHash, authUid, dcUid, action) {
+  const receipt = await storage.aiAction.findByKey(requestKey);
+  if (!receipt) return null;
+  const same = Number(receipt.auth_uid) === Number(authUid)
+    && Number(receipt.dc_uid) === Number(dcUid)
+    && receipt.module === 'fund'
+    && receipt.action === action
+    && receipt.request_hash === requestHash;
+  if (!same) {
+    throw aiError('IDEMPOTENCY_CONFLICT', '同一请求标识对应不同的写入内容，请刷新后重试', 409);
+  }
+  return receipt;
+}
+
+async function assertActiveAiBuyTarget(storage, id, dcUid) {
+  const fund = await storage.fund.findById(id);
+  if (!fund || Number(fund.user_id) !== Number(dcUid)) {
+    throw aiError('AI_TARGET_NOT_FOUND', '持仓不存在或无权操作', 404);
+  }
+  if (fund.archived) {
+    throw aiError('AI_TARGET_ARCHIVED', '该持仓已封存，AI 不能加仓；请在基金页手动处理', 409);
+  }
+  return fund;
+}
+
+async function aiBuyTargetChanged(storage, id, dcUid) {
+  const fund = await storage.fund.findById(id);
+  if (!fund || Number(fund.user_id) !== Number(dcUid)) {
+    return aiError('AI_TARGET_NOT_FOUND', '持仓已删除或无权操作，加仓未完成', 404);
+  }
+  if (fund.archived) {
+    return aiError('AI_TARGET_ARCHIVED', '持仓已封存，加仓未完成', 409);
+  }
+  return aiError('AI_TARGET_CHANGED', '持仓份额或成本净值已变化，请重新生成草稿', 409);
+}
+
+async function createFundAiConfirmed({ ai, body }) {
+  const { storage, auth, dc } = ai;
+  await resolveAiProvider(ai);
+  const today = fundToday(parseOffset(await storage.settings.get('tz_offset')));
+  const normalized = normalizeCreateFields(body, today);
+  const invalid = validateFund({
+    code: normalized.fields.code,
+    shares: normalized.shares,
+    cost_nav: normalized.costNav
+  });
+  if (invalid) throw aiError('AI_INPUT_INVALID', invalid, 400);
+  const clientRequestId = normalizeClientRequestId(body.client_request_id);
+  const requestHash = await buildActionRequestHash({
+    dcUid: dc.uid,
+    module: 'fund',
+    action: 'create',
+    target: null,
+    expected: null,
+    fields: normalized.fields
+  });
+  const { requestKey, receipt } = await prepareAiActionReceipt({
+    storage,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: 'fund',
+    action: 'create',
+    clientRequestId,
+    requestHash
+  });
+  if (receipt) {
+    return json({ success: true, duplicated: true, message: aiDuplicateMessage('create') });
+  }
+
+  const duplicateCount = await storage.fund.countByCode(dc.uid, normalized.fields.code);
+  if (duplicateCount > 0 && !normalized.fields.allow_duplicate) {
+    throw aiError('FUND_CODE_EXISTS', '该基金代码已有持仓；请明确选择仍要新建，或改用已有持仓加仓', 409);
+  }
+
+  let name = normalized.fields.name;
+  if (!name) {
+    const nav = await fetchFundNav(normalized.fields.code);
+    name = (nav && nav.name) || '';
+  }
+  const guard = normalized.fields.allow_duplicate
+    ? null
+    : storage.fund.aiCreateCodeGuard(dc.uid, normalized.fields.code);
+  const receiptStatement = storage.aiAction.buildInsertStatement({
+    requestKey,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: 'fund',
+    action: 'create',
+    requestHash
+  }, guard ? { guardSql: guard.sql, guardParams: guard.params } : {});
+  const businessStatement = storage.fund.buildAiCreateStatement(dc.uid, {
+    code: normalized.fields.code,
+    name,
+    shares: normalized.shares,
+    cost_nav: normalized.costNav
+  }, guard);
+
+  let results;
+  try {
+    results = await storage.aiAction.batch([receiptStatement, businessStatement]);
+  } catch (err) {
+    const winner = await sameAiReceipt(
+      storage, requestKey, requestHash, auth.user_id, dc.uid, 'create'
+    );
+    if (winner) {
+      return json({ success: true, duplicated: true, message: aiDuplicateMessage('create') });
+    }
+    throw err;
+  }
+  const businessResult = results && results[1];
+  const changes = businessResult && businessResult.meta && businessResult.meta.changes;
+  if (changes === 0) {
+    throw aiError('FUND_CODE_EXISTS', '该基金代码已有持仓，本次未重复创建；请刷新后确认', 409);
+  }
+  const id = businessResult && businessResult.meta ? businessResult.meta.last_row_id : null;
+  return json({
+    success: true,
+    duplicated: false,
+    message: '持仓已添加',
+    id,
+    shares: normalized.shares,
+    cost_nav: normalized.costNav
+  });
+}
+
+async function buyFundAiConfirmed({ ai, body, params }) {
+  const { storage, auth, dc } = ai;
+  await resolveAiProvider(ai);
+  const id = positiveId(params.id, '持仓 ID');
+  await assertActiveAiBuyTarget(storage, id, dc.uid);
+  const today = fundToday(parseOffset(await storage.settings.get('tz_offset')));
+  const fields = normalizeBuyFields(body, today);
+  const expected = normalizeExpected(body);
+  const clientRequestId = normalizeClientRequestId(body.client_request_id);
+  const requestHash = await buildActionRequestHash({
+    dcUid: dc.uid,
+    module: 'fund',
+    action: 'buy',
+    target: id,
+    expected,
+    fields
+  });
+  const { requestKey, receipt } = await prepareAiActionReceipt({
+    storage,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: 'fund',
+    action: 'buy',
+    clientRequestId,
+    requestHash
+  });
+  // 首次成功后当前份额已不等于 expected；同 hash 重放必须先于 expected 比较返回。
+  if (receipt) {
+    await assertActiveAiBuyTarget(storage, id, dc.uid);
+    return json({ success: true, duplicated: true, message: aiDuplicateMessage('buy') });
+  }
+
+  const fund = await assertActiveAiBuyTarget(storage, id, dc.uid);
+  if (!expectedMatches(fund, expected)) {
+    throw aiError('AI_TARGET_CHANGED', '持仓份额或成本净值已变化，请重新生成草稿', 409);
+  }
+  const res = applyBuy(fund, fields.amount, fields.buyNav);
+  const guard = storage.fund.aiBuyGuard(id, dc.uid, expected);
+  const receiptStatement = storage.aiAction.buildInsertStatement({
+    requestKey,
+    authUid: auth.user_id,
+    dcUid: dc.uid,
+    module: 'fund',
+    action: 'buy',
+    requestHash
+  }, { guardSql: guard.receiptSql, guardParams: guard.params });
+  const businessStatement = storage.fund.buildAiBuyStatement(
+    id, res.newShares, res.newCostNav, guard
+  );
+
+  let results;
+  try {
+    results = await storage.aiAction.batch([receiptStatement, businessStatement]);
+  } catch (err) {
+    const winner = await sameAiReceipt(
+      storage, requestKey, requestHash, auth.user_id, dc.uid, 'buy'
+    );
+    if (winner) {
+      await assertActiveAiBuyTarget(storage, id, dc.uid);
+      return json({ success: true, duplicated: true, message: aiDuplicateMessage('buy') });
+    }
+    throw err;
+  }
+  const businessResult = results && results[1];
+  const changes = businessResult && businessResult.meta && businessResult.meta.changes;
+  if (changes === 0) throw await aiBuyTargetChanged(storage, id, dc.uid);
+  return json({
+    success: true,
+    duplicated: false,
+    message: '加仓成功',
+    addShares: res.addShares,
+    newShares: res.newShares,
+    newCostNav: res.newCostNav,
+    buyNav: fields.buyNav
+  });
 }
 
 /** GET /api/fund/list  持仓列表（不含实时净值，轻量） */
@@ -45,6 +274,16 @@ async function createFund({ request, env }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
   const body = await request.json().catch(() => ({}));
+
+  if (hasAiClientRequest(body)) {
+    try {
+      const ai = await prepareAiWriteConfirmation({ request, env, module: 'fund' });
+      if (ai instanceof Response) return ai;
+      return await createFundAiConfirmed({ ai, body });
+    } catch (err) {
+      return aiErrorResponse(err);
+    }
+  }
 
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'fund', request);
@@ -481,13 +720,18 @@ async function resolveBuyNavByDate(storage, code, buyDate) {
   if (d === today) {
     const info = await fetchFundNav(code);
     if (!info) return { nav: 0, err: '无法获取净值，请手动填写买入净值' };
-    return { nav: info.gsz || info.nav, err: null };
+    return {
+      nav: info.gsz || info.nav,
+      navDate: info.navDate || today,
+      navSource: 'current',
+      err: null
+    };
   }
   // 历史日: 45 条 ≈ 9 周(含节假日), 覆盖大多数补录场景
   const history = await fetchNavHistory(code, 45);
   const hit = history.find(h => h.date === d);
   if (!hit) return { nav: 0, err: '所选日期无净值数据（可能为周末/节假日），请手动填写买入净值' };
-  return { nav: hit.nav, err: null };
+  return { nav: hit.nav, navDate: hit.date, navSource: 'history', err: null };
 }
 
 /** POST /api/public/fund/:token/buy  免密加仓（按金额买入，累计份额并重算成本）
@@ -527,6 +771,18 @@ async function publicFundBuy({ request, env, params }) {
 async function buyFund({ request, env, params }) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const body = await request.json().catch(() => ({}));
+
+  if (hasAiClientRequest(body)) {
+    try {
+      const ai = await prepareAiWriteConfirmation({ request, env, module: 'fund' });
+      if (ai instanceof Response) return ai;
+      return await buyFundAiConfirmed({ ai, body, params });
+    } catch (err) {
+      return aiErrorResponse(err);
+    }
+  }
+
   const storage = getStorage(env);
   const dc = await requireDataContext(storage, auth, 'fund', request);
   if (dc instanceof Response) return dc;
@@ -534,7 +790,6 @@ async function buyFund({ request, env, params }) {
   const fund = await storage.fund.findById(id);
   if (!fund || fund.user_id !== dc.uid) return error('持仓不存在', 404);
 
-  const body = await request.json().catch(() => ({}));
   const amount = parseFloat(body.amount);
   if (isNaN(amount) || amount <= 0) return error('请填写有效的买入金额');
 
@@ -732,7 +987,7 @@ export {
   listFunds, createFund, updateFund, removeFund,
   fundReport, refreshFundNav, getReportConfig, setReportConfig, sendReport, fundAnalysis,
   getShareLink, fundScenario, publicFundInfo, publicFundReport, publicFundBuy, buyFund,
-  fundNavHistory,
+  fundNavHistory, resolveBuyNavByDate,
   fundProfitHistory, fundArchiveEvents,
   getStrategy, setStrategy,
   widgetFund, publicWidgetFund

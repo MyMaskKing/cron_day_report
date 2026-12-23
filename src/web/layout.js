@@ -6,6 +6,7 @@
 // ESM live binding 下模块已全部就绪。静态资源 URL 带「内容 hash」版本：内容变 hash 自动变、
 // 浏览器自动重新下载，内容不变则走 immutable 强缓存零传输，无需手动维护版本号。
 import { assetUrl } from './static.js';
+import { AI_CSS } from './ai-assistant.js';
 
 /**
  * 站点 favicon（SVG 矢量）· 环中纸飞机：
@@ -1237,7 +1238,7 @@ body.todo-opmenu .m-fab { transform: scale(.4); opacity: 0; pointer-events: none
 }
 @media (max-width: 640px) {
   .weight-container { margin: 14px auto; }
-  .weight-topbar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .weight-topbar { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 10px; }
   .weight-topbar__members { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; padding-bottom: 2px; }
   .weight-topbar__members::-webkit-scrollbar { display: none; }
   .weight-topbar__members > * { flex-shrink: 0; }
@@ -6184,7 +6185,42 @@ const SIDE_ICONS = {
  * @param {string} active - 当前激活页 key（dashboard/todo/fund/weight/asset/monitor/channels/admin/storage/settings）
  * @returns {string}
  */
+const AI_SPARK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>`;
+
+function canRenderAi(user) { return !!user.aiEnabled && !user.impersonating; }
+
+function renderTodoAiEntry(user, fullscreen = false) {
+  if (!canRenderAi(user)) return '';
+  const cls = fullscreen ? 'fs-iconbtn' : 'btn sm gray';
+  return `<button type="button" class="${cls} ai-todo-entry" data-ai-open aria-label="打开 AI 助手" title="AI 助手">${AI_SPARK_ICON}${fullscreen ? 'AI' : 'AI 助手'}</button>`;
+}
+
+// AI 入口只由服务端 ai_enabled 与 impersonation 决定；设置页的 AI tab 不受此隐藏逻辑影响。
+function renderAiShellParts(user, active, appShell) {
+  const enabled = canRenderAi(user);
+  const shell = {
+    enabled,
+    active: active || '',
+    quickloginModule: user.quickloginModule || '',
+    impersonating: !!user.impersonating
+  };
+  // 页面脚本先于 defer 的 ai.js 执行：保留适配器队列，模块无需关心加载顺序。
+  const bootstrap = `<script>window.__AI_SHELL__=${JSON.stringify(shell)};
+window.__AI_MODULE_ADAPTERS__=window.__AI_MODULE_ADAPTERS__||[];
+window.AiAssistant=window.AiAssistant||{registerModule:function(m,a){window.__AI_MODULE_ADAPTERS__.push({module:m,adapter:a});}};<\/script>`;
+  if (!enabled) return { bootstrap, side: '', fab: '', assets: '' };
+
+  const side = `<button type="button" class="app-side__item ai-side-btn" data-ai-open title="AI 助手（Ctrl/⌘ K）" aria-label="AI 助手">
+    ${AI_SPARK_ICON}<span class="as-label">AI 助手</span><kbd class="ai-kbd">Ctrl K</kbd>
+  </button>`;
+  const fabClass = 'ai-fab' + (appShell ? ' ai-fab--app' : '') + (active === 'todo' ? ' ai-fab--todo' : '');
+  const fab = `<button type="button" class="${fabClass}" data-ai-open aria-label="打开 AI 助手" title="AI 助手">${AI_SPARK_ICON}</button>`;
+  const assets = `<style>${AI_CSS}</style><script defer src="${assetUrl('ai.js')}"><\/script>`;
+  return { bootstrap, side, fab, assets };
+}
+
 function renderTopbar(user, active = '') {
+  const aiParts = renderAiShellParts(user, active, !!user.appShell);
   // 原生 App 壳内（X-App-Shell 头 / app_shell cookie）：导航交给底部原生 Tab, 网页外壳不渲染。
   // 保留超管 impersonate 黄条（重要提示），并收紧内容区顶部留白。
   if (user.appShell) {
@@ -6192,7 +6228,8 @@ function renderTopbar(user, active = '') {
     const appFab = active === 'todo'
         ? `<button type="button" class="m-fab" aria-label="新建任务">${SIDE_ICONS.plus}</button>`
         : '';
-    return `<style>.container{margin-top:0 !important;}body,a,button,label,[role="button"]{-webkit-tap-highlight-color:transparent;}body *:not(input):not(textarea):not([contenteditable="true"]){-webkit-touch-callout:none;}</style>` + appFab +
+    return aiParts.bootstrap + aiParts.assets +
+        `<style>.container{margin-top:0 !important;}body,a,button,label,[role="button"]{-webkit-tap-highlight-color:transparent;}body *:not(input):not(textarea):not([contenteditable="true"]){-webkit-touch-callout:none;}</style>` + appFab + aiParts.fab +
         `<script>window.__ROLE__=${JSON.stringify(user.role)};
 window.__USER_ID__=${JSON.stringify(user.id)};
 document.addEventListener('click',function(e){
@@ -6275,6 +6312,7 @@ document.addEventListener('click',function(e){
     <nav class="app-side__nav">${sideNavHtml}</nav>
     <div class="app-side__foot">
       <button type="button" id="themeToggle" class="app-side__item" title="切换主题（浅色 / 暗色 / 护眼）"><span id="themeToggleIcon" style="display:inline-flex;align-items:center;"></span><span class="as-label" id="themeToggleLabel"></span></button>
+      ${aiParts.side}
       ${restricted ? '' : `<a href="/settings" class="app-side__item ${active === 'settings' ? 'active' : ''}">${SIDE_ICONS.settings}<span class="as-label">设置</span></a>`}
       <a href="#" id="logoutBtn" class="app-side__item">${SIDE_ICONS.logout}<span class="as-label">登出</span></a>
       <div class="app-side__me">
@@ -6284,11 +6322,13 @@ document.addEventListener('click',function(e){
     </div>
   </aside>
   <nav class="m-tabbar" aria-label="主导航">${tabHtml}</nav>
-  ${fabHtml}` + (user.impersonating ? `<div class="impersonate-banner">
+  ${fabHtml}
+  ${aiParts.fab}` + (user.impersonating ? `<div class="impersonate-banner">
     ⚠️ 你（超管 ${user.admin_username || ''}）正在以 <b>${user.username}</b> 的身份浏览
     <a href="#" id="stopImpersonateBtn">点此退出</a>
   </div>` : '') +
       // 时钟按配置时区(app_settings.tz_offset)显示; FAB/移动登出为视觉代理, 委托到页内真实按钮
+      aiParts.bootstrap + aiParts.assets +
       `<script>window.__TZ_OFFSET__=${Number.isFinite(user.tzOffset) ? user.tzOffset : 8};
 window.__ROLE__=${JSON.stringify(user.role)};
 window.__USER_ID__=${JSON.stringify(user.id)};
@@ -6304,4 +6344,4 @@ document.addEventListener('click', function(e){
 });</script>` + renderMottoCard(user);
 }
 
-export { renderPage, renderTopbar, BASE_CSS, FAVICON_SVG };
+export { renderPage, renderTopbar, renderTodoAiEntry, BASE_CSS, FAVICON_SVG };
