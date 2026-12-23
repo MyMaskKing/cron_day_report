@@ -226,6 +226,8 @@ async function analyze(ai) {
     members,
     records,
     days: request.days,
+    startDate: request.startDate,
+    endDate: request.endDate,
     scope: request.scope,
     memberId: request.memberId,
     dcShared: !!dc.shared

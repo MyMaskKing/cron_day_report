@@ -27,6 +27,7 @@ import { executeAgentWrite } from './ai-agent-writes.api.js';
 // 意图识别与模块分析只带最近 10 条服务端历史；面板首屏回显最近 40 条
 const AGENT_HISTORY_LIMIT = 10;
 const CONVERSATION_PAGE_SIZE = 40;
+const AGENT_WEIGHT_RANGES = new Set(['this_month', 'last_month', '30d', '90d']);
 
 /** 完整登录的上下文以服务端会话为准；读取失败时本轮不带历史，不阻断正常请求。 */
 async function loadAgentHistory(storage, authUid) {
@@ -191,6 +192,12 @@ const aiAgent = withAi(async ({ request, env }) => {
       text: parsed.message,
       history: conversationHistory
     };
+    if (intent.module === 'weight' && AGENT_WEIGHT_RANGES.has(intent.fields.range)) {
+      ai.body.range = intent.fields.range;
+    } else {
+      // range 是本轮新增的受控意图字段，不透传客户端或其他模块的原值
+      delete ai.body.range;
+    }
     const result = await runRegisteredAiHandler(intent.module, 'analyze', ai);
     if (result instanceof Response) return result;
     const analysis = result.analysis || result;

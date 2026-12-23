@@ -14,6 +14,8 @@ import {
 } from './ai-common.service.js';
 import { nowCN } from './schedule.service.js';
 
+const ANALYZE_RANGES = new Set(['this_month', 'last_month', '30d', '90d']);
+
 function weightToday() {
   return nowCN(Date.now(), 8).dateStr;
 }
@@ -35,17 +37,39 @@ function optionalMemberId(value) {
   return id;
 }
 
-function normalizeAnalyzeRequest(body) {
+function normalizeAnalyzeRequest(body, today = weightToday()) {
   const question = optionalText(body.question, 1000, '问题');
+  const range = ANALYZE_RANGES.has(body.range) ? body.range : '';
   const days = body.days === undefined ? 30 : body.days;
-  if (days !== 30 && days !== 90) {
+  if (!range && days !== 30 && days !== 90) {
     throw aiError('AI_INPUT_INVALID', '时间范围只能是 30 或 90 天', 400);
   }
   const scope = body.scope === undefined ? 'member' : body.scope;
   if (scope !== 'member' && scope !== 'all') {
     throw aiError('AI_INPUT_INVALID', '分析范围不正确', 400);
   }
-  return { question, days, scope, memberId: optionalMemberId(body.member_id) };
+  let startDate;
+  let endDate = today;
+  let resolvedDays;
+  if (range === 'this_month') {
+    startDate = `${today.slice(0, 8)}01`;
+    resolvedDays = Number(today.slice(8, 10));
+  } else if (range === 'last_month') {
+    endDate = shiftDate(`${today.slice(0, 8)}01`, -1);
+    startDate = `${endDate.slice(0, 8)}01`;
+    resolvedDays = Number(endDate.slice(8, 10));
+  } else {
+    resolvedDays = range === '90d' ? 90 : range === '30d' ? 30 : days;
+    startDate = shiftDate(today, -(resolvedDays - 1));
+  }
+  return {
+    question,
+    days: resolvedDays,
+    startDate,
+    endDate,
+    scope,
+    memberId: optionalMemberId(body.member_id)
+  };
 }
 
 function normalizeMemberName(value) {
@@ -129,7 +153,7 @@ function emptyAnalysisResult({ range, sharedAggregateOnly, scope, hadMembers }) 
   return {
     empty: true,
     empty_message: hadMembers
-      ? '所选时间范围内没有体重记录，未调用 AI。可以换 90 天或选择其他成员。'
+      ? '所选时间范围内没有体重记录，未调用 AI。可以换个时间范围或选择其他成员。'
       : '还没有可分析的启用成员。请先在体重页添加成员和记录，或使用“新建成员”草稿。',
     range,
     metrics: { unit: 'kg', scope, members: [] },
@@ -145,7 +169,8 @@ function emptyAnalysisResult({ range, sharedAggregateOnly, scope, hadMembers }) 
  * 不接收 WithFriends 结果，也不读取 note 进入模型快照。
  */
 function buildWeightAnalysis({
-  members, records, days, scope, memberId, dcShared = false, today = weightToday()
+  members, records, days, scope, memberId, dcShared = false, today = weightToday(),
+  startDate, endDate
 }) {
   const enabled = members.filter(m => !m.disabled && !m.archived);
   let selected;
@@ -164,8 +189,9 @@ function buildWeightAnalysis({
     selected = self ? [self] : [];
   }
 
-  const startDate = shiftDate(today, -(days - 1));
-  const range = buildRangeMeta({ days, startDate, endDate: today });
+  const rangeStart = startDate || shiftDate(today, -(days - 1));
+  const rangeEnd = endDate || today;
+  const range = buildRangeMeta({ days, startDate: rangeStart, endDate: rangeEnd });
   const sharedAggregateOnly = !!dcShared || selected.some(m => Number(m.shared) === 1);
   if (selected.length === 0) {
     return emptyAnalysisResult({ range, sharedAggregateOnly, scope, hadMembers: false });
@@ -176,7 +202,7 @@ function buildWeightAnalysis({
   for (const r of records) {
     const mid = Number(r.member_id);
     if (!selectedIds.has(mid)) continue;
-    if (r.record_date < startDate || r.record_date > today) continue;
+    if (r.record_date < rangeStart || r.record_date > rangeEnd) continue;
     const weight = Number(r.weight);
     if (!Number.isFinite(weight)) continue;
     byMember.get(mid).push(r);
