@@ -17,6 +17,11 @@ const BACKUP_CHUNK = 200;
 // 合法 SQL 标识符：字母/下划线开头，仅含字母数字下划线（备份文件表名校验，防注入）
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+// AI 持久会话：每用户最多保留 200 条，单条正文最多 4000 字符（超出截断保留头部）
+const AI_CONVERSATION_KEEP = 200;
+const AI_CONVERSATION_CONTENT_MAX = 4000;
+const AI_CONVERSATION_ROLES = new Set(['user', 'assistant']);
+
 // AI 通用行级守卫的唯一表/列白名单。调用方只能选 kind 和 expectedColumns 子集，
 // 表名、属主列、可比较列与可写列均不能由模型或请求体指定。
 const AI_ROW_CONFIGS = {
@@ -259,6 +264,8 @@ function createD1Adapter(env) {
         const stmts = [
           // AI 写请求收据：操作者或数据主人任一被删都清理，先于 users 父行
           db.prepare('DELETE FROM ai_action_requests WHERE auth_uid = ? OR dc_uid = ?').bind(uid, uid),
+          // AI 持久会话：只按登录用户归属，删除账号时一并清除正文
+          db.prepare('DELETE FROM ai_conversation WHERE auth_uid = ?').bind(uid),
           // 监控
           db.prepare('DELETE FROM monitor_logs WHERE user_id = ?').bind(uid),
           db.prepare('DELETE FROM monitor_tasks WHERE user_id = ?').bind(uid),
@@ -2394,6 +2401,55 @@ function createD1Adapter(env) {
       },
       async batch(statements) {
         return await db.batch(statements);
+      }
+    },
+
+    // ==================== AI 持久会话（按登录用户隔离）====================
+    aiConversation: {
+      // 供 API 层回传保留上限，避免上限常量散落多处
+      max: AI_CONVERSATION_KEEP,
+      /** 最近 limit 条按 id 升序返回（内部倒序取再反转），只取展示与上下文所需列 */
+      async listLatest(authUid, limit) {
+        const requested = Number(limit);
+        const take = Number.isFinite(requested) && requested > 0
+          ? Math.min(Math.floor(requested), AI_CONVERSATION_KEEP)
+          : AI_CONVERSATION_KEEP;
+        const { results } = await db.prepare(
+          `SELECT role, content, created_at FROM (
+             SELECT id, role, content, created_at FROM ai_conversation
+              WHERE auth_uid = ? ORDER BY id DESC LIMIT ${take}
+           ) ORDER BY id ASC`
+        ).bind(authUid).all();
+        return results || [];
+      },
+      /** 插入一条并在同一 batch 内裁剪该用户最旧记录；非法角色与空白正文直接跳过 */
+      async append({ authUid, role, content }) {
+        if (!AI_CONVERSATION_ROLES.has(role)) return null;
+        const text = typeof content === 'string' ? content.trim() : '';
+        if (!text) return null;
+        const normalized = text.length > AI_CONVERSATION_CONTENT_MAX
+          ? text.slice(0, AI_CONVERSATION_CONTENT_MAX)
+          : text;
+        const insert = db.prepare(
+          'INSERT INTO ai_conversation (auth_uid, role, content) VALUES (?, ?, ?)'
+        ).bind(authUid, role, normalized);
+        // 子查询在删除前求值：保留含本次插入在内的最新 KEEP 条，其余旧记录删除
+        const trim = db.prepare(
+          `DELETE FROM ai_conversation
+            WHERE auth_uid = ?
+              AND id NOT IN (
+                SELECT id FROM ai_conversation WHERE auth_uid = ?
+                ORDER BY id DESC LIMIT ${AI_CONVERSATION_KEEP}
+              )`
+        ).bind(authUid, authUid);
+        return await db.batch([insert, trim]);
+      },
+      /** 删除该用户全部会话，返回删除条数 */
+      async clear(authUid) {
+        const res = await db.prepare(
+          'DELETE FROM ai_conversation WHERE auth_uid = ?'
+        ).bind(authUid).run();
+        return res.meta ? (res.meta.changes || 0) : 0;
       }
     },
 

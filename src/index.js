@@ -94,7 +94,7 @@ import {
   getAiSettings, putAiSettings, setAiEnabled, deleteAiKey,
   getAiModels, testAiConnection, aiContext, aiDraft, aiAnalyze
 } from './api/ai.api.js';
-import { aiAgent } from './api/ai-agent.api.js';
+import { aiAgent, getAiConversation, clearAiConversation } from './api/ai-agent.api.js';
 // 模块注册副作用：待办 context/draft/analyze 由 /api/ai/:module/* 统一分派
 import './api/ai-todo.api.js';
 import './api/ai-fund.api.js';
@@ -167,6 +167,8 @@ router.delete('/api/ai/settings/key', deleteAiKey);
 router.post('/api/ai/settings/models', getAiModels);
 router.post('/api/ai/settings/test', testAiConnection);
 router.post('/api/ai/agent', aiAgent);
+router.get('/api/ai/conversation', getAiConversation);
+router.delete('/api/ai/conversation', clearAiConversation);
 router.get('/api/ai/:module/context', aiContext);
 router.post('/api/ai/:module/context', aiContext);
 router.post('/api/ai/:module/draft', aiDraft);

@@ -24,6 +24,46 @@ import {
 } from '../services/ai-agent.service.js';
 import { executeAgentWrite } from './ai-agent-writes.api.js';
 
+// 意图识别与模块分析只带最近 10 条服务端历史；面板首屏回显最近 40 条
+const AGENT_HISTORY_LIMIT = 10;
+const CONVERSATION_PAGE_SIZE = 40;
+
+/** 完整登录的上下文以服务端会话为准；读取失败时本轮不带历史，不阻断正常请求。 */
+async function loadAgentHistory(storage, authUid) {
+  try {
+    return await storage.aiConversation.listLatest(authUid, AGENT_HISTORY_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+/** 先 user 后 assistant，均在响应返回前完成；落库失败只影响后续上下文，不影响本轮结果。 */
+async function rememberConversationTurn(ai, userText, assistantText) {
+  // 受限免密会话与 owner 共用 auth.user_id，但只保留本页内存，绝不混入 owner 持久会话
+  if (ai.auth.quicklogin_module) return;
+  try {
+    const { storage, auth } = ai;
+    await storage.aiConversation.append({ authUid: auth.user_id, role: 'user', content: userText });
+    await storage.aiConversation.append({ authUid: auth.user_id, role: 'assistant', content: assistantText });
+  } catch {
+    // 不记录会话正文，也不把存储异常暴露给本轮响应
+  }
+}
+
+/** 分析正文按前端气泡的实际内容拼为纯文本，便于历史回显与后续指代理解。 */
+function analysisConversationText(analysis, fallback) {
+  if (!analysis || typeof analysis !== 'object') return fallback;
+  const parts = [];
+  if (analysis.summary) parts.push(analysis.summary);
+  if (Array.isArray(analysis.findings) && analysis.findings.length) {
+    parts.push('发现：' + analysis.findings.join('；'));
+  }
+  if (Array.isArray(analysis.suggestions) && analysis.suggestions.length) {
+    parts.push('建议：' + analysis.suggestions.join('；'));
+  }
+  return parts.join('\n') || fallback;
+}
+
 function todayCn(offset = 8) {
   return new Date(Date.now() + offset * 3600 * 1000).toISOString().slice(0, 10);
 }
@@ -87,6 +127,7 @@ const aiAgent = withAi(async ({ request, env }) => {
   };
 
   let intent;
+  let conversationHistory = [];
   const choice = normalizeChoice(rawBody);
   if (choice) {
     assertQuickModule(ai.auth, choice.module);
@@ -105,9 +146,13 @@ const aiAgent = withAi(async ({ request, env }) => {
     const provider = await resolveAiProvider(ai);
     await consumeProviderRateLimit(ai);
     ai.rateLimitConsumed = true;
+    // 受限免密会话沿用前端内存历史；完整登录只采信服务端持久会话
+    conversationHistory = ai.auth.quicklogin_module
+      ? parsed.history
+      : await loadAgentHistory(ai.storage, ai.auth.user_id);
     const messages = buildAgentMessages({
       message: parsed.message,
-      history: parsed.history,
+      history: conversationHistory,
       pageModule: parsed.pageModule,
       quickModule: ai.auth.quicklogin_module || '',
       today: todayCn(8)
@@ -127,10 +172,12 @@ const aiAgent = withAi(async ({ request, env }) => {
 
   if (intent.kind === 'chat') {
     if (ai.auth.quicklogin_module) assertQuickModule(ai.auth, intent.module || ai.auth.quicklogin_module);
+    const reply = intent.reply || '请补充要操作的模块和内容。';
+    await rememberConversationTurn(ai, parsed.message, reply);
     return json({
       success: true,
       kind: 'chat',
-      message: intent.reply || '请补充要操作的模块和内容。'
+      message: reply
     });
   }
 
@@ -142,17 +189,19 @@ const aiAgent = withAi(async ({ request, env }) => {
       ...rawBody,
       question: intent.question || parsed.message,
       text: parsed.message,
-      history: parsed.history
+      history: conversationHistory
     };
     const result = await runRegisteredAiHandler(intent.module, 'analyze', ai);
     if (result instanceof Response) return result;
     const analysis = result.analysis || result;
+    const message = (analysis && analysis.summary) || result.message || result.empty_message || '分析已完成';
+    await rememberConversationTurn(ai, parsed.message, analysisConversationText(analysis, message));
     return json({
       success: true,
       ...result,
       kind: 'analysis',
       analysis,
-      message: (analysis && analysis.summary) || result.message || '分析已完成'
+      message
     });
   }
 
@@ -182,7 +231,32 @@ const aiAgent = withAi(async ({ request, env }) => {
   }
 
   const result = await executeAgentWrite(ai, intent, parsed.message);
+  await rememberConversationTurn(ai, parsed.message, (result && result.message) || '已处理。');
   return json({ success: true, ...result });
 });
 
-export { aiAgent };
+// 会话回显与清空：与 agent 相同的免密/模拟登录门禁，并沿用 ai_enabled 硬边界。
+const getAiConversation = withAi(async ({ request, env }) => {
+  const session = await prepareAiAgentSession({ request, env });
+  if (session instanceof Response) return session;
+  const { auth, storage } = session;
+  if (auth.quicklogin_module) {
+    return json({ success: true, messages: [], max: storage.aiConversation.max, persistent: false });
+  }
+  const messages = await storage.aiConversation.listLatest(auth.user_id, CONVERSATION_PAGE_SIZE);
+  return json({ success: true, messages, max: storage.aiConversation.max, persistent: true });
+});
+
+const clearAiConversation = withAi(async ({ request, env }) => {
+  const session = await prepareAiAgentSession({ request, env });
+  if (session instanceof Response) return session;
+  const { auth, storage } = session;
+  // 受限会话的「重新开始」只清本页内存，绝不能按共用的 owner user_id 删除持久记录
+  if (auth.quicklogin_module) {
+    return json({ success: true, cleared: 0, persistent: false });
+  }
+  const cleared = await storage.aiConversation.clear(auth.user_id);
+  return json({ success: true, cleared, persistent: true });
+});
+
+export { aiAgent, getAiConversation, clearAiConversation };

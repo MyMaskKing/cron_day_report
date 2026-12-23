@@ -252,7 +252,7 @@ const AI_JS = `
       +   '<button type="button" id="aiClose" class="ai-close" aria-label="关闭 AI 助手">×</button>'
       + '</div>'
       + '<details class="ai-privacy"><summary>本次会发送哪些内容？</summary>'
-      +   '<p>你的当前问题、最近最多 10 条会话（总计约 6000 字）以及完成分析所必需的服务端白名单统计/字段会发送给你配置的服务商，不会发送 Key、密文或原始用户标识。历史仅保存在本页内存：关闭再打开仍保留，刷新页面或点击“重新开始”即清空。家庭共享按对应模块读取你已获授权的数据源；体重好友数据不进入 AI；监控 URL 不发送给模型。</p>'
+      +   '<p>你的当前问题、最近最多 10 条会话（总计约 6000 字）以及完成分析所必需的服务端白名单统计/字段会发送给你配置的服务商，不会发送 Key、密文或原始用户标识。会话正文保存在你本人账号下，换设备登录同一账号仍可查看并作为后续上下文；点击“重新开始”会删除服务器上的全部会话，关闭 AI 总开关或删除 API Key 后不再展示。家庭共享按对应模块读取你已获授权的数据源；体重好友数据不进入 AI；监控 URL 不发送给模型。</p>'
       + '</details>'
       + '<div id="aiMessages" class="ai-messages"></div>'
       + '<div id="aiContextStatus" class="ai-context-status" hidden></div>'
@@ -265,6 +265,10 @@ const AI_JS = `
       +   '</div>'
       + '</div>';
     document.body.appendChild(dialog);
+  }
+  if (QUICK) {
+    var privacy = dialog.querySelector('.ai-privacy p');
+    if (privacy) privacy.textContent = '受限免密会话的历史仅保存在本页内存，不会写入账号的持久会话；关闭面板再打开仍保留，刷新页面或点击重新开始即清空。';
   }
 
   var ui = {
@@ -281,6 +285,7 @@ const AI_JS = `
 
   var state = {
     busy: false,
+    clearing: false,
     controller: null,
     seq: 0,
     contextSeq: 0,
@@ -289,6 +294,9 @@ const AI_JS = `
   };
   var sessionOpen = false;
   var returnFocus = null;
+  // 每个页面生命周期只向服务端拉取一次历史；localTurns>0 时放弃首屏回填，避免旧消息插到新消息之后
+  var conversationLoadPromise = null;
+  var localTurns = 0;
 
   function scrollMessages() {
     try { ui.messages.scrollTop = ui.messages.scrollHeight; } catch (e) {}
@@ -317,9 +325,9 @@ const AI_JS = `
     if (state.history.length > 20) state.history = state.history.slice(-20);
   }
   function updateControls() {
-    ui.input.disabled = state.busy;
-    ui.send.disabled = state.busy;
-    ui.restart.disabled = state.busy;
+    ui.input.disabled = state.busy || state.clearing;
+    ui.send.disabled = state.busy || state.clearing;
+    ui.restart.disabled = state.busy || state.clearing;
     ui.counter.textContent = ui.input.value.length + '/4000';
   }
 
@@ -345,6 +353,33 @@ const AI_JS = `
       throw err;
     }
     return data;
+  }
+
+  // 首屏回填服务端会话；失败不阻断输入，且本页面生命周期内不重复请求。
+  // 受限免密会话与 owner 共用 user_id，只使用本页内存，不能拉取 owner 的持久会话。
+  function loadConversation() {
+    if (QUICK) return;
+    if (conversationLoadPromise) return conversationLoadPromise;
+    conversationLoadPromise = (async function() {
+      try {
+        var data = await requestJson('/api/ai/conversation');
+        if (!shell.enabled || localTurns > 0) return;
+        var messages = Array.isArray(data.messages) ? data.messages : [];
+        clear(ui.messages);
+        state.history = [];
+        messages.forEach(function(item) {
+          if (!item || (item.role !== 'user' && item.role !== 'assistant')) return;
+          if (typeof item.content !== 'string' || !item.content) return;
+          addMessage(item.role, item.content);
+          state.history.push({ role: item.role, content: item.content });
+        });
+        if (state.history.length > 20) state.history = state.history.slice(-20);
+      } catch (err) {
+        if (!shell.enabled) return;
+        setStatus('历史会话加载失败，当前内存中的对话仍可继续使用。', true);
+      }
+    })();
+    return conversationLoadPromise;
   }
 
   async function refreshContext(module) {
@@ -534,7 +569,9 @@ const AI_JS = `
   }
 
   async function performAgent(payload, userText) {
-    if (!shell.enabled || !dialog.open || state.busy) return false;
+    if (!shell.enabled || !dialog.open || state.busy || state.clearing) return false;
+    // 标记本页已开始新轮次：在途的首屏历史响应不得再整体重绘消息区
+    localTurns++;
     var text = payload.message || '';
     var seq = ++state.seq;
     var controller = new AbortController();
@@ -587,7 +624,7 @@ const AI_JS = `
   }
 
   function submit() {
-    if (state.busy) return;
+    if (state.busy || state.clearing) return;
     var text = ui.input.value.trim();
     if (!text) {
       setStatus('请先描述要分析、新建、修改或删除的内容。', true);
@@ -607,18 +644,41 @@ const AI_JS = `
     });
   }
 
-  function restart() {
-    if (state.busy) return;
+  async function restart() {
+    if (state.busy || state.clearing) return;
+    state.clearing = true;
+    updateControls();
+    if (!QUICK) setProgress('正在清空服务器会话…');
+    try {
+      if (!QUICK) {
+        // 先等在途首屏加载结束，避免删除成功后旧历史响应又把消息渲染回来
+        if (conversationLoadPromise) await conversationLoadPromise;
+        await requestJson('/api/ai/conversation', { method: 'DELETE' });
+      }
+    } catch (err) {
+      // 后端未删除成功时保留界面与内存历史，避免前后端会话不一致
+      state.clearing = false;
+      setProgress('');
+      updateControls();
+      setStatus('清空失败：' + (err.message || '请稍后重试') + '；当前会话仍保留，请重试。', true);
+      return;
+    }
     abortCurrent();
     state.seq++;
     state.history = [];
+    localTurns = 0;
     clear(ui.messages);
     ui.input.value = '';
+    state.clearing = false;
     updateControls();
-    setStatus('已开始新会话；关闭再打开不会恢复本次清空前的内容。', false);
+    setStatus(QUICK
+      ? '已开始新会话；受限免密会话的历史仅保存在本页内存，刷新页面也会清空。'
+      : '已清空你账号下的全部 AI 会话。', false);
     setProgress('');
     if (state.contextModule) refreshContext(state.contextModule);
-    ui.input.focus({ preventScroll: true });
+    if (dialog.open) {
+      try { ui.input.focus({ preventScroll: true }); } catch (e) {}
+    }
   }
 
   function openAi(module) {
@@ -633,6 +693,7 @@ const AI_JS = `
       sessionOpen = true;
     }
     var preferred = MODULES[module] ? module : (QUICK || ACTIVE || state.contextModule || '');
+    loadConversation();
     refreshContext(preferred);
     setTimeout(function() {
       if (!dialog.open) return;
@@ -774,7 +835,7 @@ const AI_JS = `
   ui.send.addEventListener('click', submit);
   dialog.addEventListener('close', finishClose);
 
-  // 关闭只中止进行中的请求并归还焦点，不清空消息或 history；刷新页面才自然清空。
+  // 关闭只中止进行中的请求并归还焦点，不清空消息或 history；重新打开仍保留本页状态，刷新后从服务端恢复。
   function finishClose() {
     if (dialog.open || !sessionOpen) return;
     sessionOpen = false;
