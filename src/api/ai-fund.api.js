@@ -141,7 +141,7 @@ async function analyze(ai) {
     model: provider.model,
     apiKey: provider.apiKey,
     messages: withAiHistory(messages, ai.body.history),
-    maxTokens: 2000
+    maxTokens: 3500
   });
   const model = extractModelJsonObject(result.content, {
     truncated: result.finishReason === 'length'

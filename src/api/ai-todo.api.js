@@ -230,7 +230,7 @@ async function todoAnalyze(ai) {
     env: ai.env,
     ...provider,
     messages: withAiHistory(buildAnalysisMessages({ snapshot, question }), ai.body.history),
-    maxTokens: 2000
+    maxTokens: 3500
   });
   const parsed = parseAnalysisContent(completion.content, {
     truncated: completion.finishReason === 'length'

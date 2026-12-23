@@ -240,7 +240,7 @@ async function analyze(ai) {
   const completion = await callModel(ai, buildAnalysisMessages({
     snapshot: result.snapshot,
     question: request.question
-  }), 2000);
+  }), 3500);
   const analysis = normalizeAnalysisOutput(extractModelJsonObject(completion.content, {
     truncated: completion.finishReason === 'length'
   }));

@@ -17,9 +17,9 @@ const BACKUP_CHUNK = 200;
 // 合法 SQL 标识符：字母/下划线开头，仅含字母数字下划线（备份文件表名校验，防注入）
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-// AI 持久会话：每用户最多保留 200 条，单条正文最多 4000 字符（超出截断保留头部）
+// AI 持久会话：每用户最多保留 200 条，单条正文最多 8000 字符（超出截断保留头部）
 const AI_CONVERSATION_KEEP = 200;
-const AI_CONVERSATION_CONTENT_MAX = 4000;
+const AI_CONVERSATION_CONTENT_MAX = 8000;
 const AI_CONVERSATION_ROLES = new Set(['user', 'assistant']);
 
 // AI 通用行级守卫的唯一表/列白名单。调用方只能选 kind 和 expectedColumns 子集，

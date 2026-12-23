@@ -298,6 +298,14 @@ function withAiHistory(messages, history, { redactUrls = true } = {}) {
   return [...system, ...items, ...current];
 }
 
+// 分析输出的可见上限：正常回答由提示词与 maxTokens 保证完整，这里仅兜底防异常超长。
+const ANALYSIS_LIMITS = Object.freeze({
+  summary: 1200,
+  item: 600,
+  findings: 8,
+  suggestions: 8
+});
+
 // 模型输出过长时保留前半段；截断处悬挂的标点/空白去掉，若因此剥空则保留原截断文本。
 function clipAnalysisText(text, maxLength) {
   if (text.length <= maxLength) return text;
@@ -312,7 +320,7 @@ function normalizeAnalysisOutput(value) {
   // Infinity 仅复用 optionalText 的类型与 trim 校验，超长改由 clipAnalysisText 截断。
   const summaryText = optionalText(value.summary, Infinity, '分析摘要');
   if (!summaryText) throw aiError('AI_BAD_RESPONSE', '模型缺少分析摘要', 502);
-  const summary = clipAnalysisText(summaryText, 400);
+  const summary = clipAnalysisText(summaryText, ANALYSIS_LIMITS.summary);
   function list(input, min, max, label) {
     if (!Array.isArray(input) || input.length < min) {
       throw aiError('AI_BAD_RESPONSE', `${label}条数不正确`, 502);
@@ -320,11 +328,11 @@ function normalizeAnalysisOutput(value) {
     return input.slice(0, max).map(item => {
       const text = optionalText(item, Infinity, label);
       if (!text) throw aiError('AI_BAD_RESPONSE', `${label}存在空内容`, 502);
-      return clipAnalysisText(text, 300);
+      return clipAnalysisText(text, ANALYSIS_LIMITS.item);
     });
   }
-  const findings = list(value.findings, 1, 5, '分析发现');
-  const suggestions = value.suggestions === undefined ? [] : list(value.suggestions, 0, 5, '建议');
+  const findings = list(value.findings, 1, ANALYSIS_LIMITS.findings, '分析发现');
+  const suggestions = value.suggestions === undefined ? [] : list(value.suggestions, 0, ANALYSIS_LIMITS.suggestions, '建议');
   return { summary, findings, suggestions };
 }
 
