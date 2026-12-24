@@ -21,7 +21,8 @@ import {
   buildSummaryMessages,
   parseAgentIntent,
   buildAgentRequestPrefix,
-  normalizeChoice
+  normalizeChoice,
+  deriveStepRequestId
 } from '../services/ai-agent.service.js';
 import { executeAgentWrite } from './ai-agent-writes.api.js';
 
@@ -272,7 +273,8 @@ const aiAgent = withAi(async ({ request, env, ctx }) => {
       model: provider.model,
       apiKey: provider.apiKey,
       messages,
-      maxTokens: 1000
+      // 多天计划 fields.items 最多 14 条带中文标题/日期的 JSON，1000 易截断；2000 仍低于 provider 4000 硬上限。
+      maxTokens: 2000
     });
     intent = parseAgentIntent(completion.content, {
       truncated: completion.finishReason === 'length'
@@ -288,6 +290,12 @@ const aiAgent = withAi(async ({ request, env, ctx }) => {
       kind: 'chat',
       message: reply
     });
+  }
+
+  // 多步意图：用户一句话明确包含多件事时，按说话顺序逐步执行；
+  // 无 steps 时完全不进入此分支，单意图路径逐字节不变。
+  if (intent.steps && intent.steps.length) {
+    return await executeAgentSteps(ai, intent, parsed, rawBody, conversationHistory);
   }
 
   const denied = await resolveModuleContext(ai, intent.module);
@@ -349,6 +357,112 @@ const aiAgent = withAi(async ({ request, env, ctx }) => {
   await finishConversationTurn(ai, parsed.message, (result && result.message) || '已处理。');
   return json({ success: true, ...result });
 });
+
+/**
+ * 多步意图按序执行：用户一句话明确包含多件事时，按说话顺序逐步落库。
+ * 失败即停，已成功步骤不回滚，聚合后一次 finishConversationTurn，返回体新增字段纯追加。
+ */
+async function executeAgentSteps(ai, intent, parsed, rawBody, conversationHistory) {
+  // 与单意图写分支同款必填守卫（必须在本轮任何执行之前）：写入步的幂等键由轮次标识派生，
+  // 缺失时派生键退化为 sha256(dc, module, action, message 原文)+index，隔天重复同一句话会命中
+  // 旧收据被误判「此前已执行」，把本轮合法的新写入挡掉；纯 analysis 多步不要求标识（与单意图
+  // analysis 分支口径一致，该分支同样不校验）。
+  if (!parsed.clientRequestId && intent.steps.some(s => s.kind === 'write')) {
+    throw aiError('AI_INPUT_INVALID', '缺少请求标识，本次未执行', 400);
+  }
+  const stepsDone = [];
+  const stepsFailed = [];
+  let failedStep = null;
+  let aggregateMessageParts = [];
+
+  for (let index = 0; index < intent.steps.length; index++) {
+    const step = intent.steps[index];
+    // quicklogin 边界：受限免密会话只允许其 quicklogin_module 对应模块；拒绝发生在写入/模型调用之前。
+    assertQuickModule(ai.auth, step.module);
+    // 一步一模块上下文：重新解析该步的数据源与 dc。
+    const denied = await resolveModuleContext(ai, step.module);
+    if (denied) {
+      const err = denied.status ? { message: denied.statusText || '模块上下文拒绝', status: denied.status } : { message: '模块上下文拒绝', status: 403 };
+      failedStep = { index: index + 1, module: step.module, action: step.action, message: err.message };
+      stepsFailed.push(failedStep);
+      break;
+    }
+    try {
+      if (step.kind === 'analysis') {
+        ai.body = {
+          ...rawBody,
+          question: step.question || parsed.message,
+          text: parsed.message,
+          history: conversationHistory
+        };
+        if (step.module === 'weight' && AGENT_WEIGHT_RANGES.has(step.fields.range)) {
+          ai.body.range = step.fields.range;
+        } else {
+          delete ai.body.range;
+        }
+        const result = await runRegisteredAiHandler(step.module, 'analyze', ai);
+        if (result instanceof Response) throw aiError('AI_MODULE_REJECTED', '模块分析未执行', result.status || 500);
+        const analysis = result.analysis || result;
+        const message = (analysis && analysis.summary) || result.message || result.empty_message || '分析已完成';
+        stepsDone.push({ index: index + 1, kind: 'analysis', module: step.module, message });
+        aggregateMessageParts.push(`第 ${index + 1} 步（分析 ${step.module}）：${message}`);
+      } else {
+        const prefix = await buildAgentRequestPrefix({
+          dcUid: ai.dc.uid,
+          module: step.module,
+          action: step.action,
+          message: parsed.message,
+          choice: null
+        });
+        ai.body.agent_request_prefix = prefix;
+        // 确定性派生每步 client_request_id，使同一轮重试逐条命中幂等收据，绝不重复写入。
+        ai.body.client_request_id = await deriveStepRequestId({
+          requestPrefix: prefix,
+          clientRequestId: parsed.clientRequestId || '',
+          index
+        });
+        if (await replayAiAgentRequest(ai, step.action)) {
+          stepsDone.push({ index: index + 1, kind: 'write', module: step.module, action: step.action, duplicated: true, message: '此前已执行，未重复写入' });
+          aggregateMessageParts.push(`第 ${index + 1} 步（写入 ${step.module}/${step.action}）：此前已执行，未重复写入`);
+          continue;
+        }
+        const result = await executeAgentWrite(ai, step, parsed.message);
+        stepsDone.push({ index: index + 1, kind: 'write', module: step.module, action: step.action, message: (result && result.message) || '已处理', id: result && result.id });
+        aggregateMessageParts.push(`第 ${index + 1} 步（写入 ${step.module}/${step.action}）：${result && result.message ? result.message : '已处理'}`);
+      }
+    } catch (err) {
+      failedStep = {
+        index: index + 1,
+        module: step.module,
+        action: step.action,
+        message: (err && err.message) || '步执行失败'
+      };
+      stepsFailed.push(failedStep);
+      break;
+    }
+  }
+
+  const doneCount = stepsDone.filter(s => s).length;
+  const failed = failedStep || null;
+  const headline = failed
+    ? `已完成 ${doneCount} 步，第 ${failed.index} 步失败：${failed.message}（已成功步骤不回滚）`
+    : `已完成 ${doneCount} 步`;
+  const detail = [
+    ...stepsDone.map(s => `${s.index}. [${s.kind}/${s.module}] ${s.message}`),
+    ...(failed ? [`${failed.index}. [${failed.module}/${failed.action}] 失败：${failed.message}`] : [])
+  ].join('\n');
+  const assistantText = [headline, detail].filter(Boolean).join('\n');
+
+  await finishConversationTurn(ai, parsed.message, assistantText);
+  return json({
+    success: true,
+    kind: 'result',
+    steps_done: stepsDone,
+    steps_failed: stepsFailed,
+    message: assistantText,
+    refresh_module: stepsDone.length ? stepsDone[stepsDone.length - 1].module : null
+  });
+}
 
 // 会话回显与清空：与 agent 相同的免密/模拟登录门禁，并沿用 ai_enabled 硬边界。
 const getAiConversation = withAi(async ({ request, env }) => {

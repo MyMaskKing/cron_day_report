@@ -4,7 +4,7 @@
  */
 
 import { aiError, requiredText } from '../services/ai-common.service.js';
-import { candidateView, matchLocalTarget } from '../services/ai-agent.service.js';
+import { candidateView, matchLocalTarget, deriveTodoPlanItemRequestId } from '../services/ai-agent.service.js';
 import { normalizeAiMonth, currentAssetMonth } from '../services/ai-asset.service.js';
 import { weightToday, normalizeNote, normalizeWeightKg, normalizeRecordDate } from '../services/ai-weight.service.js';
 import { resolveDraftUrl, normalizeModelDraft } from '../services/ai-monitor.service.js';
@@ -533,11 +533,101 @@ function todoCandidate(row) {
   return { ...row, label: row.title || `任务 #${row.id}` };
 }
 
+/**
+ * 多天计划：一轮意图产出的受限 items 顺序转调既有 createTodo AI 分支。
+ * 不绕过权限/事务/收据，不自己写 SQL/storage；每条使用确定性派生的独立 client_request_id，
+ * 同一轮重复执行时逐条命中既有幂等重放。某条失败即停止后续创建，已成功条目不回滚，结果如实聚合。
+ */
+async function createTodoPlan(ai, intent, items) {
+  const outcomes = [];
+  let failedIndex = -1;
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    const itemRequestId = await deriveTodoPlanItemRequestId({
+      requestPrefix: ai.body.agent_request_prefix || '',
+      clientRequestId: ai.body.client_request_id || '',
+      index
+    });
+    // confirmedBody 会强制带回轮次 client_request_id，这里在展开后改写成每条独立的确定性 id；
+    // agent_request_prefix 仍沿用本轮指纹，createTodo 内 buildConfirmedActionHash 口径不变。
+    const body = {
+      ...confirmedBody(ai, {
+        title: item.title,
+        parent_id: null,
+        due_date: item.due_date || null,
+        priority: item.priority === undefined ? null : item.priority,
+        category: null
+      }),
+      client_request_id: itemRequestId
+    };
+    try {
+      const payload = await callBusiness(ai, createTodo, body);
+      outcomes.push({
+        status: payload.duplicated ? 'duplicated' : 'created',
+        id: payload.id ?? null,
+        title: item.title,
+        due_date: item.due_date || null,
+        reason: ''
+      });
+    } catch (err) {
+      outcomes.push({
+        status: 'failed',
+        id: null,
+        title: item.title,
+        due_date: item.due_date || null,
+        reason: (err && err.message) || '写入被拒绝'
+      });
+      failedIndex = index;
+      break;
+    }
+  }
+
+  const createdCount = outcomes.filter(o => o.status === 'created').length;
+  const duplicatedCount = outcomes.filter(o => o.status === 'duplicated').length;
+  const failed = failedIndex >= 0 ? outcomes[failedIndex] : null;
+  const detail = outcomes.map((o, i) => {
+    const state = o.status === 'created' ? '已创建'
+      : o.status === 'duplicated' ? '此前已创建，未重复写入'
+        : `失败：${o.reason}`;
+    return `${i + 1}. [${o.due_date || '无日期'}] ${o.title}（${state}）`;
+  }).join('\n');
+
+  let headline;
+  if (failed) {
+    headline = `多天计划未全部完成：成功创建 ${createdCount} 条`
+      + (duplicatedCount ? `，${duplicatedCount} 条此前已创建` : '')
+      + `；第 ${failedIndex + 1} 条失败，已停止后续创建（已成功条目不回滚）。`;
+  } else if (createdCount === 0) {
+    headline = `这 ${outcomes.length} 条计划待办此前均已创建，本次没有重复写入。`;
+  } else if (duplicatedCount > 0) {
+    headline = `已创建 ${createdCount} 条带日期的计划待办，另有 ${duplicatedCount} 条此前已创建（未重复写入）。`;
+  } else {
+    headline = `已创建 ${createdCount} 条带明确截止日期的计划待办：`;
+  }
+  // 模型对「默认 7 天」等安排的一句说明（write 意图通常为 null），随聚合消息落会话历史，便于后续轮次如实回答。
+  const modelNote = typeof intent.reply === 'string' ? intent.reply.trim() : '';
+  const message = [modelNote, headline, detail].filter(Boolean).join('\n');
+
+  return result(message, {
+    ...refresh('todo'),
+    plan: true,
+    created_count: createdCount,
+    duplicated_count: duplicatedCount,
+    total_count: items.length,
+    processed_count: outcomes.length,
+    failed_index: failed ? failedIndex + 1 : null,
+    ids: outcomes.filter(o => o.id != null).map(o => o.id)
+  });
+}
+
 async function writeTodo(ai, intent) {
   const { storage, dc } = ai;
   const f = intent.fields;
 
   if (intent.action === 'create') {
+    if (Array.isArray(intent.planItems) && intent.planItems.length) {
+      return await createTodoPlan(ai, intent, intent.planItems);
+    }
     let parentId = intent.choiceTargetId || null;
     if (!parentId && f.parent_query) {
       const rows = (await storage.todo.listVisibleForUser(dc.uid))
