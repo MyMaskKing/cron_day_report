@@ -190,6 +190,95 @@ function assertQuickModule(auth, module) {
   }
 }
 
+/**
+ * 并行取五个模块的已有对象清单（只读，仅供意图识别决策参考）。
+ * - Promise.allSettled：任一模块取数失败/被拒 → 静默跳过该模块，绝不阻断主请求。
+ * - 返回「分模块正文」（不带前缀；前缀由 service 端拼一次），每段「标签：行1、行2」，段间「；」。
+ * - weight/todo/fund/asset 各 ≤15 条、monitor ≤10 条；超限截断并在标签后注「（仅前N条）」。
+ * - 每行过 redactAiUrls（URL 不出服务端）并截 30 字符加「…」；空模块整段省略；全空返回空串。
+ * - quicklogin 受限会话只取自己模块。
+ * export 仅供验证脚本注入 mock 直接断言；运行时调用点仍是本模块内部调用。
+ */
+const INVENTORY_LABELS = {
+  weight: '体重成员',
+  todo: '未完成待办',
+  fund: '基金持仓',
+  asset: '钱包',
+  monitor: '监控任务'
+};
+const INVENTORY_LIMITS = { weight: 15, todo: 15, fund: 15, asset: 15, monitor: 10 };
+
+async function buildAgentInventory(ai) {
+  const { auth, storage } = ai;
+  const modules = ['weight', 'todo', 'fund', 'asset', 'monitor'];
+  const settled = await Promise.allSettled(modules.map(async (mod) => {
+    // quicklogin 受限：只取自己模块
+    if (auth.quicklogin_module && auth.quicklogin_module !== mod) return null;
+    let uid = auth.user_id;
+    if (mod !== 'monitor') {
+      // 局部 GET Request，绝不赋值回 ai.request；denied（Response）则跳过
+      const request = requestForModule(ai.request, {
+        module: mod,
+        pageModule: ai.parsed.pageModule,
+        dataAs: ai.parsed.dataAs
+      });
+      const dc = await requireDataContext(storage, auth, mod, request);
+      if (dc instanceof Response) return null;
+      uid = dc.uid;
+    }
+    // 取数：返回该模块的原始标签数组（含状态标记），条数与截断交统一处理
+    let items = [];
+    if (mod === 'weight') {
+      // listMembers 已滤 archived；disabled 加「（已停用）」
+      const members = await storage.weight.listMembers(uid);
+      items = members.map(m => (m.disabled ? `${m.name || ''}（已停用）` : (m.name || '')));
+    } else if (mod === 'todo') {
+      // 顶层未完成：滤 _ghost、done、有父级（parent_id 非 null）的行
+      const todos = await storage.todo.listVisibleForUser(uid);
+      items = todos
+        .filter(t => !t._ghost && !t.done && t.parent_id == null)
+        .map(t => t.title || '');
+    } else if (mod === 'fund') {
+      // 名称（代码）；archived 加「（已封存）」
+      const funds = await storage.fund.listByUser(uid);
+      items = funds.map(f => {
+        const label = f.name ? `${f.name}（${f.code || ''}）` : (f.code || '');
+        return f.archived ? `${label}（已封存）` : label;
+      });
+    } else if (mod === 'asset') {
+      // 名称（类型），owner_name 非空再附「（owner_name）」，括号统一全角
+      const wallets = await storage.asset.listWallets(uid);
+      items = wallets.map(w => {
+        const base = `${w.name || ''}（${w.type || ''}）`;
+        return w.owner_name ? `${base}（${w.owner_name}）` : base;
+      });
+    } else if (mod === 'monitor') {
+      // 只取 name，绝不带 URL
+      const tasks = await storage.monitor.listByUser(auth.user_id);
+      items = tasks.map(m => m.name || '');
+    }
+    // 脱敏 + 单行 30 字符截断
+    const lines = items
+      .map(raw => {
+        const text = redactAiUrls(String(raw || ''));
+        return text.length > 30 ? `${text.slice(0, 30)}…` : text;
+      })
+      .filter(line => line.trim().length > 0);
+    if (!lines.length) return null;
+    const limit = INVENTORY_LIMITS[mod];
+    const truncated = lines.length > limit;
+    const shown = lines.slice(0, limit);
+    const suffix = truncated ? `（仅前${limit}条）` : '';
+    return `${INVENTORY_LABELS[mod]}${suffix}：${shown.join('、')}`;
+  }));
+
+  // 任一模块失败（rejected）静默跳过；仅保留有正文的段，段间「；」
+  const sections = settled
+    .filter(p => p.status === 'fulfilled' && p.value)
+    .map(p => p.value);
+  return sections.join('；');
+}
+
 async function resolveModuleContext(ai, module) {
   const { auth, storage } = ai;
   assertQuickModule(auth, module);
@@ -259,13 +348,15 @@ const aiAgent = withAi(async ({ request, env, ctx }) => {
       conversationHistory = history;
       ai.conversationSummary = summary;
     }
+    const inventoryText = await buildAgentInventory(ai);
     const messages = buildAgentMessages({
       message: parsed.message,
       history: conversationHistory,
       pageModule: parsed.pageModule,
       quickModule: ai.auth.quicklogin_module || '',
       today: todayCn(8),
-      conversationSummary: ai.conversationSummary
+      conversationSummary: ai.conversationSummary,
+      inventoryText
     });
     const completion = await requestChatCompletion({
       env,
@@ -489,4 +580,4 @@ const clearAiConversation = withAi(async ({ request, env }) => {
   return json({ success: true, cleared, persistent: true });
 });
 
-export { aiAgent, getAiConversation, clearAiConversation, compressConversation };
+export { aiAgent, getAiConversation, clearAiConversation, compressConversation, buildAgentInventory };
