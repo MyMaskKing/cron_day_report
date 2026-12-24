@@ -239,6 +239,9 @@ function sanitizeAgentStep(step) {
     // 步内严禁 items（多天计划只允许作为本轮唯一主意图）；id/uid/expected/sql 已由 sanitizeFields 丢弃。
     if (fields.items !== undefined) delete fields.items;
   }
+  // 分析步必须绑定明确业务模块；module 为 null 时不应流入执行循环，否则 resolveModuleContext(null)
+  // 会抛“不支持的 AI 模块”，把本轮后续合法步骤一并挡掉。
+  if (kind === 'analysis' && module === null) return null;
   return { kind, module, action, targetQuery, question, fields };
 }
 
