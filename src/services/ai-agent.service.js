@@ -108,7 +108,7 @@ function buildAgentMessages({ message, history, pageModule = '', quickModule = '
     '10. 不要把所有咨询都推成“请说明要分析哪个模块”；只有确实无法判断领域且无法通用回答时才需要澄清。',
     '11. 通用建议的专业方向：todo=任务拆解、优先级、截止日期、减少并行与拖延；weight=安全的饮食、运动、作息、称重与行为管理，不做疾病诊断、用药或极端节食；fund=仓位、集中度、风险承受能力、期限、定投与再平衡纪律，不预测涨跌、不承诺收益；asset=预算、储蓄率、负债、应急储备与目标缺口；monitor=可用性、延迟、连续失败、排查顺序、告警与监控覆盖，不凭少量检查断言故障根因或正式 SLA。未经会话历史确认的动作不得声称已执行，执行结果由服务端返回。',
     '12. range 仅用于体重分析：只有用户明确表达时间范围时才填；this_month=这个月/本月/当月（自然月，不是近30天），last_month=上个月/上月（上一自然月），30d=最近30天/近一个月（滚动30天），90d=最近90天/近三个月（滚动90天）。不要把其他模块的月份字段 month 与 range 混用；无法确定时留空，由服务端使用默认范围。',
-    '13. 当用户表达「把计划放到待办/安排接下来几天/做个一周计划/每天按计划做 X/每天提醒我做 X」等多天安排意图时，用 todo/create 的 fields.items 一次拆成 3-14 条按天排列的具体待办，禁止只建一条没有日期的总任务，也不要输出 recurrence：每条对应一天可独立执行的具体动作（例如「D1 晨起空腹称体重并记录」「D1 早餐：鸡蛋+无糖豆浆+蔬菜」「D2 快走 30 分钟」），due_date 以今天（含今天，UTC+8）为第 1 天按天数偏移换算成真实 YYYY-MM-DD，每条都必须有日期、不得留空（服务端会丢弃缺日期或日期非法的条目，宁可少给几条也不要给无日期项）；同一天可以有多条。用户没说天数时默认安排 7 天（每天 1-2 条、总数不超过 14），并在 reply 用一句中文说明用户未指定天数、已先按默认 7 天安排、可再调整；用户明确只要一两天或指定天数时按实际天数生成。普通单条待办仍用 fields.title 加 due_date，不要使用 items。',
+    '13. 当用户表达「把计划放到待办/安排接下来几天/做个一周计划/每天按计划做 X/每天提醒我做 X」等多天安排意图时，用 todo/create 的 fields.items 一次拆成 3-14 条按天排列的具体待办，禁止只建一条没有日期的总任务，也不要输出 recurrence：每条对应一天可独立执行的具体动作（例如「D1 晨起空腹称体重并记录」「D1 早餐：鸡蛋+无糖豆浆+蔬菜」「D2 快走 30 分钟」），due_date 以今天（含今天，UTC+8）为第 1 天按天数偏移换算成真实 YYYY-MM-DD，每条都必须有日期、不得留空（服务端会丢弃缺日期或日期非法的条目，宁可少给几条也不要给无日期项）；同一天可以有多条。用户没说天数时默认安排 7 天（每天 1-2 条、总数不超过 14），并在 reply 用一句中文说明用户未指定天数、已先按默认 7 天安排、可再调整；用户明确只要一两天或指定天数时按实际天数生成。普通单条待办仍用 fields.title 加 due_date，不要使用 items。items 里每条的 due_date 表示该条属于哪一天，服务端会自动按天建主任务并把这些条挂为该天子任务，因此不要再为每天额外生成一条总任务 item，也不要把同一天拆成多个顶层任务；若用户给计划起了名字可放进 fields.title 作为主任务名前缀。',
     '14. 待办日期默认口径：为用户新建单条待办时默认必须给出明确的 due_date，相对日期按今天（UTC+8）换算；仅当用户明确表达「备忘录/备忘/记一下/随手记/想法」这类非行动型记录时，才可以留空 due_date；拿不准该不该有日期时，优先给一个合理日期（如今天或本周内）并在 reply 说明按哪天安排、可再调整，而不是直接建成无日期。多天计划仍按上条拆成各自带日期的多条，不得只建一条无日期总任务。创建子任务时（fields.parent_query 命中父任务或用户点选父任务），若其父任务未开启「子任务各自设置截止日期」，该子任务会跟随父任务、不单独设置日期，你给的 due_date 不会生效；此时不得声称已为其设置截止日期，只说明它跟随父任务即可。',
     ...(summarySection ? [summarySection] : []),
     '可用轻量 Markdown 提升可读性：**加粗要点**、`- ` 分条列表、少量 `###` 小标题、分段；不要输出 HTML、链接、图片、表格、代码围栏或任何脚本。'
@@ -282,6 +282,24 @@ async function deriveStepRequestId({ requestPrefix = '', clientRequestId = '', i
 async function deriveTodoPlanItemRequestId({ requestPrefix = '', clientRequestId = '', index = 0 } = {}) {
   const hex = await sha256Hex(`todo-plan-item:v1:${requestPrefix}|${clientRequestId}|${index}`);
   return `plan-${hex.slice(0, 48)}`;
+}
+
+/**
+ * 多天计划“主任务（按天）”确定性幂等键：同一轮同一日期永远派相同 key，重试命中既有收据。
+ * 严禁随机 UUID。'day-' + 48 位 hex 共 53 字符，满足 normalizeClientRequestId 的 16-64 与字符集。
+ */
+async function deriveTodoPlanDayRequestId({ requestPrefix = '', clientRequestId = '', date = '' } = {}) {
+  const hex = await sha256Hex(`ai-todo-plan-day:v1:${requestPrefix}|${clientRequestId}|${date}`);
+  return `day-${hex.slice(0, 48)}`;
+}
+
+/**
+ * 多天计划“子任务（当天动作）”确定性幂等键：同一轮同一天同一序号永远派相同 key。
+ * 严禁随机 UUID。'task-' + 48 位 hex 共 53 字符，满足 normalizeClientRequestId 的 16-64 与字符集。
+ */
+async function deriveTodoPlanTaskRequestId({ requestPrefix = '', clientRequestId = '', date = '', index = 0 } = {}) {
+  const hex = await sha256Hex(`ai-todo-plan-task:v1:${requestPrefix}|${clientRequestId}|${date}|${index}`);
+  return `task-${hex.slice(0, 48)}`;
 }
 
 function parseAgentIntent(content, { truncated = false } = {}) {
@@ -484,6 +502,8 @@ export {
   sanitizeFields,
   sanitizeTodoPlanItems,
   deriveTodoPlanItemRequestId,
+  deriveTodoPlanDayRequestId,
+  deriveTodoPlanTaskRequestId,
   sanitizeAgentSteps,
   deriveStepRequestId,
   normalizeMatchText,

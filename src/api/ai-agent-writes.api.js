@@ -4,7 +4,7 @@
  */
 
 import { aiError, requiredText } from '../services/ai-common.service.js';
-import { candidateView, matchLocalTarget, deriveTodoPlanItemRequestId } from '../services/ai-agent.service.js';
+import { candidateView, matchLocalTarget, deriveTodoPlanItemRequestId, deriveTodoPlanDayRequestId, deriveTodoPlanTaskRequestId } from '../services/ai-agent.service.js';
 import { normalizeAiMonth, currentAssetMonth } from '../services/ai-asset.service.js';
 import { weightToday, normalizeNote, normalizeWeightKg, normalizeRecordDate } from '../services/ai-weight.service.js';
 import { resolveDraftUrl, normalizeModelDraft } from '../services/ai-monitor.service.js';
@@ -538,71 +538,197 @@ function todoCandidate(row) {
  * 不绕过权限/事务/收据，不自己写 SQL/storage；每条使用确定性派生的独立 client_request_id，
  * 同一轮重复执行时逐条命中既有幂等重放。某条失败即停止后续创建，已成功条目不回滚，结果如实聚合。
  */
-async function createTodoPlan(ai, intent, items) {
+/**
+ * 多天计划按天纯函数分组：按 due_date 稳定分组，保持条目原始先后与组内顺序；
+ * 组按首次出现的日期排序；返回 [{ date, items: [] }]。不写入、不依赖宿主。
+ */
+export function groupPlanDays(items) {
+  const groups = [];
+  const groupIndexByDate = new Map();
+  for (const item of items) {
+    const date = item.due_date;
+    if (!groupIndexByDate.has(date)) {
+      groupIndexByDate.set(date, groups.length);
+      groups.push({ date, items: [] });
+    }
+    groups[groupIndexByDate.get(date)].items.push(item);
+  }
+  // YYYY-MM-DD 可直接字典序，保留最早的 7 天；组内条目顺序与条目原始先后保持不变（稳定分组）。
+  groups.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  return groups;
+}
+
+/**
+ * 多天计划主任务优先级：取组内最高优先级，全 null 则为 null。
+ */
+export function maxPlanPriority(groupItems) {
+  let p = null;
+  for (const it of groupItems) {
+    if (it.priority != null && (p === null || it.priority > p)) p = it.priority;
+  }
+  return p;
+}
+
+async function createTodoPlan(ai, intent, items, createTodoFn = createTodo) {
+  const MAX_DAYS = 7;
+  const MAX_TOTAL_WRITES = 21;
+
+  const planTitle = (intent.fields && intent.fields.title !== undefined && intent.fields.title !== null)
+    ? String(intent.fields.title).trim()
+    : '';
+  const category = (intent.fields && intent.fields.category !== undefined && intent.fields.category !== null)
+    ? String(intent.fields.category)
+    : null;
+
+  // 最多覆盖 7 天，超出的天及其组内条目静默丢弃。
+  const planGroups = groupPlanDays(items).slice(0, MAX_DAYS);
+
   const outcomes = [];
-  let failedIndex = -1;
-  for (let index = 0; index < items.length; index++) {
-    const item = items[index];
-    const itemRequestId = await deriveTodoPlanItemRequestId({
+  let writes = 0;
+  let failedIndex = null; // 1-based 步索引
+  let stop = false;
+  let stopWrites = false; // 总写入上限触顶，跳出外层天循环
+
+  const record = ({ kind, status, id, title, due_date, reason, day }) => {
+    outcomes.push({
+      kind, status, id: id == null ? null : id, title: title || '', due_date: due_date || null,
+      reason: reason || '', day: day == null ? null : day
+    });
+    writes++;
+    if (status === 'failed' && failedIndex === null) failedIndex = outcomes.length;
+  };
+
+  const fmtCNDate = (date) => {
+    const m = Number(date.slice(5, 7));
+    const d = Number(date.slice(8, 10));
+    return `${m}月${d}日`;
+  };
+
+  const maxPriority = (groupItems) => {
+    let p = null;
+    for (const it of groupItems) {
+      if (it.priority != null && (p === null || it.priority > p)) p = it.priority;
+    }
+    return p;
+  };
+
+  for (let g = 0; g < planGroups.length && !stop && !stopWrites; g++) {
+    const group = planGroups[g];
+    const dayNo = g + 1;
+    const mainTitle = planTitle ? `${planTitle} · ${fmtCNDate(group.date)}` : `${fmtCNDate(group.date)} 计划`;
+
+    const dayRequestId = await deriveTodoPlanDayRequestId({
       requestPrefix: ai.body.agent_request_prefix || '',
       clientRequestId: ai.body.client_request_id || '',
-      index
+      date: group.date
     });
-    // confirmedBody 会强制带回轮次 client_request_id，这里在展开后改写成每条独立的确定性 id；
-    // agent_request_prefix 仍沿用本轮指纹，createTodo 内 buildConfirmedActionHash 口径不变。
-    const body = {
+    const mainBody = {
       ...confirmedBody(ai, {
-        title: item.title,
+        title: mainTitle,
         parent_id: null,
-        due_date: item.due_date || null,
-        priority: item.priority === undefined ? null : item.priority,
-        category: null
+        due_date: group.date,
+        priority: maxPriority(group.items),
+        category
       }),
-      client_request_id: itemRequestId
+      client_request_id: dayRequestId
     };
+
+    let parsedMainId = null;
     try {
-      const payload = await callBusiness(ai, createTodo, body);
-      outcomes.push({
-        status: payload.duplicated ? 'duplicated' : 'created',
-        id: payload.id ?? null,
-        title: item.title,
-        due_date: item.due_date || null,
-        reason: ''
+      const payload = await callBusiness(ai, createTodoFn, mainBody);
+      const rawMainId = payload.id ?? null;
+      // createTodo 返回 id 可能是数字（INTEGER PRIMARY KEY AUTOINCREMENT），不强制字符串；
+      // 只做空值与安全整数防御，非法则不挂子任务、不降级为顶层任务、停止后续天。
+      parsedMainId = Number(rawMainId);
+      if (rawMainId == null || !Number.isSafeInteger(parsedMainId) || parsedMainId <= 0) {
+        // 主任务 id 非法：不挂子任务、不降级为顶层任务、停止后续天。
+        record({
+          kind: 'day', status: 'failed', id: null, title: mainTitle, due_date: group.date,
+          reason: '主任务未能确认，其子任务本次未创建', day: dayNo
+        });
+        failedIndex = outcomes.length;
+        stop = true;
+        break;
+      }
+      record({
+        kind: 'day', status: payload.duplicated ? 'duplicated' : 'created', id: parsedMainId,
+        title: mainTitle, due_date: group.date, day: dayNo
       });
     } catch (err) {
-      outcomes.push({
-        status: 'failed',
-        id: null,
-        title: item.title,
-        due_date: item.due_date || null,
-        reason: (err && err.message) || '写入被拒绝'
+      record({
+        kind: 'day', status: 'failed', id: null, title: mainTitle, due_date: group.date,
+        reason: (err && err.message) || '写入被拒绝', day: dayNo
       });
-      failedIndex = index;
+      stop = true;
       break;
+    }
+
+    for (let i = 0; i < group.items.length && !stop && !stopWrites; i++) {
+      const item = group.items[i];
+      if (writes >= MAX_TOTAL_WRITES) { // 总写入上限，触顶后不再建主任务与子任务
+        stopWrites = true;
+        break;
+      }
+      const taskRequestId = await deriveTodoPlanTaskRequestId({
+        requestPrefix: ai.body.agent_request_prefix || '',
+        clientRequestId: ai.body.client_request_id || '',
+        date: group.date,
+        index: i
+      });
+      const childBody = {
+        ...confirmedBody(ai, {
+          title: item.title,
+          parent_id: parsedMainId,
+          priority: item.priority === undefined ? null : item.priority,
+          category: null
+        }),
+        due_date: null,
+        client_request_id: taskRequestId
+      };
+      try {
+        const payload = await callBusiness(ai, createTodoFn, childBody);
+        record({
+          kind: 'task', status: payload.duplicated ? 'duplicated' : 'created', id: payload.id ?? null,
+          title: item.title, due_date: null, day: dayNo
+        });
+      } catch (err) {
+        record({
+          kind: 'task', status: 'failed', id: null, title: item.title, due_date: null,
+          reason: (err && err.message) || '写入被拒绝', day: dayNo
+        });
+        stop = true;
+      }
     }
   }
 
   const createdCount = outcomes.filter(o => o.status === 'created').length;
   const duplicatedCount = outcomes.filter(o => o.status === 'duplicated').length;
-  const failed = failedIndex >= 0 ? outcomes[failedIndex] : null;
-  const detail = outcomes.map((o, i) => {
+  const dayCount = outcomes.filter(o => o.kind === 'day' && (o.status === 'created' || o.status === 'duplicated')).length;
+  const childCount = outcomes.filter(o => o.kind === 'task' && (o.status === 'created' || o.status === 'duplicated')).length;
+  const failed = outcomes.find(o => o.status === 'failed');
+
+  const detail = outcomes.map((o, idx) => {
     const state = o.status === 'created' ? '已创建'
       : o.status === 'duplicated' ? '此前已创建，未重复写入'
         : `失败：${o.reason}`;
-    return `${i + 1}. [${o.due_date || '无日期'}] ${o.title}（${state}）`;
+    const prefix = o.kind === 'day' ? `[主任务 ${o.day}] ` : `    [子任务] `;
+    return `${prefix}${o.due_date ? `[${o.due_date}] ` : ''}${o.title}（${state}）`;
   }).join('\n');
 
   let headline;
   if (failed) {
-    headline = `多天计划未全部完成：成功创建 ${createdCount} 条`
-      + (duplicatedCount ? `，${duplicatedCount} 条此前已创建` : '')
-      + `；第 ${failedIndex + 1} 条失败，已停止后续创建（已成功条目不回滚）。`;
+    const dayMsg = failed.day != null ? `第 ${failed.day} 天` : `第 ${failedIndex} 步`;
+    headline = `多天计划未全部完成：成功创建 ${dayCount} 个主任务、${childCount} 条当天动作`
+      + (duplicatedCount ? `，另有 ${duplicatedCount} 条此前已创建（未重复写入）` : '')
+      + `；${dayMsg} 失败：${failed.reason}，已停止后续创建（已成功条目不回滚）。`;
+  } else if (stopWrites) {
+    headline = `已按天建 ${dayCount} 个主任务、共 ${childCount} 条当天动作；因总写入上限 ${MAX_TOTAL_WRITES} 次，本次只安排了前 ${dayCount} 天。`;
   } else if (createdCount === 0) {
-    headline = `这 ${outcomes.length} 条计划待办此前均已创建，本次没有重复写入。`;
+    headline = `这些计划待办此前均已创建，本次没有重复写入。`;
   } else if (duplicatedCount > 0) {
-    headline = `已创建 ${createdCount} 条带日期的计划待办，另有 ${duplicatedCount} 条此前已创建（未重复写入）。`;
+    headline = `已按天建 ${dayCount} 个主任务，共 ${childCount} 条当天动作，另有 ${duplicatedCount} 条此前已创建（未重复写入）。`;
   } else {
-    headline = `已创建 ${createdCount} 条带明确截止日期的计划待办：`;
+    headline = `已按天建 ${dayCount} 个主任务，共 ${childCount} 条当天动作：`;
   }
   // 模型对「默认 7 天」等安排的一句说明（write 意图通常为 null），随聚合消息落会话历史，便于后续轮次如实回答。
   const modelNote = typeof intent.reply === 'string' ? intent.reply.trim() : '';
@@ -615,8 +741,10 @@ async function createTodoPlan(ai, intent, items) {
     duplicated_count: duplicatedCount,
     total_count: items.length,
     processed_count: outcomes.length,
-    failed_index: failed ? failedIndex + 1 : null,
-    ids: outcomes.filter(o => o.id != null).map(o => o.id)
+    failed_index: failedIndex,
+    ids: outcomes.filter(o => o.id != null).map(o => o.id),
+    day_count: dayCount,
+    child_count: childCount
   });
 }
 
@@ -691,4 +819,4 @@ async function executeAgentWrite(ai, intent, message) {
   throw aiError('AI_INPUT_INVALID', '不支持的业务模块', 400);
 }
 
-export { executeAgentWrite };
+export { executeAgentWrite, createTodoPlan };
