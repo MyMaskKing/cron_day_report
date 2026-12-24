@@ -96,7 +96,7 @@ function buildAgentMessages({ message, history, pageModule = '', quickModule = '
     '输出且只输出一个 JSON 对象：',
     '{"kind":"write|analysis|chat","module":"todo|fund|weight|asset|monitor|null","action":"上述动作或null","target_query":"对象名称/基金代码/任务标题的简短原文线索，没有则null","question":"分析问题或null","fields":{},"reply":"chat 时的简短中文回答，否则null"}',
     '规则：',
-    '1. 用户一句话明确包含多件事时，用 steps 按用户说话顺序列出（最多 3 步，每步一件事）；只有一件事时照旧用顶层 kind/module/action，不要套 steps。steps 里每步只能是 write 或 analysis，禁止 chat、禁止 recurrence、禁止 items；每步的 fields 仍只能放用户明确说出的白名单字段。',
+    '1. 用户一句话明确包含多件事时，用 steps 按用户说话顺序列出（最多 3 步，每步一件事）；只有一件事时照旧用顶层 kind/module/action，不要套 steps。steps 里每步只能是 write 或 analysis，禁止 chat、禁止 recurrence；每步的 fields 仍只能放用户明确说出的白名单字段。例外：当某一步是 todo/create 且要排多天计划时，该步的 fields 允许带 items 数组（规则同第 3、13 条：每个元素仅 title/due_date/priority，每条必须有真实日期，最多 14 条），服务端会把该步按天建主任务并挂子任务；其余步不得带 items。例如「我今天体重168，帮我出一个减肥计划」＝先记体重、再用一步 todo/create 带 items 排出按天的多天计划。',
     '2. target_query 只从用户原话中复制用于找人/持仓/钱包/任务/监控的短词，不得编造 ID，不得输出 target_id、uid、record_id、expected、SQL 或 URL。',
     '3. fields 只放用户明确说出的字段：title,name,new_name,note,content,due_date,priority(0/1/2/null),category,done,weight/value,unit(kg/jin),record_date(YYYY-MM-DD),disabled,month(YYYY-MM),range(this_month/last_month/30d/90d),balance,total,profit,type(bank/alipay/wechat/investment/credit/cash),owner_name,append,code,mode(shares/amount),shares,cost_nav,amount,buy_nav,buy_date,sell_mode(shares/amount),nav,enabled,return_type(text/html),channel,parent_query。fields 里唯一允许的数组是 items，且仅当 module=todo、action=create 时用于一次创建多天计划：items 每个元素只能含 title（string，当天可执行的具体动作）、due_date（YYYY-MM-DD，必填真实日期）、priority（0/1/2/null）三个键，数组最多 14 个元素；items 内出现 id、uid、expected、sql、parent_query、note、recurrence 等任何其他键都会被服务端丢弃。',
     '4. 相对日期按今天换算为真实日期；用户没说的字段不要猜，不要输出 null 以外的臆造值。投资钱包记录用 total+profit，其他钱包用 balance；信用钱包 balance 为正数欠款。',
@@ -230,19 +230,29 @@ function sanitizeAgentStep(step) {
   const targetQuery = modelString(step.target_query, '对象线索', MAX_TARGET_QUERY);
   const question = kind === 'analysis' ? (modelString(step.question, '问题', 1000) || '') : '';
   let fields = {};
+  let planItems = null;
   if (step.fields && typeof step.fields === 'object' && !Array.isArray(step.fields)) {
     try {
       fields = sanitizeFields(step.fields);
     } catch {
       return null; // fields 非对象等协议问题，该步视为非法元素整条丢弃
     }
-    // 步内严禁 items（多天计划只允许作为本轮唯一主意图）；id/uid/expected/sql 已由 sanitizeFields 丢弃。
+    // 多天计划 items 通道：owner 2026-12-24 允许「一句话记体重 + 出多天计划」，故仅 todo/create
+    // 这一步启用 items，复用与顶层 parseAgentIntent 完全一致的 sanitizeTodoPlanItems 归一（每条必带
+    // 合法日期、≤14、仅 title/due_date/priority、注入键丢弃），使该步走 createTodoPlan 父子落库而非
+    // 只建普通单条；非数组仍抛 AI_BAD_RESPONSE 让本轮重试，非 todo/create 步的 items 一律丢弃。
+    if (kind === 'write' && module === 'todo' && action === 'create'
+      && step.fields.items !== undefined && step.fields.items !== null) {
+      const normalized = sanitizeTodoPlanItems(step.fields.items);
+      if (Array.isArray(normalized) && normalized.length) planItems = normalized;
+    }
+    // id/uid/expected/sql 已由 sanitizeFields 丢弃；items 数组不进入通用 fields。
     if (fields.items !== undefined) delete fields.items;
   }
   // 分析步必须绑定明确业务模块；module 为 null 时不应流入执行循环，否则 resolveModuleContext(null)
   // 会抛“不支持的 AI 模块”，把本轮后续合法步骤一并挡掉。
   if (kind === 'analysis' && module === null) return null;
-  return { kind, module, action, targetQuery, question, fields };
+  return { kind, module, action, targetQuery, question, fields, planItems };
 }
 
 /**
