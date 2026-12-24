@@ -273,8 +273,9 @@ const aiAgent = withAi(async ({ request, env, ctx }) => {
       model: provider.model,
       apiKey: provider.apiKey,
       messages,
-      // 多天计划 fields.items 最多 14 条带中文标题/日期的 JSON，1000 易截断；2000 仍低于 provider 4000 硬上限。
-      maxTokens: 2000
+      // 多天计划条数已放开（服务端宽兜底 40 条、最多 14 天）：40 条带中文标题/日期的 items 加 JSON 外壳与 reply
+      // 峰值约 3k+ tokens，2000 会截断 JSON；provider 适配器仅接受 <=4000，故顶格给 4000（只是上限，不用不计费）。
+      maxTokens: 4000
     });
     intent = parseAgentIntent(completion.content, {
       truncated: completion.finishReason === 'length'

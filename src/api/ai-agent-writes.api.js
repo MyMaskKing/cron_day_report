@@ -570,8 +570,10 @@ export function maxPlanPriority(groupItems) {
 }
 
 async function createTodoPlan(ai, intent, items, createTodoFn = createTodo) {
-  const MAX_DAYS = 7;
-  const MAX_TOTAL_WRITES = 21;
+  // owner 2026-12-24 定「天数、每天条数都让 AI 自定，不给限制」：这两个只是服务端防滥用的兜底，
+  // 提示词不出现具体数字；正常计划（两周内、每天若干条）不会被触到，触顶时如实说明而非静默丢弃。
+  const MAX_DAYS = 14;
+  const MAX_TOTAL_WRITES = 60;
 
   const planTitle = (intent.fields && intent.fields.title !== undefined && intent.fields.title !== null)
     ? String(intent.fields.title).trim()
@@ -580,8 +582,10 @@ async function createTodoPlan(ai, intent, items, createTodoFn = createTodo) {
     ? String(intent.fields.category)
     : null;
 
-  // 最多覆盖 7 天，超出的天及其组内条目静默丢弃。
-  const planGroups = groupPlanDays(items).slice(0, MAX_DAYS);
+  // 超出兜底天数的天先截掉，截了多少要在结果里如实说明，不静默。
+  const allGroups = groupPlanDays(items);
+  const planGroups = allGroups.slice(0, MAX_DAYS);
+  const droppedDays = Math.max(0, allGroups.length - MAX_DAYS);
 
   const outcomes = [];
   let writes = 0;
@@ -715,6 +719,9 @@ async function createTodoPlan(ai, intent, items, createTodoFn = createTodo) {
     return `${prefix}${o.due_date ? `[${o.due_date}] ` : ''}${o.title}（${state}）`;
   }).join('\n');
 
+  const droppedDaysNote = droppedDays > 0
+    ? `另有 ${droppedDays} 天超出单次计划天数上限未创建，可让 AI 分两次安排。`
+    : '';
   let headline;
   if (failed) {
     const dayMsg = failed.day != null ? `第 ${failed.day} 天` : `第 ${failedIndex} 步`;
@@ -722,7 +729,7 @@ async function createTodoPlan(ai, intent, items, createTodoFn = createTodo) {
       + (duplicatedCount ? `，另有 ${duplicatedCount} 条此前已创建（未重复写入）` : '')
       + `；${dayMsg} 失败：${failed.reason}，已停止后续创建（已成功条目不回滚）。`;
   } else if (stopWrites) {
-    headline = `已按天建 ${dayCount} 个主任务、共 ${childCount} 条当天动作；因总写入上限 ${MAX_TOTAL_WRITES} 次，本次只安排了前 ${dayCount} 天。`;
+    headline = `已按天建 ${dayCount} 个主任务、共 ${childCount} 条当天动作；因单次总写入上限 ${MAX_TOTAL_WRITES} 次，本次安排到第 ${dayCount} 天，可让 AI 接着排后面的天。`;
   } else if (createdCount === 0) {
     headline = `这些计划待办此前均已创建，本次没有重复写入。`;
   } else if (duplicatedCount > 0) {
@@ -730,9 +737,9 @@ async function createTodoPlan(ai, intent, items, createTodoFn = createTodo) {
   } else {
     headline = `已按天建 ${dayCount} 个主任务，共 ${childCount} 条当天动作：`;
   }
-  // 模型对「默认 7 天」等安排的一句说明（write 意图通常为 null），随聚合消息落会话历史，便于后续轮次如实回答。
+  // 模型对安排天数/条数的一句说明（write 意图通常为 null），随聚合消息落会话历史，便于后续轮次如实回答。
   const modelNote = typeof intent.reply === 'string' ? intent.reply.trim() : '';
-  const message = [modelNote, headline, detail].filter(Boolean).join('\n');
+  const message = [modelNote, headline, droppedDaysNote, detail].filter(Boolean).join('\n');
 
   return result(message, {
     ...refresh('todo'),
