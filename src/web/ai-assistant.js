@@ -1,6 +1,6 @@
 /**
  * 全局 AI 工作台：单输入自动识别模块与动作，最近会话仅保存在当前页面内存。
- * 不持久化对话、业务快照或模型输出；所有动态文本只用 textContent。
+ * 不持久化对话、业务快照或模型输出；AI 侧正文经 marked + DOMPurify 白名单渲染，其余动态文本仍只用 textContent。
  */
 
 const AI_CSS = `
@@ -133,6 +133,17 @@ const AI_CSS = `
   border-radius: 8px; background: var(--surface); color: var(--text);
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px;
 }
+.ai-msg .md p { margin: 6px 0; }
+.ai-msg .md p:first-child { margin-top: 0; }
+.ai-msg .md p:last-child { margin-bottom: 0; }
+.ai-msg .md ul, .ai-msg .md ol { margin: 6px 0 6px 22px; padding: 0; }
+.ai-msg .md li { margin: 4px 0; }
+.ai-msg .md h3, .ai-msg .md h4 { margin: 10px 0 6px; font-size: 15px; line-height: 1.4; color: var(--text-strong); }
+.ai-msg .md strong, .ai-msg .md b { font-weight: 700; color: var(--brand-text); }
+.ai-msg .md code { padding: 0 3px; border-radius: 4px; background: var(--surface-2); color: var(--text); }
+.ai-msg .md pre { margin: 8px 0; padding: 8px; border-radius: 6px; background: var(--surface-2); color: var(--text); overflow-x: auto; }
+.ai-msg .md blockquote { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.ai-msg .md pre, .ai-msg .md code { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .ai-choice-list { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 11px; }
 .ai-choice-list .btn { min-height: 34px; padding: 6px 11px; font-size: 12.5px; }
 .ai-context-status {
@@ -227,6 +238,23 @@ const AI_JS = `
     return el;
   }
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+  function renderRichText(el, text) {
+    var html = '';
+    try {
+      if (marked && typeof marked.parse === 'function' && DOMPurify && typeof DOMPurify.sanitize === 'function') {
+        html = DOMPurify.sanitize(marked.parse(String(text)), {
+          ALLOWED_TAGS: ['p','br','strong','em','b','i','ul','ol','li','h3','h4','code','pre','blockquote'],
+          ALLOWED_ATTR: [],
+          ALLOW_ARIA_ATTR: false,
+          ALLOW_DATA_ATTR: false,
+          FORBID_TAGS: ['a','img','script','style','iframe','object','embed','link','svg','form','input','button'],
+          SANITIZE_DOM: true
+        });
+      }
+    } catch (e) { html = ''; }
+    if (html) el.innerHTML = html;
+    else el.textContent = String(text !== undefined && text !== null ? text : '');
+  }
   function dataAs(module) {
     if (module === 'monitor') return '';
     try { return localStorage.getItem('dataAs_' + module) || ''; } catch (e) { return ''; }
@@ -318,7 +346,15 @@ const AI_JS = `
   }
   function addMessage(kind, text) {
     var cls = kind === 'user' ? 'ai-msg--user' : kind === 'error' ? 'ai-msg--error' : kind === 'muted' ? 'ai-msg--muted' : '';
-    var msg = node('div', 'ai-msg ' + (cls || 'ai-msg--assistant'), text);
+    var msg = node('div', 'ai-msg ' + (cls || 'ai-msg--assistant'), undefined);
+    if (kind === 'assistant') {
+      var body = document.createElement('div');
+      body.className = 'md';
+      renderRichText(body, text);
+      msg.appendChild(body);
+    } else {
+      msg.textContent = String(text !== undefined && text !== null ? text : '');
+    }
     ui.messages.appendChild(msg);
     scrollMessages();
     return msg;
@@ -467,20 +503,29 @@ const AI_JS = `
       return emptyText;
     }
     if (analysis.summary) {
-      msg.appendChild(node('div', 'ai-analysis-summary', analysis.summary));
-      plain.push(analysis.summary);
+      var summaryDiv = node('div', 'ai-analysis-summary md', undefined);
+      renderRichText(summaryDiv, analysis.summary);
+      msg.appendChild(summaryDiv);
+      plain.push(plainOf(analysis.summary));
     }
     function list(label, values) {
       if (!Array.isArray(values) || !values.length) return;
       msg.appendChild(node('div', 'ai-analysis-label', label));
-      var ul = node('ul', 'ai-analysis-list');
+      var ul = node('ul', 'ai-analysis-list md');
       var lines = [];
       values.forEach(function(text) {
-        ul.appendChild(node('li', '', text));
-        lines.push(String(text));
+        var li = node('li', '', undefined);
+        renderRichText(li, text);
+        ul.appendChild(li);
+        lines.push(plainOf(text));
       });
       msg.appendChild(ul);
       plain.push(label + '：' + lines.join('；'));
+    }
+    function plainOf(text) {
+      return String(text !== undefined && text !== null ? text : '')
+        .replace(/\\*\\*/g, '').replace(/\x60/g, '').replace(/#{1,6}\\s+/g, '')
+        .replace(/\\[([^\\]]*)\\]\\([^)]*\\)/g, '$1').replace(/\\s+/g, ' ').trim();
     }
     list('发现', analysis.findings);
     list('建议', analysis.suggestions);
