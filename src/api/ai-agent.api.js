@@ -196,21 +196,40 @@ function assertQuickModule(auth, module) {
  * - 返回「分模块正文」（不带前缀；前缀由 service 端拼一次），每段「标签：行1、行2」，段间「；」。
  * - weight/todo/fund/asset 各 ≤15 条、monitor ≤10 条；超限截断并在标签后注「（仅前N条）」。
  * - 每行过 redactAiUrls（URL 不出服务端）并截 30 字符加「…」；空模块整段省略；全空返回空串。
+ * - weight 分支追加「体重好友」段（≤10 条，只读识别指代用，无任何写通道）：
+ *   quicklogin 受限会话整段省略；好友取数失败仅丢好友段、不影响成员段。
  * - quicklogin 受限会话只取自己模块。
  * export 仅供验证脚本注入 mock 直接断言；运行时调用点仍是本模块内部调用。
  */
 const INVENTORY_LABELS = {
   weight: '体重成员',
+  weightFriend: '体重好友',
   todo: '未完成待办',
   fund: '基金持仓',
   asset: '钱包',
   monitor: '监控任务'
 };
-const INVENTORY_LIMITS = { weight: 15, todo: 15, fund: 15, asset: 15, monitor: 10 };
+const INVENTORY_LIMITS = { weight: 15, weightFriend: 10, todo: 15, fund: 15, asset: 15, monitor: 10 };
+
+/** 单段格式化：每行脱敏 + 30 字符截断，空行过滤；无有效行返回 null，超限注「（仅前N条）」 */
+function inventorySection(label, limit, rawItems) {
+  const lines = rawItems
+    .map(raw => {
+      const text = redactAiUrls(String(raw || ''));
+      return text.length > 30 ? `${text.slice(0, 30)}…` : text;
+    })
+    .filter(line => line.trim().length > 0);
+  if (!lines.length) return null;
+  const truncated = lines.length > limit;
+  const shown = lines.slice(0, limit);
+  const suffix = truncated ? `（仅前${limit}条）` : '';
+  return `${label}${suffix}：${shown.join('、')}`;
+}
 
 async function buildAgentInventory(ai) {
   const { auth, storage } = ai;
   const modules = ['weight', 'todo', 'fund', 'asset', 'monitor'];
+  // 回调返回 string | string[] | null（weight 可返成员+好友两段），外层统一 flat 后 join
   const settled = await Promise.allSettled(modules.map(async (mod) => {
     // quicklogin 受限：只取自己模块
     if (auth.quicklogin_module && auth.quicklogin_module !== mod) return null;
@@ -226,13 +245,35 @@ async function buildAgentInventory(ai) {
       if (dc instanceof Response) return null;
       uid = dc.uid;
     }
-    // 取数：返回该模块的原始标签数组（含状态标记），条数与截断交统一处理
-    let items = [];
+    // 取数：交 inventorySection 统一脱敏/截断/条数注记
     if (mod === 'weight') {
       // listMembers 已滤 archived；disabled 加「（已停用）」
       const members = await storage.weight.listMembers(uid);
-      items = members.map(m => (m.disabled ? `${m.name || ''}（已停用）` : (m.name || '')));
-    } else if (mod === 'todo') {
+      const memberSection = inventorySection(
+        INVENTORY_LABELS.weight,
+        INVENTORY_LIMITS.weight,
+        members.map(m => (m.disabled ? `${m.name || ''}（已停用）` : (m.name || '')))
+      );
+      // 体重好友段：仅用于识别指代（如「更淡化」→好友「耿丹华」），写入仍只落本人成员；
+      // quicklogin 受限会话整段省略（不把 owner 好友关系暴露给免密会话）；
+      // 取数失败只丢好友段，成员段照常。
+      let friendSection = null;
+      if (!auth.quicklogin_module) {
+        try {
+          const friends = await storage.weight.listFriends(uid);
+          friendSection = inventorySection(
+            INVENTORY_LABELS.weightFriend,
+            INVENTORY_LIMITS.weightFriend,
+            (friends || []).map(f => f.nickname || f.username || '')
+          );
+        } catch {
+          friendSection = null;
+        }
+      }
+      return [memberSection, friendSection].filter(Boolean);
+    }
+    let items = [];
+    if (mod === 'todo') {
       // 顶层未完成：滤 _ghost、done、有父级（parent_id 非 null）的行
       const todos = await storage.todo.listVisibleForUser(uid);
       items = todos
@@ -257,25 +298,14 @@ async function buildAgentInventory(ai) {
       const tasks = await storage.monitor.listByUser(auth.user_id);
       items = tasks.map(m => m.name || '');
     }
-    // 脱敏 + 单行 30 字符截断
-    const lines = items
-      .map(raw => {
-        const text = redactAiUrls(String(raw || ''));
-        return text.length > 30 ? `${text.slice(0, 30)}…` : text;
-      })
-      .filter(line => line.trim().length > 0);
-    if (!lines.length) return null;
-    const limit = INVENTORY_LIMITS[mod];
-    const truncated = lines.length > limit;
-    const shown = lines.slice(0, limit);
-    const suffix = truncated ? `（仅前${limit}条）` : '';
-    return `${INVENTORY_LABELS[mod]}${suffix}：${shown.join('、')}`;
+    return inventorySection(INVENTORY_LABELS[mod], INVENTORY_LIMITS[mod], items);
   }));
 
-  // 任一模块失败（rejected）静默跳过；仅保留有正文的段，段间「；」
+  // 任一模块失败（rejected）静默跳过；仅保留有正文的段（含 weight 的双段），段间「；」
   const sections = settled
     .filter(p => p.status === 'fulfilled' && p.value)
-    .map(p => p.value);
+    .map(p => p.value)
+    .flat();
   return sections.join('；');
 }
 
