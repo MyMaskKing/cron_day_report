@@ -24,6 +24,7 @@ const AI_CSS = `
 .ai-fab:active { transform: scale(.94); }
 .ai-fab.is-dragging { transform: none; transition: none; }
 .ai-todo-entry { display: none; }
+html:has(.ai-dialog[open]), body:has(.ai-dialog[open]) { overscroll-behavior-y: contain; }
 @media (max-width: 640px) {
   .ai-fab { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   .ai-fab--app { bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
@@ -41,6 +42,7 @@ const AI_CSS = `
   .ai-todo-entry.fs-iconbtn { width: 48px; }
   /* 键盘聚焦顶栏时，不随滚动让入口移出屏幕。 */
   .todo-fs-top--hidden:has(.ai-todo-entry:focus-visible) { transform: none; opacity: 1; pointer-events: auto; }
+  body.todo-fs-on .ai-fab,
   body.todo-detail .ai-fab,
   body.todo-opmenu .ai-fab,
   body:has(.todo-drawer.open) .ai-fab,
@@ -194,7 +196,6 @@ const AI_CSS = `
   body.todo-detail .ai-fab,
   body.todo-opmenu .ai-fab,
   body:has(.todo-drawer.open) .ai-fab,
-  body:has(#modalMask.show) .ai-fab,
   body:has(.chart-fs-mask) .ai-fab,
   body.kb-on .ai-fab { transform: scale(.4); opacity: 0; pointer-events: none; }
 }
@@ -231,6 +232,7 @@ const AI_JS = `
     region.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
     region.textContent = String(text || '');
   }
+  function isPhoneView() { return !!(window.matchMedia && window.matchMedia('(max-width:640px)').matches); }
   function node(tag, className, text) {
     var el = document.createElement(tag);
     if (className) el.className = className;
@@ -705,7 +707,7 @@ const AI_JS = `
         state.controller = null;
         setProgress('');
         updateControls();
-        try { ui.input.focus({ preventScroll: true }); } catch (e) {}
+        if (!isPhoneView()) { try { ui.input.focus({ preventScroll: true }); } catch (e) {} }
       }
     }
   }
