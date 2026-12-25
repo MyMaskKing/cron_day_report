@@ -12,7 +12,7 @@ const AI_CSS = `
 }
 .ai-fab {
   display: inline-flex; position: fixed; right: 20px;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 1001;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 10400;
   width: 48px; height: 48px; border-radius: 16px;
   align-items: center; justify-content: center; cursor: pointer;
   border: 1px solid var(--brand-border); color: var(--brand-text);
@@ -633,7 +633,10 @@ const AI_JS = `
     if (data.kind === 'analysis') return renderAnalysis(data);
     var msg = node('div', 'ai-msg ai-msg--assistant');
     var text = data.message || (data.kind === 'candidates' ? '请选择一个对象。' : '已处理。');
-    msg.appendChild(node('div', '', text));
+    var body = document.createElement('div');
+    body.className = 'md';
+    renderRichText(body, text);
+    msg.appendChild(body);
     var choiceText = '';
     if (data.kind === 'candidates') choiceText = appendChoiceButtons(msg, data, meta);
     if (data.kind === 'result') appendUndo(msg, data.undo);
