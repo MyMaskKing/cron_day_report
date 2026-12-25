@@ -20172,9 +20172,12 @@ function switchTodoFilter(f) {
 function renderPendingStats() {
   var trees = todoFilterTrees(todoPruneByCategory(todoBuildTree(todoRowsByCategory(_rows))));
   var s = todoStatsByVisible(trees, todayStr());
+  // 备忘录＝无截止日期任务，与「计划中」等时间 tab 天然互斥（tab 过滤会把它整批滤掉导致恒显示 0），
+  // 故备忘录按当前分类下的全量树统计，与侧边抽屉 todoTimeCounts 口径一致；未完成/已逾期仍跟随当前 tab。
+  var memoAll = todoStatsByVisible(todoPruneByCategory(todoBuildTree(todoRowsByCategory(_rows))), todayStr());
   document.getElementById('stPending').textContent = s.pending;
   document.getElementById('stOverdue').textContent = s.overdue;
-  document.getElementById('stMemo').textContent = s.memo;
+  document.getElementById('stMemo').textContent = memoAll.memo;
   // Hero 副标（仅登录态主页有此元素，免密页 getElementById 为 null 静默跳过）
   // 三段常显且互斥：今天 + 未来 + 逾期 恒等于 pending 大数字，0 也显示以便对账组成
   var hintEl = document.getElementById('todoTodayHint');
