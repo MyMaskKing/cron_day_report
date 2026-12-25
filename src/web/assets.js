@@ -2885,13 +2885,18 @@ function openMarkdownViewer(title, md, opts) {
   function isMob(){ return window.innerWidth <= 640; }
 
   // 1. 顶栏次级按钮收口为 ⋯ 菜单（代理点击原按钮，保留原 id 与状态文案）
-  function setupTopbarMore(actionsSel, hideIds){
+  //    opts.fit=true 时先全部平铺，容器放不下再从最右侧逐个收进 ⋯（仅待办顶栏启用）
+  function setupTopbarMore(actionsSel, hideIds, opts){
     var box = document.querySelector(actionsSel);
     if (!box || box.querySelector('.pd-more-wrap')) return;
+    var fit = !!(opts && opts.fit);
     var targets = [];
     hideIds.forEach(function(id){
       var el = document.getElementById(id);
-      if (el && box.contains(el)) { el.classList.add('pd-m-hide'); targets.push(el); }
+      if (el && box.contains(el)) {
+        if (!fit) el.classList.add('pd-m-hide');
+        targets.push(el);
+      }
     });
     if (!targets.length) return;
     var wrap = document.createElement('div');
@@ -2906,26 +2911,75 @@ function openMarkdownViewer(title, md, opts) {
     wrap.appendChild(btn);
     wrap.appendChild(pop);
     box.appendChild(wrap);
+
+    function resetPopPos(p){
+      p.style.right = '';
+      p.style.left = '';
+      p.style.maxWidth = '';
+      p.style.minWidth = '';
+    }
+    function closePop(p){
+      p.classList.remove('show');
+      resetPopPos(p);
+    }
+    // 弹层实测定位：默认右对齐，贴近视口左缘被裁时改左对齐，仍越右缘则限宽收进视口
+    function placePop(){
+      var rect = pop.getBoundingClientRect();
+      if (rect.left < 8) {
+        pop.style.right = 'auto';
+        pop.style.left = '0';
+        rect = pop.getBoundingClientRect();
+        var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+        if (rect.right > vw - 8) {
+          pop.style.minWidth = '0';
+          pop.style.maxWidth = Math.max(0, Math.floor(vw - 8 - rect.left)) + 'px';
+        }
+      }
+    }
+    // 自适应平铺：初始全展示，放不下时从最右侧目标开始逐个收进 ⋯
+    function fitLayout(){
+      if (!fit) return;
+      closePop(pop);
+      targets.forEach(function(t){ t.classList.remove('pd-m-hide'); });
+      wrap.style.display = 'none';
+      if (!isMob()) return;
+      function overflows(){ return box.scrollWidth > box.clientWidth + 2; }
+      if (!overflows()) return;
+      wrap.style.display = '';
+      for (var i = targets.length - 1; i >= 0; i--) {
+        if (!overflows()) break;
+        targets[i].classList.add('pd-m-hide');
+      }
+    }
+
     btn.addEventListener('click', function(e){
       e.stopPropagation();
       var open = !pop.classList.contains('show');
-      document.querySelectorAll('.pd-pop.show').forEach(function(p){ p.classList.remove('show'); });
+      document.querySelectorAll('.pd-pop.show').forEach(function(p){ closePop(p); });
       if (!open) return;
       pop.innerHTML = '';
+      resetPopPos(pop);
       targets.forEach(function(t){
         if (t.style.display === 'none') return;
+        if (fit && !t.classList.contains('pd-m-hide')) return;
         var item = document.createElement('button');
         item.type = 'button';
         item.className = 'pd-pop__item';
         item.textContent = (t.textContent || '').trim() || t.getAttribute('title') || '操作';
         item.addEventListener('click', function(){
-          pop.classList.remove('show');
+          closePop(pop);
           t.click();
         });
         pop.appendChild(item);
       });
       pop.classList.add('show');
+      placePop();
     });
+
+    if (fit) {
+      fitLayout();
+      window.addEventListener('resize', fitLayout);
+    }
   }
 
   // 2. 长列表手机端默认显示前 5 条，支持展开全部
@@ -3064,11 +3118,17 @@ function openMarkdownViewer(title, md, opts) {
 
   function boot(){
     document.addEventListener('click', function(){
-      document.querySelectorAll('.pd-pop.show').forEach(function(p){ p.classList.remove('show'); });
+      document.querySelectorAll('.pd-pop.show').forEach(function(p){
+        p.classList.remove('show');
+        p.style.right = '';
+        p.style.left = '';
+        p.style.maxWidth = '';
+        p.style.minWidth = '';
+      });
     });
 
     // 待办：顶栏收口 + 筛选条收口 + 图表折叠
-    setupTopbarMore('.todo-topbar__actions', ['viewToggle', 'tListBtn', 'displayOpts']);
+    setupTopbarMore('.todo-topbar__actions', ['viewToggle', 'tListBtn', 'displayOpts'], { fit: true });
     var tFilter = document.getElementById('todoFilter');
     if (tFilter && !tFilter.querySelector('.pd-filter-more')) {
       var keep = { all: 1, planned: 1, cur: 1, done: 1 };

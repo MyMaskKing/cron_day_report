@@ -5885,10 +5885,12 @@ html[data-bg]:not([data-bg=""]) .bg-sp-row.root { border-left-color: #8b5cf6; }
   .pd-view-tools .as-head-tools { justify-content: space-between; }
   .pd-view-tools .as-custom-months { width: 100%; margin-top: 8px; }
 
-  /* 待办：头部合并减重，不再隐藏滚动条横滑截断按钮 */
+  /* 待办：头部合并减重，不再隐藏滚动条横滑截断按钮；操作区可收缩以测量是否放得下 */
   .todo-topbar { flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 14px; }
+  /* 无 AI 入口时标题不参与收缩（有 AI 入口时由 :has(.ai-todo-entry) 规则独占首行） */
+  .todo-topbar__intro:not(:has(.ai-todo-entry)) { flex: 0 0 auto; }
   .todo-topbar__sub { display: none; }
-  .todo-topbar__actions { overflow: visible; padding: 0; }
+  .todo-topbar__actions { flex: 0 1 auto; min-width: 0; overflow: visible; padding: 0; }
   .todo-hero { padding: 14px 16px; gap: 10px; }
   .todo-hero__story { font-size: 18px; margin: 6px 0 4px; }
   #todoFilter .pd-m-filter-extra { display: none; }
