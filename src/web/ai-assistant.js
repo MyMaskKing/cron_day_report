@@ -42,6 +42,8 @@ html:has(.ai-dialog[open]), body:has(.ai-dialog[open]) { overscroll-behavior-y: 
   .ai-todo-entry.fs-iconbtn { width: 48px; }
   /* 键盘聚焦顶栏时，不随滚动让入口移出屏幕。 */
   .todo-fs-top--hidden:has(.ai-todo-entry:focus-visible) { transform: none; opacity: 1; pointer-events: auto; }
+  /* 手机端待办顶部/视图切换旁已有 AI 入口，悬浮钮全程隐藏（全屏与列表都盖）。 */
+  .ai-fab--todo,
   body.todo-fs-on .ai-fab,
   body.todo-detail .ai-fab,
   body.todo-opmenu .ai-fab,
@@ -193,9 +195,10 @@ html:has(.ai-dialog[open]), body:has(.ai-dialog[open]) { overscroll-behavior-y: 
 @media (min-width: 641px) {
   /* 待办全屏隐藏应用侧栏后，AI 悬浮按钮仍停留在右下角。 */
   body.todo-fs-on .ai-fab { right: 24px; bottom: 24px; }
+  /* PC 端待办全屏的「分类」走侧边筛选抽屉 .todo-drawer，打开时悬浮 AI 钮要保留可点，故不在此隐藏抽屉态；模态弹窗 #modalMask 仍按原设计让位。 */
   body.todo-detail .ai-fab,
   body.todo-opmenu .ai-fab,
-  body:has(.todo-drawer.open) .ai-fab,
+  body:has(#modalMask.show) .ai-fab,
   body:has(.chart-fs-mask) .ai-fab,
   body.kb-on .ai-fab { transform: scale(.4); opacity: 0; pointer-events: none; }
 }
