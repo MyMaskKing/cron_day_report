@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>生活清单 · 多模块个人生活面板与定时推送</title>
-<meta name="description" content="网站监控、基金持仓、体重记录、资产月报、待办清单——按你设定的时间自动推送到企业微信、Webhook 或邮件。开源免费、数据自有的自托管生活面板，配套 Android 桌面小组件。">
-<meta property="og:title" content="生活清单 · 多模块个人生活面板与定时推送">
-<meta property="og:description" content="把生活里零散需要打理的小事，收集、提醒、补齐。一个自托管面板 + Android 桌面小组件。">
+<title>生活清单 · 多模块个人生活面板、定时推送与 AI 助手</title>
+<meta name="description" content="网站监控、基金持仓、体重记录、资产月报、待办清单——按你设定的时间自动推送到企业微信、Webhook 或邮件；自带 Key 的 AI 助手一句话记体重、建待办、出计划、分析持仓。开源免费、数据自有的自托管生活面板，配套 Android 桌面小组件。">
+<meta property="og:title" content="生活清单 · 多模块个人生活面板、定时推送与 AI 助手">
+<meta property="og:description" content="把生活里零散需要打理的小事，收集、提醒、补齐；AI 助手一句话记体重、建待办、出计划、分析持仓。一个自托管面板 + Android 桌面小组件。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cron.10023456.xyz">
 <meta property="og:image" content="assets/og-card.png">
@@ -39,6 +39,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     </a>
     <nav class="nav__links" aria-label="主导航">
       <a href="#features">功能特性</a>
+      <a href="#ai">AI 助手</a>
       <a href="#android">Android</a>
       <a href="#self-host">自托管</a>
       <a href="#faq">常见问题</a>
@@ -53,6 +54,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
       </summary>
       <div class="nav__mobile" id="mobileMenu">
         <a href="#features">功能特性</a>
+        <a href="#ai">AI 助手</a>
         <a href="#android">Android</a>
         <a href="#self-host">自托管</a>
         <a href="#faq">常见问题</a>
@@ -70,7 +72,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   <div class="container hero__grid">
     <div class="hero__copy">
       <h1>生活的<span class="text-gradient">缝缝补补</span>，<br>一个面板全搞定</h1>
-      <p class="hero__sub">网站监控、基金持仓、体重记录、资产月报、待办清单——按你设定的时间，自动推送到企业微信、Webhook 或邮件。</p>
+      <p class="hero__sub">网站监控、基金持仓、体重记录、资产月报、待办清单——按你设定的时间，自动推送到企业微信、Webhook 或邮件，还能让 AI 助手一句话记体重、建待办、出计划、分析持仓。</p>
       <div class="hero__cta">
         <a class="btn btn--primary btn--lg" href="https://cron.10023456.xyz" target="_blank" rel="noopener">
           立即体验
@@ -81,7 +83,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
           Docker 一键部署
         </a>
       </div>
-      <p class="hero__trust">开源免费 · 数据自有 · Cloudflare Workers / Docker 双运行时</p>
+      <p class="hero__trust">开源免费 · 数据自有 · BYOK AI 助手 · Cloudflare Workers / Docker 双运行时</p>
     </div>
 
     <div class="hero__stage" aria-hidden="true">
@@ -298,6 +300,79 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   </div>
 </section>
 
+<!-- ===== AI 助手 ===== -->
+<section class="section" id="ai">
+  <div class="container">
+    <h2 class="section__title">AI 助手：一句话跨模块办事</h2>
+    <p class="section__sub">登录后任意页面随时唤起：一句话记体重、建待办、出多天计划、分析持仓——五个模块的活，都能交给它。</p>
+
+    <div class="ai">
+      <div class="ai__points">
+        <div class="ai-point reveal">
+          <span class="ai-point__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 14h4"/></svg>
+          </span>
+          <div>
+            <h3>一句话跨模块办事</h3>
+            <p>待办、基金、体重、资产、网站监控的增删改都能直接说——待办可标记完成、按天生成多天计划（每天拆成主任务 + 子任务），基金可建仓、加仓、减仓、调整策略。一句话直接生效，无需二次确认；一句话可含多个意图（最多 3 步）。</p>
+          </div>
+        </div>
+        <div class="ai-point reveal">
+          <span class="ai-point__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v15h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>
+          </span>
+          <div>
+            <h3>五个模块都能问 AI 分析</h3>
+            <p>待办、体重、基金、资产、网站监控都能让 AI 分析数据并给出建议，比如「分析最近 30 天持仓」。</p>
+          </div>
+        </div>
+        <div class="ai-point reveal">
+          <span class="ai-point__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L20 3M16 7l3 3M13.5 9.5l2.5 2.5"/></svg>
+          </span>
+          <div>
+            <h3>自带 Key（BYOK），加密保存</h3>
+            <p>兼容 OpenAI Chat Completions 接口的服务都能接——官方 API、自建网关、中转站都行。Key 在服务端加密保存、只显示末四位；保存后单独打开「启用 AI」开关才生效，关闭即不发起任何模型调用。</p>
+          </div>
+        </div>
+        <div class="ai-point reveal">
+          <span class="ai-point__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg>
+          </span>
+          <div>
+            <h3>多轮上下文，随时唤起</h3>
+            <p>会话随账号保存，可随时「重新开始」清空；右下角悬浮按钮、侧栏「AI 助手」或 Ctrl / ⌘ + K 都能唤起。</p>
+          </div>
+        </div>
+        <p class="ai__privacy reveal">隐私边界：只发送当前问题所需内容与服务端白名单统计字段，不发送 API Key、密文或原始用户标识；体重好友数据不进入 AI，监控 URL 也不发给模型。</p>
+      </div>
+
+      <div class="ai-chat reveal">
+        <div class="ai-chat__head">
+          <span class="ai-chat__avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
+          </span>
+          <strong>AI 助手</strong>
+          <span class="ai-chat__kbd">Ctrl / ⌘ + K</span>
+        </div>
+        <div class="ai-chat__body">
+          <div class="ai-chat__msg ai-chat__msg--user">
+            <p>我今天体重 68.5 公斤，帮我出一个一周减脂计划</p>
+          </div>
+          <div class="ai-chat__msg ai-chat__msg--bot">
+            <p>已记录今日体重 68.5 kg，并生成 7 天减脂计划（7 个主任务 + 14 个子任务），已加入待办。</p>
+            <div class="ai-chat__chips">
+              <span class="ai-chip">体重 · 已记录</span>
+              <span class="ai-chip">待办 · 新增 21 条</span>
+            </div>
+          </div>
+        </div>
+        <p class="ai-chat__hint">Ctrl / ⌘ + K 随时唤起</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ===== Android ===== -->
 <section class="android" id="android">
   <div class="container android__grid">
@@ -422,6 +497,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
       <details class="faq__item reveal">
         <summary>定时推送是怎么实现的？</summary>
         <p>服务每小时唤醒一次，读取数据库中每个模块的推送配置，用平台无关的纯函数判断「此刻是否到点」。推送时刻在网页上随时可改，不用碰 cron 表达式或重新部署。</p>
+      </details>
+      <details class="faq__item reveal">
+        <summary>AI 助手要另外收费吗？</summary>
+        <p>不收费。AI 助手走 BYOK——用你自己的 API Key，兼容 OpenAI Chat Completions 的服务都能接，官方 API、自建网关或中转站都行。Key 在服务端加密保存、只显示末四位；不打开「启用 AI」开关就不会发起模型调用。</p>
       </details>
     </div>
   </div>

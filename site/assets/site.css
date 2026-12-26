@@ -830,6 +830,160 @@ a { color: var(--brand-deep); text-decoration: none; }
 .step h3 { font-size: 17px; }
 .step p { margin-top: 8px; color: var(--fg-muted); font-size: 14.5px; }
 
+/* ---------- AI 助手 ---------- */
+.ai {
+  margin-top: 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  gap: 44px;
+  align-items: start;
+}
+.ai__points {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  min-width: 0;
+}
+.ai-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.ai-point__icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  flex: none;
+  background: var(--brand-tint);
+  color: var(--brand-deep);
+}
+.ai-point__icon svg { width: 21px; height: 21px; }
+.ai-point h3 { font-size: 16.5px; }
+.ai-point p {
+  margin-top: 8px;
+  font-size: 14.5px;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.ai__privacy {
+  margin-top: 2px;
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.ai-chat {
+  position: relative;
+  min-width: 0;
+  padding: 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+}
+.ai-chat::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 150px;
+  background: radial-gradient(340px 150px at 88% 0%, var(--brand-glow), transparent 70%);
+  pointer-events: none;
+}
+.ai-chat__head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.ai-chat__avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  flex: none;
+  background: var(--grad-brand);
+  color: #fff;
+  box-shadow: var(--shadow-brand);
+}
+.ai-chat__avatar svg { width: 17px; height: 17px; }
+.ai-chat__head strong { font-size: 15px; }
+.ai-chat__kbd {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--fg-muted);
+  font: 11.5px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: nowrap;
+}
+.ai-chat__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 0 4px;
+}
+.ai-chat__msg {
+  max-width: 88%;
+  padding: 12px 15px;
+  border-radius: 15px;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.ai-chat__msg p { margin: 0; }
+.ai-chat__msg--user {
+  align-self: flex-end;
+  border-bottom-right-radius: 5px;
+  background: var(--grad-brand);
+  color: #fff;
+  box-shadow: var(--shadow-brand);
+}
+.ai-chat__msg--bot {
+  align-self: flex-start;
+  border-bottom-left-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+.ai-chat__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
+.ai-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.ai-chat__hint {
+  position: relative;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
 /* ---------- Android 深色缎带 ---------- */
 .android {
   padding: 96px 0;
@@ -1171,12 +1325,16 @@ a { color: var(--brand-deep); text-decoration: none; }
 .js .steps .reveal:nth-child(2) { animation-delay: .08s; }
 .js .steps .reveal:nth-child(3) { animation-delay: .16s; }
 .js .hosts .reveal:nth-child(2) { animation-delay: .08s; }
+.js .ai__points .reveal:nth-child(2) { animation-delay: .06s; }
+.js .ai__points .reveal:nth-child(3) { animation-delay: .12s; }
+.js .ai__points .reveal:nth-child(4) { animation-delay: .18s; }
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 1024px) {
   .bento { grid-template-columns: repeat(2, 1fr); grid-auto-rows: auto; }
   .fcard--todo { grid-column: span 2; grid-row: auto; }
   .hero__grid { gap: 40px; }
+  .ai { gap: 36px; }
   .powers { grid-template-columns: 1fr; }
   .power {
     border-left: 0;
@@ -1201,6 +1359,8 @@ a { color: var(--brand-deep); text-decoration: none; }
   .section, .android { padding: 64px 0; }
   .steps, .hosts { grid-template-columns: 1fr; }
   .step:not(:last-child)::after { display: none; }
+  .ai { grid-template-columns: 1fr; gap: 34px; }
+  .ai-chat { max-width: 640px; margin: 0 auto; }
 
   .android__grid { grid-template-columns: 1fr; gap: 44px; }
   .android__visual { order: 2; }
@@ -1220,6 +1380,11 @@ a { color: var(--brand-deep); text-decoration: none; }
   .mock-main { padding: 14px; }
   .mock-spark { width: 72px; }
   .phone { width: 168px; right: -4px; bottom: -28px; }
+  .ai { margin-top: 40px; }
+  .ai-point { gap: 13px; }
+  .ai-point__icon { width: 38px; height: 38px; }
+  .ai-chat { padding: 16px; }
+  .ai-chat__msg { max-width: 100%; }
   .footer__inner { flex-direction: column; gap: 26px; }
 }
 
