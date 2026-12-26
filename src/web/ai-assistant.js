@@ -844,6 +844,8 @@ const AI_JS = `
       returnFocus = document.activeElement;
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
+      // App 壳: 面板打开期间立即禁用原生下拉刷新(不等 500ms 兜底)
+      if (typeof window._appShellReport === 'function') window._appShellReport();
       sessionOpen = true;
       pushAiHistory();
     }
@@ -1000,6 +1002,8 @@ const AI_JS = `
     if (dialog.open || !sessionOpen) return;
     sessionOpen = false;
     setFullscreen(false);
+    // App 壳: 面板关闭后恢复原生下拉刷新并立即重算
+    if (typeof window._appShellReport === 'function') window._appShellReport();
     retractAiHistory();
     abortCurrent();
     removeThinking(state.thinking);

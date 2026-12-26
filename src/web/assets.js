@@ -2336,8 +2336,8 @@ if (document.readyState === 'loading') {
   function report() {
     var atTop = (window.scrollY || window.pageYOffset || 0) <= 4;
     if (atTop) {
-      // 弹窗/图表全屏/多选面板/投资策略浮层面板打开期间禁用(浮层盖住页面, 下拉只应作用于浮层内部)
-      if (document.querySelector('.modal-mask.show, .chart-fs-mask, .mp-menu.show, body.strat-panel-on')) atTop = false;
+      // 弹窗/图表全屏/多选面板/投资策略浮层/AI 面板打开期间禁用(浮层盖住页面, 下拉只应作用于浮层内部)
+      if (document.querySelector('.modal-mask.show, .chart-fs-mask, .mp-menu.show, body.strat-panel-on, #aiDialog[open]')) atTop = false;
     }
     if (atTop) {
       // 内部滚动容器不在顶部时禁用(待办全屏主区/弹窗遮罩/长表格/抽屉目录)
@@ -2380,7 +2380,7 @@ if (document.readyState === 'loading') {
   window._appShellResumeTodo = function() {
     if (location.pathname !== '/todo') return;
     if (document.body.classList.contains('todo-fs-on')) return;
-    if (document.querySelector('.modal-mask.show, .chart-fs-mask, .mp-menu.show')) return;
+    if (document.querySelector('.modal-mask.show, .chart-fs-mask, .mp-menu.show, #aiDialog[open]')) return;
     if (!window._todoLoadedAt || Date.now() - window._todoLoadedAt < 30 * 60 * 1000) return;
     loadTodos();
   };
