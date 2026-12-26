@@ -22,7 +22,7 @@ import {
   buildConfirmedActionHash,
   sameAiRequestHash,
   normalizeAnalysisOutput,
-  extractModelJsonObject,
+  requestJsonWithRetry,
   withAiHistory
 } from '../services/ai-common.service.js';
 import { requestChatCompletion } from '../services/ai-provider.service.js';
@@ -109,6 +109,13 @@ async function context(ai) {
   };
 }
 
+function buildModelMessages(ai, messages) {
+  return withAiHistory([
+    { role: 'system', content: messages.system },
+    { role: 'user', content: messages.user }
+  ], ai.body.history, { summary: ai.conversationSummary });
+}
+
 async function callModel(ai, messages, maxTokens = 900) {
   const provider = await resolveAiProvider(ai);
   await consumeProviderRateLimit(ai);
@@ -117,10 +124,7 @@ async function callModel(ai, messages, maxTokens = 900) {
     baseUrl: provider.baseUrl,
     model: provider.model,
     apiKey: provider.apiKey,
-    messages: withAiHistory([
-      { role: 'system', content: messages.system },
-      { role: 'user', content: messages.user }
-    ], ai.body.history, { summary: ai.conversationSummary }),
+    messages: buildModelMessages(ai, messages),
     maxTokens
   });
   return result;
@@ -237,13 +241,28 @@ async function analyze(ai) {
     return { ...result, context };
   }
 
-  const completion = await callModel(ai, buildAnalysisMessages({
+  const provider = await resolveAiProvider(ai);
+  const messages = buildModelMessages(ai, buildAnalysisMessages({
     snapshot: result.snapshot,
     question: request.question
-  }), 3500);
-  const analysis = normalizeAnalysisOutput(extractModelJsonObject(completion.content, {
-    truncated: completion.finishReason === 'length'
   }));
+  // 只读分析：坏 JSON/截断由封装追加纠偏提示重试 1 次（每次尝试都过限流）。
+  const model = await requestJsonWithRetry({
+    request: async (attemptMessages) => {
+      await consumeProviderRateLimit(ai);
+      const completion = await requestChatCompletion({
+        env: ai.env,
+        baseUrl: provider.baseUrl,
+        model: provider.model,
+        apiKey: provider.apiKey,
+        messages: attemptMessages,
+        maxTokens: 3500
+      });
+      return { content: completion.content, finishReason: completion.finishReason };
+    },
+    messages
+  });
+  const analysis = normalizeAnalysisOutput(model);
   return {
     empty: false,
     range: result.range,

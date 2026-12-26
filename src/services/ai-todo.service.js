@@ -369,7 +369,11 @@ function buildAnalysisMessages({ snapshot, question = '' }) {
 }
 
 function parseAnalysisContent(content, options = {}) {
-  const value = extractModelJsonObject(content, options);
+  return normalizeAnalysisContent(extractModelJsonObject(content, options));
+}
+
+/** 分析对象校验与归一；与 parseAnalysisContent 共用，供已由重试封装提取出对象的调用点复用。 */
+function normalizeAnalysisContent(value) {
   try {
     return normalizeAnalysisOutput(value);
   } catch (err) {
@@ -399,5 +403,6 @@ export {
   analysisHasData,
   buildAnalysisSnapshot,
   buildAnalysisMessages,
-  parseAnalysisContent
+  parseAnalysisContent,
+  normalizeAnalysisContent
 };

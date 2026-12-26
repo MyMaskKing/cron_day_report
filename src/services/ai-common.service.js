@@ -205,6 +205,18 @@ async function readJsonBody(request, maxBytes = 32768) {
   return body;
 }
 
+function parseJsonObjectText(text) {
+  if (typeof text !== 'string') return null;
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  try {
+    const value = JSON.parse(trimmed);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 function extractModelJsonObject(content, { truncated = false, draft = false } = {}) {
   // 只有上游 finish_reason=length 且 JSON 确实无法解析时才提示截断；完整 JSON 仍可正常使用。
   const truncatedMessage = draft
@@ -213,20 +225,71 @@ function extractModelJsonObject(content, { truncated = false, draft = false } = 
   if (typeof content !== 'string' || content.length > 65536) {
     throw aiError('AI_BAD_RESPONSE', truncated ? truncatedMessage : '模型返回内容不完整，请重试', 502);
   }
-  let text = content.trim();
-  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
-  if (fence) text = fence[1].trim();
-  try {
-    const value = JSON.parse(text);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not object');
-    return value;
-  } catch {
-    throw aiError(
-      'AI_BAD_RESPONSE',
-      truncated ? truncatedMessage : '模型返回格式无法识别，请重试',
-      502
-    );
+  const text = content.trim();
+  // 模型输出不一定是整段纯 JSON：依次尝试原样、围栏内文本（围栏可在说明文字之间）、首尾花括号子串。
+  const candidates = [text];
+  const fence = /```\s*(?:json)?\s*([\s\S]*?)\s*```/i.exec(text);
+  if (fence) candidates.push(fence[1].trim());
+  const first = text.indexOf('{');
+  const last = text.lastIndexOf('}');
+  if (first !== -1 && first < last) candidates.push(text.slice(first, last + 1));
+  for (const candidate of candidates) {
+    const value = parseJsonObjectText(candidate);
+    if (value) return value;
   }
+  // 最小保守修复：只去掉 } / ] 前的尾随逗号，不做 eval、引号补全或其它猜测性修复。
+  for (const candidate of candidates) {
+    const repaired = candidate.replace(/,\s*([}\]])/g, '$1');
+    if (repaired === candidate) continue;
+    const value = parseJsonObjectText(repaired);
+    if (value) return value;
+  }
+  throw aiError(
+    'AI_BAD_RESPONSE',
+    truncated ? truncatedMessage : '模型返回格式无法识别，请重试',
+    502
+  );
+}
+
+const AI_JSON_RETRY_PROMPT = '上一次输出被截断或不是合法 JSON。请只输出一个合法的 JSON 对象，不要输出任何 JSON 以外的文字；summary 不超过 150 字；findings 最多 3 条、suggestions 最多 3 条，每条不超过 120 字。';
+
+/** 重试提示拼在最后一条 user 消息末尾，避免新增一条 user 破坏 user/assistant 交替。 */
+function appendJsonRetryPrompt(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  if (!list.length) return [{ role: 'user', content: AI_JSON_RETRY_PROMPT }];
+  const last = list[list.length - 1];
+  if (last && last.role === 'user' && typeof last.content === 'string') {
+    return [
+      ...list.slice(0, -1),
+      { role: 'user', content: `${last.content}\n\n${AI_JSON_RETRY_PROMPT}` }
+    ];
+  }
+  return [...list, { role: 'user', content: AI_JSON_RETRY_PROMPT }];
+}
+
+/**
+ * 只读 JSON 调用封装：request(messages) 发一次请求并返回 { content, finishReason }，
+ * 限流与超时由调用方的 request 闭包负责（重试会再次执行，同样计数）。
+ * 仅当 extractModelJsonObject 抛 AI_BAD_RESPONSE（截断或格式无法识别）时追加纠偏提示重试恰好 1 次；
+ * 网络/超时/鉴权/限流/输入错误等其它异常不重试。禁止用于任何写入或草稿路径。
+ * draft 仅控制截断文案口径（与 extractModelJsonObject 一致）。
+ */
+async function requestJsonWithRetry({ request, messages, draft = false }) {
+  const retryMessages = appendJsonRetryPrompt(messages);
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await request(attempt === 0 ? messages : retryMessages);
+    try {
+      return extractModelJsonObject(result && result.content, {
+        truncated: !!(result && result.finishReason === 'length'),
+        draft
+      });
+    } catch (err) {
+      if (!isAiError(err) || err.code !== 'AI_BAD_RESPONSE') throw err;
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
 
 /** 对外发模型前统一抹掉 URL：监控 URL 不进供应商，也避免历史把旧 URL 带到其他模块。 */
@@ -447,6 +510,7 @@ export {
   buildAiSummarySection,
   AI_HISTORY_LIMIT,
   extractModelJsonObject,
+  requestJsonWithRetry,
   normalizeAnalysisOutput,
   AI_DISCLAIMERS,
   buildRangeMeta,

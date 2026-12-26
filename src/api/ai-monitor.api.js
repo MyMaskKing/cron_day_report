@@ -12,6 +12,7 @@ import {
   aiError,
   assertAiAction,
   extractModelJsonObject,
+  requestJsonWithRetry,
   normalizeAnalysisOutput,
   AI_DISCLAIMERS,
   withAiHistory
@@ -118,24 +119,28 @@ async function analyze(ai) {
     };
   }
 
-  await consumeProviderRateLimit(ai);
-  const messages = buildAnalysisMessages({
+  const messages = withAiHistory(buildAnalysisMessages({
     question: input.question,
     range,
     totals: built.totals,
     modelTasks: built.modelTasks,
     truncated: built.truncated
-  });
-  const result = await requestChatCompletion({
-    env: ai.env,
-    baseUrl: provider.baseUrl,
-    model: provider.model,
-    apiKey: provider.apiKey,
-    messages: withAiHistory(messages, ai.body.history, { summary: ai.conversationSummary }),
-    maxTokens: 3500
-  });
-  const model = extractModelJsonObject(result.content, {
-    truncated: result.finishReason === 'length'
+  }), ai.body.history, { summary: ai.conversationSummary });
+  // 只读分析：坏 JSON/截断由封装追加纠偏提示重试 1 次（每次尝试都过限流）。
+  const model = await requestJsonWithRetry({
+    request: async (attemptMessages) => {
+      await consumeProviderRateLimit(ai);
+      const result = await requestChatCompletion({
+        env: ai.env,
+        baseUrl: provider.baseUrl,
+        model: provider.model,
+        apiKey: provider.apiKey,
+        messages: attemptMessages,
+        maxTokens: 3500
+      });
+      return { content: result.content, finishReason: result.finishReason };
+    },
+    messages
   });
   const analysis = normalizeAnalysisOutput(model);
   return {

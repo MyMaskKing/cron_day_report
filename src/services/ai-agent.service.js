@@ -323,7 +323,11 @@ async function deriveTodoPlanTaskRequestId({ requestPrefix = '', clientRequestId
 }
 
 function parseAgentIntent(content, { truncated = false } = {}) {
-  const value = extractModelJsonObject(content, { truncated, draft: true });
+  return normalizeAgentIntent(extractModelJsonObject(content, { truncated, draft: true }));
+}
+
+/** 意图 JSON 对象归一；与 parseAgentIntent 共用，供已由重试封装提取出对象的调用点复用。 */
+function normalizeAgentIntent(value) {
   const kind = value.kind === undefined || value.kind === null ? 'write' : value.kind;
   if (kind !== 'write' && kind !== 'analysis' && kind !== 'chat') {
     throw aiError('AI_BAD_RESPONSE', '模型返回的意图类型不正确', 502);
@@ -521,6 +525,7 @@ export {
   buildAgentMessages,
   buildSummaryMessages,
   parseAgentIntent,
+  normalizeAgentIntent,
   buildAgentRequestPrefix,
   normalizeChoice,
   sanitizeFields,

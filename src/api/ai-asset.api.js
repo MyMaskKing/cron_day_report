@@ -17,6 +17,7 @@ import {
   assertAiAction,
   booleanValue,
   extractModelJsonObject,
+  requestJsonWithRetry,
   finiteNumber,
   normalizeAnalysisOutput,
   optionalText,
@@ -79,23 +80,33 @@ async function findOwnedWallet(ai, walletId) {
 
 async function modelJson(ai, system, user, maxTokens = 700, { draft = false } = {}) {
   const provider = await resolveAiProvider(ai);
-  await consumeProviderRateLimit(ai);
-  const result = await requestChatCompletion({
-    env: ai.env,
-    baseUrl: provider.baseUrl,
-    model: provider.model,
-    apiKey: provider.apiKey,
-    messages: withAiHistory([
-      { role: 'system', content: system },
-      { role: 'user', content: user }
-    ], ai.body.history, { summary: ai.conversationSummary }),
-    maxTokens,
-    timeoutMs: 30000
-  });
-  return extractModelJsonObject(result.content, {
-    truncated: result.finishReason === 'length',
-    draft
-  });
+  const messages = withAiHistory([
+    { role: 'system', content: system },
+    { role: 'user', content: user }
+  ], ai.body.history, { summary: ai.conversationSummary });
+  const request = async (attemptMessages) => {
+    await consumeProviderRateLimit(ai);
+    const result = await requestChatCompletion({
+      env: ai.env,
+      baseUrl: provider.baseUrl,
+      model: provider.model,
+      apiKey: provider.apiKey,
+      messages: attemptMessages,
+      maxTokens,
+      timeoutMs: 30000
+    });
+    return { content: result.content, finishReason: result.finishReason };
+  };
+  if (draft) {
+    // 草稿路径禁止重试：保持单次请求与草稿口径报错。
+    const result = await request(messages);
+    return extractModelJsonObject(result.content, {
+      truncated: result.finishReason === 'length',
+      draft: true
+    });
+  }
+  // 只读分析（analyze）失败自动重试 1 次。
+  return await requestJsonWithRetry({ request, messages });
 }
 
 function modelText(value, maxLength) {

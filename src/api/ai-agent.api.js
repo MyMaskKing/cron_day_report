@@ -13,13 +13,13 @@ import {
   replayAiAgentRequest,
   runRegisteredAiHandler
 } from './ai.api.js';
-import { aiError, readJsonBody, redactAiUrls } from '../services/ai-common.service.js';
+import { aiError, readJsonBody, redactAiUrls, requestJsonWithRetry } from '../services/ai-common.service.js';
 import { requestChatCompletion } from '../services/ai-provider.service.js';
 import {
   parseAgentBody,
   buildAgentMessages,
   buildSummaryMessages,
-  parseAgentIntent,
+  normalizeAgentIntent,
   buildAgentRequestPrefix,
   normalizeChoice,
   deriveStepRequestId
@@ -373,8 +373,6 @@ const aiAgent = withAi(async ({ request, env, ctx }) => {
     };
   } else {
     const provider = await resolveAiProvider(ai);
-    await consumeProviderRateLimit(ai);
-    ai.rateLimitConsumed = true;
     // 受限免密会话沿用前端内存历史且不查摘要；完整登录只采信服务端持久会话
     if (ai.auth.quicklogin_module) {
       conversationHistory = parsed.history;
@@ -396,19 +394,29 @@ const aiAgent = withAi(async ({ request, env, ctx }) => {
       conversationSummary: ai.conversationSummary,
       inventoryText
     });
-    const completion = await requestChatCompletion({
-      env,
-      baseUrl: provider.baseUrl,
-      model: provider.model,
-      apiKey: provider.apiKey,
+    // 只读意图解析：坏 JSON/截断由封装追加纠偏提示重试 1 次，每次尝试都过限流；
+    // 成功后置位，本轮后续模块 analyze 不再重复消费限流。
+    const intentValue = await requestJsonWithRetry({
+      request: async (attemptMessages) => {
+        await consumeProviderRateLimit(ai);
+        const completion = await requestChatCompletion({
+          env,
+          baseUrl: provider.baseUrl,
+          model: provider.model,
+          apiKey: provider.apiKey,
+          messages: attemptMessages,
+          // 多天计划条数已放开（服务端宽兜底 40 条、最多 14 天）：40 条带中文标题/日期的 items 加 JSON 外壳与 reply
+          // 峰值约 3k+ tokens，2000 会截断 JSON；provider 适配器仅接受 <=4000，故顶格给 4000（只是上限，不用不计费）。
+          maxTokens: 4000
+        });
+        return { content: completion.content, finishReason: completion.finishReason };
+      },
       messages,
-      // 多天计划条数已放开（服务端宽兜底 40 条、最多 14 天）：40 条带中文标题/日期的 items 加 JSON 外壳与 reply
-      // 峰值约 3k+ tokens，2000 会截断 JSON；provider 适配器仅接受 <=4000，故顶格给 4000（只是上限，不用不计费）。
-      maxTokens: 4000
+      // 意图解析沿用原 parseAgentIntent 的草稿口径截断文案
+      draft: true
     });
-    intent = parseAgentIntent(completion.content, {
-      truncated: completion.finishReason === 'length'
-    });
+    ai.rateLimitConsumed = true;
+    intent = normalizeAgentIntent(intentValue);
   }
 
   if (intent.kind === 'chat') {

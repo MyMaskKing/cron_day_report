@@ -28,10 +28,10 @@ import {
   analysisHasData,
   buildAnalysisSnapshot,
   buildAnalysisMessages,
-  parseAnalysisContent
+  normalizeAnalysisContent
 } from '../services/ai-todo.service.js';
 import { requestChatCompletion } from '../services/ai-provider.service.js';
-import { aiError, extractModelJsonObject, withAiHistory } from '../services/ai-common.service.js';
+import { aiError, extractModelJsonObject, requestJsonWithRetry, withAiHistory } from '../services/ai-common.service.js';
 
 function todayCN() {
   return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
@@ -225,16 +225,26 @@ async function todoAnalyze(ai) {
   }
 
   const { snapshot, truncated } = buildAnalysisSnapshot(analysis, { sharedOnly, today });
-  await consumeProviderRateLimit(ai);
-  const completion = await requestChatCompletion({
-    env: ai.env,
-    ...provider,
-    messages: withAiHistory(buildAnalysisMessages({ snapshot, question }), ai.body.history, { summary: ai.conversationSummary }),
-    maxTokens: 3500
+  const messages = withAiHistory(
+    buildAnalysisMessages({ snapshot, question }),
+    ai.body.history,
+    { summary: ai.conversationSummary }
+  );
+  // 只读分析：坏 JSON/截断由封装追加纠偏提示重试 1 次（每次尝试都过限流）。
+  const model = await requestJsonWithRetry({
+    request: async (attemptMessages) => {
+      await consumeProviderRateLimit(ai);
+      const completion = await requestChatCompletion({
+        env: ai.env,
+        ...provider,
+        messages: attemptMessages,
+        maxTokens: 3500
+      });
+      return { content: completion.content, finishReason: completion.finishReason };
+    },
+    messages
   });
-  const parsed = parseAnalysisContent(completion.content, {
-    truncated: completion.finishReason === 'length'
-  });
+  const parsed = normalizeAnalysisContent(model);
   return {
     empty: false,
     analysis: parsed,
