@@ -84,6 +84,17 @@ html:has(.ai-dialog[open]), body:has(.ai-dialog[open]) { overscroll-behavior-y: 
   cursor: pointer;
 }
 .ai-close:hover:not(:active) { background: var(--hover-bg); color: var(--text); }
+.ai-fs-btn {
+  width: 36px; height: 36px; flex-shrink: 0; display: inline-flex;
+  align-items: center; justify-content: center; padding: 0;
+  border: 0; border-radius: 9px; background: transparent; color: var(--muted);
+  cursor: pointer;
+}
+.ai-fs-btn:hover:not(:active) { background: var(--hover-bg); color: var(--text); }
+.ai-fs-btn svg { width: 19px; height: 19px; display: block; }
+.ai-fs-btn .ai-fs-icon--exit { display: none; }
+.ai-dialog--fullscreen .ai-fs-btn .ai-fs-icon--enter { display: none; }
+.ai-dialog--fullscreen .ai-fs-btn .ai-fs-icon--exit { display: block; }
 .ai-privacy {
   flex-shrink: 0; padding: 8px 16px; border-bottom: 1px solid var(--border);
   color: var(--muted); font-size: 11.5px; line-height: 1.55;
@@ -192,6 +203,21 @@ html:has(.ai-dialog[open]), body:has(.ai-dialog[open]) { overscroll-behavior-y: 
   .ai-messages { min-height: 120px; }
   .ai-footer .btn { flex: 0 0 auto; }
 }
+/* 全屏态只切类不重建 DOM：铺满视口、去掉浮动卡片外观，输入草稿与滚动位置原样保留。 */
+.ai-dialog.ai-dialog--fullscreen {
+  inset: 0; width: auto; max-width: none; height: auto; max-height: none;
+  margin: 0; border: 0; border-radius: 0; box-shadow: none;
+}
+.ai-dialog--fullscreen .ai-head { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+.ai-dialog--fullscreen .ai-messages { min-height: 0; }
+/* 全屏态对话内容必须可选中复制：放开内容区选择，并覆盖 App 壳的 -webkit-touch-callout: none。 */
+.ai-dialog--fullscreen .ai-messages,
+.ai-dialog--fullscreen .ai-msg {
+  user-select: text; -webkit-user-select: text; -webkit-touch-callout: default;
+}
+/* 全屏态下软键盘仍按原逻辑让出高度，但不再受卡片态 max-height 限制。 */
+body.kb-on:not(.kb-resize) .ai-dialog.ai-dialog--fullscreen,
+body.kb-resize .ai-dialog.ai-dialog--fullscreen { max-height: none; }
 @media (min-width: 641px) {
   /* 待办全屏隐藏应用侧栏后，AI 悬浮按钮仍停留在右下角。 */
   body.todo-fs-on .ai-fab { right: 24px; bottom: 24px; }
@@ -289,13 +315,17 @@ const AI_JS = `
     dialog = document.createElement('dialog');
     dialog.id = 'aiDialog';
     dialog.className = 'ai-dialog';
-    dialog.setAttribute('closedby', 'any');
+    dialog.setAttribute('closedby', 'none');
     dialog.setAttribute('aria-labelledby', 'aiTitle');
     dialog.innerHTML = ''
       + '<div class="ai-head">'
       +   '<h1 class="ai-title" id="aiTitle">AI 助手</h1>'
       +   '<span id="aiContext" class="ai-context">自动识别模块</span>'
       +   '<button type="button" id="aiRestartBtn" class="ai-restart">重新开始</button>'
+      +   '<button type="button" id="aiFullscreenBtn" class="ai-fs-btn" aria-label="全屏" title="全屏" aria-pressed="false">'
+      +     '<svg class="ai-fs-icon ai-fs-icon--enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>'
+      +     '<svg class="ai-fs-icon ai-fs-icon--exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>'
+      +   '</button>'
       +   '<button type="button" id="aiClose" class="ai-close" aria-label="关闭 AI 助手">×</button>'
       + '</div>'
       + '<details class="ai-privacy"><summary>本次会发送哪些内容？</summary>'
@@ -327,6 +357,7 @@ const AI_JS = `
     send: document.getElementById('aiAnalyzeBtn'),
     restart: document.getElementById('aiRestartBtn'),
     progress: document.getElementById('aiProgress'),
+    fullscreen: document.getElementById('aiFullscreenBtn'),
     close: document.getElementById('aiClose')
   };
 
@@ -774,6 +805,36 @@ const AI_JS = `
     }
   }
 
+  // 全屏态只切类，不重建 DOM：输入草稿、消息滚动位置与内容原样保留。
+  function setFullscreen(on) {
+    var next = !!on;
+    dialog.classList.toggle('ai-dialog--fullscreen', next);
+    if (ui.fullscreen) {
+      var label = next ? '退出全屏' : '全屏';
+      ui.fullscreen.setAttribute('aria-label', label);
+      ui.fullscreen.setAttribute('title', label);
+      ui.fullscreen.setAttribute('aria-pressed', next ? 'true' : 'false');
+    }
+  }
+
+  // 手机/浏览器返回键关闭：打开面板时压入哨兵历史条目，返回键触发 popstate 关面板；
+  // 点关闭按钮等程序化关闭时用 history.back() 收回哨兵，aiHistoryIgnorePop 防 popstate 二次触发。
+  var aiHistoryPushed = false;
+  var aiHistoryIgnorePop = false;
+  function pushAiHistory() {
+    if (aiHistoryPushed) return;
+    try {
+      history.pushState({ aiPanel: true }, '', location.href);
+      aiHistoryPushed = true;
+    } catch (e) {}
+  }
+  function retractAiHistory() {
+    if (!aiHistoryPushed) return;
+    aiHistoryPushed = false;
+    aiHistoryIgnorePop = true;
+    try { history.back(); } catch (e) { aiHistoryIgnorePop = false; }
+  }
+
   function openAi(module) {
     if (!shell.enabled) return;
     if (QUICK) module = QUICK;
@@ -784,6 +845,7 @@ const AI_JS = `
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
       sessionOpen = true;
+      pushAiHistory();
     }
     var preferred = MODULES[module] ? module : (QUICK || ACTIVE || state.contextModule || '');
     loadConversation();
@@ -911,6 +973,11 @@ const AI_JS = `
     btn.addEventListener('click', function() { openAi(btn.getAttribute('data-ai-module') || ''); });
   });
   ui.close.addEventListener('click', closeAi);
+  if (ui.fullscreen) {
+    ui.fullscreen.addEventListener('click', function() {
+      setFullscreen(!dialog.classList.contains('ai-dialog--fullscreen'));
+    });
+  }
   ui.restart.addEventListener('click', restart);
   ui.input.addEventListener('input', updateControls);
   ui.input.addEventListener('focus', function() {
@@ -932,6 +999,8 @@ const AI_JS = `
   function finishClose() {
     if (dialog.open || !sessionOpen) return;
     sessionOpen = false;
+    setFullscreen(false);
+    retractAiHistory();
     abortCurrent();
     removeThinking(state.thinking);
     state.seq++;
@@ -952,40 +1021,41 @@ const AI_JS = `
     abortCurrent();
     state.seq++;
     state.history = [];
-    if (dialog.open) dialog.close();
+    if (dialog.open) closeAi();
+    retractAiHistory();
     sessionOpen = false;
     dialog.remove();
   });
 
-  // 旧浏览器没有 closedby：仅在 dialog 外按下并抬起时关闭，避免拖拽文本误关。
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    var pressedOutside = false;
-    function outside(e) {
-      var r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    }
-    dialog.addEventListener('pointerdown', function(e) { pressedOutside = outside(e); });
-    dialog.addEventListener('pointerup', function(e) {
-      if (pressedOutside && outside(e)) closeAi();
-      pressedOutside = false;
-    });
-  }
-
-  // AI 是当前顶层时，在捕获阶段消费 Esc，避免待办/通用弹窗的旧快捷键同时退出底层全屏。
+  // 面板打开时消费 Esc 但不再关闭面板（关闭只走关闭按钮/返回键），
+  // 同时避免待办/通用弹窗的旧 Esc 快捷键同时退出底层全屏。
   window.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape' || !dialog.open) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    closeAi();
   }, true);
+  // 原生 dialog 的 Esc 关闭请求（cancel）一律拦截；closedby="none" 同时关闭遮罩点击等轻关闭。
+  dialog.addEventListener('cancel', function(e) { e.preventDefault(); });
 
   document.addEventListener('keydown', function(e) {
     if (!shell.enabled) return;
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
-      if (dialog.open) closeAi();
-      else openAi();
+      if (dialog.open) {
+        try { ui.input.focus({ preventScroll: true }); } catch (err) { ui.input.focus(); }
+      } else {
+        openAi();
+      }
     }
+  });
+
+  // 手机/浏览器返回键关闭面板：只处理自己压入的哨兵条目，别的浮层/路由历史不受影响。
+  window.addEventListener('popstate', function(e) {
+    if (aiHistoryIgnorePop) { aiHistoryIgnorePop = false; return; }
+    if (!aiHistoryPushed) return;
+    if (e.state && e.state.aiPanel) return;
+    aiHistoryPushed = false;
+    if (dialog.open) closeAi();
   });
 
   window.__aiConsumeBack = function() {
