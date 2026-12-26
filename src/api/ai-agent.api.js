@@ -166,8 +166,10 @@ function analysisConversationText(analysis, fallback, range) {
   };
   appendBullets('发现', analysis.findings);
   appendBullets('建议', analysis.suggestions);
+  // 空数据分支没有正文，只有 range，不能把 fallback（空数据提示）挤掉
+  if (!parts.length) return fallback;
   if (range) parts.push('统计范围：' + JSON.stringify(range));
-  return parts.join('\n\n') || fallback;
+  return parts.join('\n\n');
 }
 
 function todayCn(offset = 8) {
