@@ -150,18 +150,24 @@ async function finishConversationTurn(ai, userText, assistantText) {
   scheduleConversationCompression(ai);
 }
 
-/** 分析正文按前端气泡的实际内容拼为纯文本，便于历史回显与后续指代理解。 */
-function analysisConversationText(analysis, fallback) {
+/** 分析正文按前端气泡的实际内容拼为 Markdown，便于历史回显与后续指代理解。 */
+function analysisConversationText(analysis, fallback, range) {
   if (!analysis || typeof analysis !== 'object') return fallback;
   const parts = [];
   if (analysis.summary) parts.push(analysis.summary);
-  if (Array.isArray(analysis.findings) && analysis.findings.length) {
-    parts.push('发现：' + analysis.findings.join('；'));
-  }
-  if (Array.isArray(analysis.suggestions) && analysis.suggestions.length) {
-    parts.push('建议：' + analysis.suggestions.join('；'));
-  }
-  return parts.join('\n') || fallback;
+  const appendBullets = (label, values) => {
+    if (!Array.isArray(values)) return;
+    // 条目内换行压成空格，避免把单个条目拆成多个列表项
+    const items = values
+      .map(value => String(value === undefined || value === null ? '' : value).replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (!items.length) return;
+    parts.push(`**${label}**\n` + items.map(item => `- ${item}`).join('\n'));
+  };
+  appendBullets('发现', analysis.findings);
+  appendBullets('建议', analysis.suggestions);
+  if (range) parts.push('统计范围：' + JSON.stringify(range));
+  return parts.join('\n\n') || fallback;
 }
 
 function todayCn(offset = 8) {
@@ -440,7 +446,7 @@ const aiAgent = withAi(async ({ request, env, ctx }) => {
     if (result instanceof Response) return result;
     const analysis = result.analysis || result;
     const message = (analysis && analysis.summary) || result.message || result.empty_message || '分析已完成';
-    await finishConversationTurn(ai, parsed.message, analysisConversationText(analysis, message));
+    await finishConversationTurn(ai, parsed.message, analysisConversationText(analysis, message, result.range));
     return json({
       success: true,
       ...result,

@@ -1027,12 +1027,13 @@ const AI_JS = `
     dialog.remove();
   });
 
-  // 面板打开时消费 Esc 但不再关闭面板（关闭只走关闭按钮/返回键），
+  // 面板打开时消费 Esc：全屏态退全屏；非全屏不再关闭面板（关闭只走关闭按钮/返回键），
   // 同时避免待办/通用弹窗的旧 Esc 快捷键同时退出底层全屏。
   window.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape' || !dialog.open) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (dialog.classList.contains('ai-dialog--fullscreen')) setFullscreen(false);
   }, true);
   // 原生 dialog 的 Esc 关闭请求（cancel）一律拦截；closedby="none" 同时关闭遮罩点击等轻关闭。
   dialog.addEventListener('cancel', function(e) { e.preventDefault(); });
