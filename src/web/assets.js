@@ -1987,8 +1987,9 @@ function todoDueChip(dueDate, today, done, icon) {
 // 触发条件: 任意位置起手, 水平右滑 > 60 且垂直位移 < 0.5×水平位移
 // 优先级依次关闭: 抽屉 → 图表全屏 → modal → 待办详情 → 待办全屏 → history.back / 回 dashboard
 // 排除: input/select/textarea/button/a/.mp-menu/.todo-drag/横向可滚动区域 内部起手, 避免误伤原生手势
-// 兼容性: touchstart/touchmove/touchend 覆盖手机(含微信 X5 / WKWebView, 那里 pointer events 不稳);
-//         pointerdown/move/up 覆盖桌面; 双路径同一状态机, 有 fired 标志防重触发
+// 兼容性: touchstart/touchmove/touchend 覆盖手机与触屏(含微信 X5 / WKWebView, 那里 pointer events 不稳);
+//         pointerdown/move/up 仅兜底 pointerType 为空的合成事件, 鼠标不参与(桌面从左向右拖选文字会误触返回);
+//         双路径同一状态机, 有 fired 标志防重触发
 function initGlobalSwipeBack() {
   if (window._swipeBackReady) return;
   window._swipeBackReady = 1;
@@ -2032,19 +2033,18 @@ function initGlobalSwipeBack() {
       tracking = false;
     }
   }
-  // pointer events (桌面兜底)
+  // pointer events (桌面兜底): 鼠标一律不参与——桌面从左向右拖选文字/拖动内容都会满足 dx>60,
+  // 退出待办全屏后 todo-fs-on 拦截消失就会误触发返回; 触摸/笔由下方 touch 分支处理, 避免同一次触摸重复触发
   document.addEventListener('pointerdown', function(e){
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    // touch/pen 由 touch 分支处理, 避免同一次触摸重复触发
-    if (e.pointerType === 'touch' || e.pointerType === 'pen') return;
+    if (e.pointerType !== '' || e.button !== 0) return;
     onStart(e.clientX, e.clientY, e.target);
   }, { passive: true });
   document.addEventListener('pointermove', function(e){
-    if (e.pointerType === 'touch' || e.pointerType === 'pen') return;
+    if (e.pointerType !== '') return;
     onMove(e.clientX, e.clientY);
   }, { passive: true });
   document.addEventListener('pointerup', function(e){
-    if (e.pointerType === 'touch' || e.pointerType === 'pen') return;
+    if (e.pointerType !== '') return;
     tracking = false;
   }, { passive: true });
   // touch events (手机主路径, 包括微信内置浏览器)
@@ -20167,40 +20167,51 @@ function switchTodoFilter(f) {
   // 抽屉时间项是渲染时的 active 快照, 程序切换后同步重绘, 否则抽屉仍高亮旧筛选
   refreshTodoDrawer(_rows);
 }
-// 按当前 _filter 过滤后的可见顶层树重算 未完成/已逾期/备忘录 三项统计
-// 与已完成一栏保持一致的联动风格; 已完成节点(整枝)不计入
+// 今日待办节奏：story/hint 与 未完成/已逾期/备忘录 三项统一按当前分类全量树统计（不随时间筛选 tab 变化），
+// 否则切到「未来」「逾期」等 tab 时今天/未来/逾期会被整批滤掉，误报「今天都做完了」；口径与侧边抽屉 todoTimeCounts 一致
 function renderPendingStats() {
-  var trees = todoFilterTrees(todoPruneByCategory(todoBuildTree(todoRowsByCategory(_rows))));
-  var s = todoStatsByVisible(trees, todayStr());
-  // 备忘录＝无截止日期任务，与「计划中」等时间 tab 天然互斥（tab 过滤会把它整批滤掉导致恒显示 0），
-  // 故备忘录按当前分类下的全量树统计，与侧边抽屉 todoTimeCounts 口径一致；未完成/已逾期仍跟随当前 tab。
-  var memoAll = todoStatsByVisible(todoPruneByCategory(todoBuildTree(todoRowsByCategory(_rows))), todayStr());
+  var allTrees = todoPruneByCategory(todoBuildTree(todoRowsByCategory(_rows)));
+  var trees = todoFilterTrees(allTrees);
+  var s = todoStatsByVisible(allTrees, todayStr());
   document.getElementById('stPending').textContent = s.pending;
   document.getElementById('stOverdue').textContent = s.overdue;
-  document.getElementById('stMemo').textContent = memoAll.memo;
-  // Hero 副标（仅登录态主页有此元素，免密页 getElementById 为 null 静默跳过）
-  // 三段常显且互斥：今天 + 未来 + 逾期 恒等于 pending 大数字，0 也显示以便对账组成
+  document.getElementById('stMemo').textContent = s.memo;
+  // Hero 文案按优先级只展示当前最该关注的：今天未做完 → 今天做完看未来 → 未来也没有看逾期 → 全部完成则夸奖+引导添加
   var hintEl = document.getElementById('todoTodayHint');
   var storyEl = document.getElementById('todoStory');
   if (storyEl) {
-    if (s.pending === 0) {
-      storyEl.innerHTML = '今天的事情<em>全部搞定</em>啦，可以安心休息';
+    if (s.today > 0) {
+      storyEl.innerHTML = '今天还有 <em>' + s.today + '</em> 件事没做完' +
+        (s.overdue > 0 ? '，<span class="od">优先处理 ' + s.overdue + ' 件逾期</span>' : '，按自己的节奏来');
+    } else if (s.future > 0) {
+      storyEl.innerHTML = '今天的事都做完了，未来还有 <em>' + s.future + '</em> 件事' +
+        (s.overdue > 0 ? '，<span class="od">另有 ' + s.overdue + ' 件逾期</span>' : '，按自己的节奏来');
     } else if (s.overdue > 0) {
-      storyEl.innerHTML = '还有 <em>' + s.pending + '</em> 件事没完成，<span class="od">优先处理 ' + s.overdue + ' 件逾期</span>';
+      storyEl.innerHTML = '今天的事都做完了，还有 <span class="od">' + s.overdue + ' 件逾期</span>待处理';
     } else {
-      storyEl.innerHTML = '还有 <em>' + s.pending + '</em> 件事没完成，按自己的节奏来';
+      storyEl.innerHTML = '今天的任务<em>全部搞定</em>啦，给自己点个赞';
     }
   }
   if (hintEl) {
-    if (s.pending > 0) {
+    if (s.today > 0) {
       hintEl.innerHTML =
         '<span class="todo-hero__seg todo-hero__seg--today">今天到期 ' + s.today + ' 项</span>' +
         '<i class="todo-hero__dot">·</i>' +
         '<span class="todo-hero__seg todo-hero__seg--future">未来 ' + s.future + ' 项</span>' +
         '<i class="todo-hero__dot">·</i>' +
         '<em>' + s.overdue + ' 项已逾期</em>';
+    } else if (s.future > 0) {
+      hintEl.innerHTML =
+        '<span class="todo-hero__seg todo-hero__seg--future">未来 ' + s.future + ' 项</span>' +
+        '<i class="todo-hero__dot">·</i>' +
+        '<em>' + s.overdue + ' 项已逾期</em>';
+    } else if (s.overdue > 0) {
+      hintEl.innerHTML = '<em>' + s.overdue + ' 项已逾期</em>';
     } else {
-      hintEl.innerHTML = '<span>今天没有到期任务</span>';
+      hintEl.innerHTML = '<span>想加点什么？</span><i class="todo-hero__dot">·</i>' +
+        '<button type="button" class="btn sm gray" id="todoHeroAdd">+ 添加待办</button>';
+      var addBtn = document.getElementById('todoHeroAdd');
+      if (addBtn) addBtn.addEventListener('click', function(){ openAddForm(null, '新建任务', false); });
     }
   }
   var rootEl = document.getElementById('todoRootCount');
