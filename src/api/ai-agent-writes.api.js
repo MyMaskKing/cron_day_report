@@ -5,6 +5,7 @@
 
 import { aiError, requiredText } from '../services/ai-common.service.js';
 import { candidateView, matchLocalTarget, deriveTodoPlanItemRequestId, deriveTodoPlanDayRequestId, deriveTodoPlanTaskRequestId } from '../services/ai-agent.service.js';
+import { normalizeAiAlarmMinute } from '../services/ai-todo.service.js';
 import { normalizeAiMonth, currentAssetMonth } from '../services/ai-asset.service.js';
 import { weightToday, normalizeNote, normalizeWeightKg, normalizeRecordDate } from '../services/ai-weight.service.js';
 import { resolveDraftUrl, normalizeModelDraft } from '../services/ai-monitor.service.js';
@@ -684,7 +685,8 @@ async function createTodoPlan(ai, intent, items, createTodoFn = createTodo) {
           title: item.title,
           parent_id: parsedMainId,
           priority: item.priority === undefined ? null : item.priority,
-          category: null
+          category: null,
+          alarm_minute: item.alarm_minute
         }),
         due_date: null,
         client_request_id: taskRequestId
@@ -777,7 +779,8 @@ async function writeTodo(ai, intent) {
       parent_id: parentId,
       due_date: f.due_date || null,
       priority: f.priority === undefined ? null : f.priority,
-      category: f.category || null
+      category: f.category || null,
+      alarm_minute: normalizeAiAlarmMinute(f.alarm_minute)
     }));
     return result(payload.message || '任务已添加', {
       ...refresh('todo'), duplicated: !!payload.duplicated, id: payload.id || null
@@ -811,6 +814,7 @@ async function writeTodo(ai, intent) {
   ['title', 'due_date', 'priority', 'category', 'note'].forEach(key => {
     if (hasField(f, key)) body[key] = f[key];
   });
+  if (hasField(f, 'alarm_minute')) body.alarm_minute = normalizeAiAlarmMinute(f.alarm_minute);
   const payload = await callBusiness(ai, updateTodo, confirmedBody(ai, body), params, 'PUT');
   return result(payload.message || '任务已更新。', {
     ...refresh('todo'), duplicated: !!payload.duplicated

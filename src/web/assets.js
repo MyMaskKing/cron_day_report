@@ -21635,6 +21635,11 @@ document.getElementById('bgSave').addEventListener('click', async function(){
       category.disabled = !dueAllowed;
       addField('分类', category, true);
       msg.appendChild(form);
+      // 提醒时间：沿用手动录入路径的 HH:MM 口径只读回显，确认时随 alarm_minute 提交。
+      var alarmMinute = (draft.alarm_minute == null) ? null : Number(draft.alarm_minute);
+      if (alarmMinute != null && dueAllowed) {
+        msg.appendChild(el('div', 'ai-disclaimer', '提醒时间 ' + todoAlarmFormat(alarmMinute) + '（确认后随任务写入）'));
+      }
       // 用户手改日期后即时提示：不完整的日期不提交；过去日期按补录保留，不自动改期。
       var dueNote = el('div', 'ai-warning');
       dueNote.hidden = true;
@@ -21696,6 +21701,7 @@ document.getElementById('bgSave').addEventListener('click', async function(){
           due_date: dueAllowed ? (due.value || null) : null,
           priority: dueAllowed && priority.value !== '' ? Number(priority.value) : null,
           category: dueAllowed ? (category.value.trim() || null) : null,
+          alarm_minute: (dueAllowed && due.value && alarmMinute != null) ? alarmMinute : null,
           parent_id: ctx.parent_id == null ? null : ctx.parent_id,
           shared_cat_id: ctx.shared_cat_id == null ? null : ctx.shared_cat_id
         };

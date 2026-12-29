@@ -192,12 +192,19 @@ async function createTodo({ request, env }) {
       if (aiMode) dueDate = validateTodoDate(body.due_date);
       else dueDate = (body.due_date || '').trim() || null;
     }
-    // AI 不接受 note/recurrence/alarm/child_due，忽略这些写入字段而不是信任模型或页面篡改。
+    // AI 仍不接受 note/recurrence/child_due；alarm_minute 改为透传，沿用手动路径的 normAlarmMinute 校验。
     const recFields = aiMode
       ? { recurrence: null, recur_interval: null, recur_nth: null, recur_weekday: null }
       : readRecurFields(body, allowsOwnDate);
     let alarmMinute = null;
-    if (!aiMode && allowsOwnDate && dueDate) {
+    if (aiMode) {
+      // 闹钟需要有效到期日：自身日期，或计划子任务跟随父任务时继承父日期。
+      const effectiveDue = dueDate || (parentRow ? (parentRow.due_date || null) : null);
+      if (effectiveDue) {
+        try { alarmMinute = normAlarmMinute(body.alarm_minute); }
+        catch (e) { return error(e.message); }
+      }
+    } else if (allowsOwnDate && dueDate) {
       try { alarmMinute = normAlarmMinute(body.alarm_minute); }
       catch (e) { return error(e.message); }
     }
