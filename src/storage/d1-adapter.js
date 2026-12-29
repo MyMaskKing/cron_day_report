@@ -307,6 +307,9 @@ function createD1Adapter(env) {
           // 家庭模块共享：他作为 guest 的关系 + 他邀请下的全部成员关系，再删邀请
           db.prepare('DELETE FROM share_members WHERE guest_user_id = ? OR owner_user_id = ?').bind(uid, uid),
           db.prepare('DELETE FROM share_invites WHERE owner_user_id = ?').bind(uid),
+          // AI 能力共享：他作为成员的关系 + 他作为分享者的成员关系与邀请，再删邀请
+          db.prepare('DELETE FROM ai_share_members WHERE member_user_id = ? OR owner_user_id = ?').bind(uid, uid),
+          db.prepare('DELETE FROM ai_share_invites WHERE owner_user_id = ?').bind(uid),
           // 用户最后删
           db.prepare('DELETE FROM users WHERE id = ?').bind(uid)
         ];
@@ -2753,6 +2756,101 @@ function createD1Adapter(env) {
              AND m.revoked_at IS NULL AND i.revoked_at IS NULL
            LIMIT 1`
         ).bind(guestUserId, ownerUserId).first();
+      }
+    },
+
+    // ==================== AI 能力共享（独立于数据共享）====================
+    // 分享者把自己的 AI 配置借给成员使用；成员数据仍归属各自账号。
+    // 邀请一人一码（owner_user_id 唯一），成员对唯一（owner, member），均软撤销可复活。
+    aiShare: {
+      // 创建或刷新邀请：已有行（含已撤销）换新码并复活；返回邀请 id
+      async createInvite(ownerUserId, code) {
+        const existing = await db.prepare(
+          'SELECT id FROM ai_share_invites WHERE owner_user_id = ?'
+        ).bind(ownerUserId).first();
+        if (existing) {
+          await db.prepare(
+            'UPDATE ai_share_invites SET code = ?, revoked_at = NULL WHERE id = ?'
+          ).bind(code, existing.id).run();
+          return existing.id;
+        }
+        const res = await db.prepare(
+          'INSERT INTO ai_share_invites (owner_user_id, code) VALUES (?, ?)'
+        ).bind(ownerUserId, code).run();
+        return res.meta.last_row_id;
+      },
+      async findInviteByOwner(ownerUserId) {
+        return await db.prepare(
+          'SELECT * FROM ai_share_invites WHERE owner_user_id = ?'
+        ).bind(ownerUserId).first();
+      },
+      // 凭码找有效邀请（已撤销的查不到）
+      async findInviteByCode(code) {
+        return await db.prepare(
+          'SELECT * FROM ai_share_invites WHERE code = ? AND revoked_at IS NULL'
+        ).bind(code).first();
+      },
+      // 重置码：旧码立即失效，成员关系保留
+      async resetInviteCode(id, code) {
+        await db.prepare(
+          'UPDATE ai_share_invites SET code = ? WHERE id = ?'
+        ).bind(code, id).run();
+      },
+      // 撤销邀请：旧码失效 + 该分享者全部有效成员移出（软撤销，重新创建邀请不复活旧成员）
+      async revokeInvite(id) {
+        const inv = await db.prepare(
+          'SELECT owner_user_id FROM ai_share_invites WHERE id = ?'
+        ).bind(id).first();
+        if (!inv) return;
+        await db.batch([
+          db.prepare(
+            "UPDATE ai_share_invites SET revoked_at = datetime('now') WHERE id = ?"
+          ).bind(id),
+          db.prepare(
+            "UPDATE ai_share_members SET revoked_at = datetime('now') WHERE owner_user_id = ? AND revoked_at IS NULL"
+          ).bind(inv.owner_user_id)
+        ]);
+      },
+      // 添加成员：幂等；已撤销行复活并刷新加入时间
+      async addMember(ownerUserId, memberUserId) {
+        await db.prepare(
+          'INSERT OR IGNORE INTO ai_share_members (owner_user_id, member_user_id) VALUES (?, ?)'
+        ).bind(ownerUserId, memberUserId).run();
+        await db.prepare(
+          `UPDATE ai_share_members SET revoked_at = NULL, joined_at = datetime('now')
+           WHERE owner_user_id = ? AND member_user_id = ? AND revoked_at IS NOT NULL`
+        ).bind(ownerUserId, memberUserId).run();
+      },
+      // 某分享者的有效成员（附用户名/昵称）
+      async listMembersByOwner(ownerUserId) {
+        const { results } = await db.prepare(
+          `SELECT m.id, m.owner_user_id, m.member_user_id, m.joined_at, u.username, u.nickname
+           FROM ai_share_members m JOIN users u ON u.id = m.member_user_id
+           WHERE m.owner_user_id = ? AND m.revoked_at IS NULL
+           ORDER BY m.id`
+        ).bind(ownerUserId).all();
+        return results || [];
+      },
+      async findMemberById(id) {
+        return await db.prepare('SELECT * FROM ai_share_members WHERE id = ?').bind(id).first();
+      },
+      // 移出成员（软撤销，保留行供 addMember 复活）
+      async removeMember(id) {
+        await db.prepare(
+          "UPDATE ai_share_members SET revoked_at = datetime('now') WHERE id = ? AND revoked_at IS NULL"
+        ).bind(id).run();
+      },
+      // 成员的有效共享来源：成员关系与邀请均未撤销；多条时取最新加入的一条
+      async findActiveMembership(memberUserId) {
+        return await db.prepare(
+          `SELECT m.id AS member_id, m.owner_user_id, m.joined_at,
+                  u.username AS owner_username, u.nickname AS owner_nickname
+           FROM ai_share_members m
+           JOIN ai_share_invites i ON i.owner_user_id = m.owner_user_id
+           JOIN users u ON u.id = m.owner_user_id
+           WHERE m.member_user_id = ? AND m.revoked_at IS NULL AND i.revoked_at IS NULL
+           ORDER BY m.id DESC LIMIT 1`
+        ).bind(memberUserId).first();
       }
     }
   };

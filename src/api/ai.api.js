@@ -101,12 +101,53 @@ async function getAiSettingsRow(storage, uid) {
   return row;
 }
 
-async function assertAiEnabled(storage, uid) {
-  const row = await getAiSettingsRow(storage, uid);
-  if (Number(row.ai_enabled) !== 1) {
-    throw aiError('AI_DISABLED', 'AI 尚未启用，请先在个人设置中开启', 403);
+/**
+ * 有效 AI 共享来源：成员关系与分享者邀请均未撤销，且分享者本人已启用 AI。
+ * 返回 { ownerId, ownerRow, ownerName, memberId } 或 null；memberId 供成员退出共享。
+ */
+async function findSharedAiSource(storage, uid) {
+  const membership = await storage.aiShare.findActiveMembership(uid);
+  if (!membership) return null;
+  const ownerId = Number(membership.owner_user_id);
+  if (!ownerId || ownerId === Number(uid)) return null;
+  const ownerRow = await storage.users.getAiSettings(ownerId);
+  if (!ownerRow || Number(ownerRow.ai_enabled) !== 1) return null;
+  const owner = await storage.users.findById(ownerId);
+  const ownerName = (owner && (owner.nickname || owner.username))
+    || membership.owner_nickname || membership.owner_username || '分享者';
+  return { ownerId, ownerRow, ownerName, memberId: membership.member_id };
+}
+
+/**
+ * 解析本次 AI 请求实际使用的配置：本人启用优先；否则用有效共享的分享者配置。
+ * keyOwnerId 是 Key 密文所属者，解密 AAD 必须用它（成员不能拿自己 uid 解密分享者的 Key）。
+ */
+async function resolveAiAccess(storage, uid) {
+  const own = await getAiSettingsRow(storage, uid);
+  if (Number(own.ai_enabled) === 1) {
+    return { settings: own, keyOwnerId: uid, shared: false, ownerName: null };
   }
-  return row;
+  const shared = await findSharedAiSource(storage, uid);
+  if (shared) {
+    return {
+      settings: shared.ownerRow,
+      keyOwnerId: shared.ownerId,
+      shared: true,
+      ownerName: shared.ownerName
+    };
+  }
+  throw aiError('AI_DISABLED', 'AI 尚未启用，请先在个人设置中开启', 403);
+}
+
+async function assertAiEnabled(storage, uid) {
+  return await resolveAiAccess(storage, uid);
+}
+
+/** 页面 AI 入口与后端同一口径：本人启用或有效共享来源可用。 */
+async function hasAiAccess(storage, uid) {
+  const own = await storage.users.getAiSettings(uid);
+  if (own && Number(own.ai_enabled) === 1) return true;
+  return !!(await findSharedAiSource(storage, uid));
 }
 
 /** 逐项列出缺失配置，让启用/探测失败提示直接指出缺的是地址、模型还是 Key。 */
@@ -149,7 +190,12 @@ const getAiSettings = withAi(async ({ request, env }) => {
   if (session instanceof Response) return session;
   const { auth, storage } = session;
   const row = await getAiSettingsRow(storage, auth.user_id);
-  return json({ success: true, settings: settingsView(row, await vaultAvailable(storage)) });
+  const shared = await findSharedAiSource(storage, auth.user_id);
+  return json({
+    success: true,
+    settings: settingsView(row, await vaultAvailable(storage)),
+    shared_by: shared ? { name: shared.ownerName, member_id: shared.memberId } : null
+  });
 });
 
 const putAiSettings = withAi(async ({ request, env }) => {
@@ -237,8 +283,14 @@ async function prepareAiModule({ request, env, module, body = null }) {
     if (result instanceof Response) return result;
     dc = result;
   }
-  const settings = await assertAiEnabled(storage, auth.user_id);
-  return { request, env, auth, storage, module, body, settings, dc };
+  const access = await assertAiEnabled(storage, auth.user_id);
+  return {
+    request, env, auth, storage, module, body, dc,
+    settings: access.settings,
+    keyOwnerId: access.keyOwnerId,
+    aiShared: access.shared,
+    aiOwnerName: access.ownerName
+  };
 }
 
 /** 现有写入 API 的 AI 确认分支复用同一套登录、开关与 dc 检查。 */
@@ -256,7 +308,8 @@ async function resolveAiProvider(ai) {
   normalizeProviderBaseUrl(settings.ai_base_url);
   const master = await loadAiMasterKeyFromStorage(storage);
   if (!master) throw aiError('AI_VAULT_UNAVAILABLE', 'AI Key 保险库不可用，请联系管理员', 503);
-  const apiKey = await decryptAiKey(settings.ai_api_key_cipher, auth.user_id, master);
+  // Key 密文 AAD 绑定保存者 uid：共享场景必须用分享者 uid（keyOwnerId）解密
+  const apiKey = await decryptAiKey(settings.ai_api_key_cipher, ai.keyOwnerId ?? auth.user_id, master);
   return {
     protocol,
     adapter,
@@ -402,8 +455,14 @@ async function executeAiRowMutation(ai, {
 async function prepareAiAgentSession({ request, env }) {
   const session = await requireAiSession(request, env, 'agent');
   if (session instanceof Response) return session;
-  const settings = await assertAiEnabled(session.storage, session.auth.user_id);
-  return { ...session, settings };
+  const access = await assertAiEnabled(session.storage, session.auth.user_id);
+  return {
+    ...session,
+    settings: access.settings,
+    keyOwnerId: access.keyOwnerId,
+    aiShared: access.shared,
+    aiOwnerName: access.ownerName
+  };
 }
 
 /**
@@ -493,6 +552,11 @@ export {
   withAi,
   requireAiSession,
   assertAiEnabled,
+  resolveAiAccess,
+  findSharedAiSource,
+  hasAiAccess,
+  missingAiConfig,
+  incompleteAiConfigError,
   prepareAiModule,
   prepareAiWriteConfirmation,
   prepareAiAgentSession,

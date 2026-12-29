@@ -92,8 +92,12 @@ import {
 import { parseOffset, fmtShort } from './services/time.service.js';
 import {
   getAiSettings, putAiSettings, setAiEnabled, deleteAiKey,
-  getAiModels, testAiConnection, aiContext, aiDraft, aiAnalyze
+  getAiModels, testAiConnection, aiContext, aiDraft, aiAnalyze, hasAiAccess
 } from './api/ai.api.js';
+import {
+  getAiShare, createAiShareInvite, resetAiShareInvite, revokeAiShareInvite,
+  addAiShareMember, removeAiShareMember, joinAiShare
+} from './api/ai-share.api.js';
 import { aiAgent, getAiConversation, clearAiConversation } from './api/ai-agent.api.js';
 // 模块注册副作用：待办 context/draft/analyze 由 /api/ai/:module/* 统一分派
 import './api/ai-todo.api.js';
@@ -166,6 +170,13 @@ router.put('/api/ai/settings/enabled', setAiEnabled);
 router.delete('/api/ai/settings/key', deleteAiKey);
 router.post('/api/ai/settings/models', getAiModels);
 router.post('/api/ai/settings/test', testAiConnection);
+router.get('/api/ai/share', getAiShare);
+router.post('/api/ai/share/invite', createAiShareInvite);
+router.post('/api/ai/share/invite/reset', resetAiShareInvite);
+router.post('/api/ai/share/invite/revoke', revokeAiShareInvite);
+router.post('/api/ai/share/members', addAiShareMember);
+router.delete('/api/ai/share/members/:id', removeAiShareMember);
+router.post('/api/ai/share/join', joinAiShare);
 router.post('/api/ai/agent', aiAgent);
 router.get('/api/ai/conversation', getAiConversation);
 router.delete('/api/ai/conversation', clearAiConversation);
@@ -595,7 +606,7 @@ async function handlePages(request, env) {
     user.tzOffset = parseOffset(await _storage.settings.get('tz_offset'));
     // 界面主题（账号级偏好）：服务端直出 data-theme 防首屏闪白；非法/缺失回退 light
     const _me = await _storage.users.findById(session.user_id);
-    user.aiEnabled = !session.impersonating && !!(_me && _me.ai_enabled);
+    user.aiEnabled = !session.impersonating && await hasAiAccess(_storage, session.user_id);
     user.theme = (_me && ['light', 'dark', 'eye'].includes(_me.theme)) ? _me.theme : 'light';
     // 界面背景（账号级偏好）：服务端直出 data-bg，与主题同口径；非法/缺失回退默认空串
     user.bgTheme = (_me && BG_THEMES.includes(_me.todo_bg_theme)) ? _me.todo_bg_theme : '';
