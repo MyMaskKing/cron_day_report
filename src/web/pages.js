@@ -1380,6 +1380,44 @@ function settingsPage(user) {
           <input type="checkbox" id="aiEnabledToggle" style="width:auto;margin:0;"> 启用 AI 助手
         </label>
         <p class="muted" style="font-size:12px;">启用前必须完整填写 Base URL、模型和 API Key，且服务器能够解密 Key。修改 Base URL 或模型导致配置不完整时会自动关闭；删除 Key 也会立即关闭。限流按账号合并计算：每分钟 10 次、每个 UTC+8 自然日 100 次，统计实际发往服务商的分析、草稿、获取模型和测试连接请求。</p>
+        <hr style="margin:20px 0;border:none;border-top:1px solid var(--border);">
+        <h2 style="font-size:15px;">AI 共享</h2>
+        <p class="muted" style="font-size:12px;">把 AI 能力分享给家人，家人无需自己配置 Key 即可使用您配置的 AI（消耗您的额度）；数据仍是各自账号的。</p>
+        <div id="aiShareBox" style="margin-top:10px;">
+          <p id="aiShareStatus" class="muted" role="status" style="font-size:12px;margin:0 0 8px;">正在读取 AI 共享…</p>
+          <div id="aiShareSharedBy" style="display:none;padding:10px;background:var(--surface-2);border-radius:var(--r-md);margin-bottom:12px;">
+            <p id="aiShareSharedByText" style="font-size:13px;margin:0 0 8px;overflow-wrap:anywhere;"></p>
+            <button class="btn sm gray" type="button" id="aiShareLeaveBtn">退出共享</button>
+          </div>
+          <div id="aiShareOwner" style="display:none;">
+            <div id="aiShareLinkEmpty">
+              <button class="btn sm" type="button" id="aiShareCreateBtn">生成分享链接</button>
+            </div>
+            <div id="aiShareLinkBox" style="display:none;">
+              <label for="aiShareLinkInput">分享链接</label>
+              <div class="row" style="align-items:center;">
+                <input id="aiShareLinkInput" readonly style="flex:1;" aria-label="AI 分享链接">
+                <button class="btn sm" type="button" id="aiShareCopyBtn">复制链接</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
+                <button class="btn sm gray" type="button" id="aiShareResetBtn">重置链接</button>
+                <button class="btn sm danger" type="button" id="aiShareRevokeBtn">撤销分享</button>
+              </div>
+            </div>
+            <div style="margin-top:12px;">
+              <label for="aiShareUsername">按账号名添加成员</label>
+              <div class="row" style="align-items:center;">
+                <input id="aiShareUsername" maxlength="100" autocomplete="off" placeholder="输入对方账号名" style="flex:1;">
+                <button class="btn sm" type="button" id="aiShareAddBtn">添加</button>
+              </div>
+            </div>
+            <div style="margin-top:12px;">
+              <div style="font-weight:600;font-size:13px;margin-bottom:4px;">共享成员</div>
+              <div id="aiShareMembers"><p class="muted" style="font-size:12px;margin:4px 0;">暂无成员</p></div>
+            </div>
+          </div>
+          <p id="aiShareEmptyHint" class="muted" style="display:none;font-size:12px;margin:4px 0;">启用 AI 助手后可生成分享链接或按账号名添加成员；家人分享 AI 给您后，加入即可在此看到退出入口。</p>
+        </div>
         <style>
           /* 模型行：输入框自适应，获取模型按钮紧贴右侧；窄屏不挤压输入 */
           .ai-model-row { display: flex; gap: 8px; align-items: stretch; margin-bottom: 12px; }

@@ -4470,6 +4470,7 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
       var d = await api('/api/ai/settings', { method: 'PUT', body: body });
       keyEl.value = '';
       applySettings(d.settings, true);
+      if (window.__aiShareRefresh) window.__aiShareRefresh();
       showMsg(msg, 'AI 服务配置已保存', true);
     } catch (err) {
       showMsg(msg, err.message || 'AI 配置保存失败', false);
@@ -4486,6 +4487,7 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
     try {
       var d = await api('/api/ai/settings/enabled', { method: 'PUT', body: { enabled: next } });
       applySettings(d.settings, false);
+      if (window.__aiShareRefresh) window.__aiShareRefresh();
       showMsg(msg, next ? 'AI 已启用' : 'AI 已关闭', true);
       if (next) showToast('AI 已启用，刷新页面后显示全局 AI 入口', true);
       else showToast('AI 已关闭，当前页面的 AI 入口已隐藏', true);
@@ -4506,6 +4508,7 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
         var d = await api('/api/ai/settings/key', { method: 'DELETE' });
         keyEl.value = '';
         applySettings(d.settings, false);
+        if (window.__aiShareRefresh) window.__aiShareRefresh();
         showMsg(msg, 'API Key 已删除，AI 已关闭；Base URL 和模型已保留', true);
       } catch (err) {
         showMsg(msg, err.message || 'Key 删除失败', false);
@@ -4644,6 +4647,217 @@ document.getElementById('nickForm').addEventListener('submit', async function(e)
 
   modelsBtn.addEventListener('click', fetchModels);
   load();
+})();
+
+// ===== AI 能力共享：分享链接 / 按账号名添加 / 成员退出 / ?ai-share= 落地 =====
+(function(){
+  var box = document.getElementById('aiShareBox');
+  if (!box) return;
+  var statusEl = document.getElementById('aiShareStatus');
+  var sharedByBox = document.getElementById('aiShareSharedBy');
+  var sharedByText = document.getElementById('aiShareSharedByText');
+  var leaveBtn = document.getElementById('aiShareLeaveBtn');
+  var ownerBox = document.getElementById('aiShareOwner');
+  var linkEmpty = document.getElementById('aiShareLinkEmpty');
+  var linkBox = document.getElementById('aiShareLinkBox');
+  var linkInput = document.getElementById('aiShareLinkInput');
+  var createBtn = document.getElementById('aiShareCreateBtn');
+  var copyBtn = document.getElementById('aiShareCopyBtn');
+  var resetBtn = document.getElementById('aiShareResetBtn');
+  var revokeBtn = document.getElementById('aiShareRevokeBtn');
+  var usernameEl = document.getElementById('aiShareUsername');
+  var addBtn = document.getElementById('aiShareAddBtn');
+  var membersEl = document.getElementById('aiShareMembers');
+  var emptyHint = document.getElementById('aiShareEmptyHint');
+  var state = { own_enabled: false, invite: null, members: [], shared_by: null };
+  var shareBusy = false;
+  var shareButtons = [createBtn, copyBtn, resetBtn, revokeBtn, addBtn, leaveBtn];
+
+  function setShareStatus(text, isError) {
+    statusEl.textContent = text || '';
+    statusEl.style.color = isError ? 'var(--danger)' : '';
+  }
+  function setShareBusy(next) {
+    shareBusy = next;
+    shareButtons.forEach(function(btn){ if (btn) btn.disabled = !!next; });
+  }
+  function renderMembers() {
+    var members = state.members || [];
+    if (!members.length) {
+      membersEl.innerHTML = '<p class="muted" style="font-size:12px;margin:4px 0;">暂无成员</p>';
+      return;
+    }
+    membersEl.innerHTML = members.map(function(m){
+      var label = (m.nickname || m.username || '') + '（' + (m.username || '') + '）';
+      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--border);">'
+        + '<span style="font-size:13px;overflow-wrap:anywhere;">' + esc(label) + '</span>'
+        + '<button class="btn sm danger" type="button" data-ai-share-remove="' + esc(m.id) + '">移除</button>'
+        + '</div>';
+    }).join('');
+  }
+  function renderShare() {
+    var shared = state.shared_by;
+    var own = !!state.own_enabled;
+    if (shared && shared.name) {
+      sharedByBox.style.display = '';
+      var text = 'AI 由「' + shared.name + '」共享，无需自己配置 Key 即可使用 AI；下方自己的 BYOK 表单仍可照常填写（想自己配也行）。';
+      if (own) text += '你已启用自己的 AI，将优先使用自己的。';
+      sharedByText.textContent = text;
+    } else {
+      sharedByBox.style.display = 'none';
+      sharedByText.textContent = '';
+    }
+    ownerBox.style.display = own ? '' : 'none';
+    emptyHint.style.display = (!own && !shared) ? '' : 'none';
+    if (!own) return;
+    var inv = state.invite;
+    if (inv && inv.link) {
+      linkEmpty.style.display = 'none';
+      linkBox.style.display = '';
+      linkInput.value = inv.link;
+    } else {
+      linkEmpty.style.display = '';
+      linkBox.style.display = 'none';
+      linkInput.value = '';
+    }
+    renderMembers();
+  }
+  async function loadAiShare() {
+    setShareStatus('正在读取 AI 共享…', false);
+    try {
+      var d = await api('/api/ai/share', { silent: true });
+      state.own_enabled = !!d.own_enabled;
+      state.invite = d.invite || null;
+      state.members = Array.isArray(d.members) ? d.members : [];
+      state.shared_by = d.shared_by || null;
+      setShareStatus('', false);
+      renderShare();
+    } catch (err) {
+      setShareStatus(err.message || 'AI 共享信息读取失败', true);
+    }
+  }
+  window.__aiShareRefresh = loadAiShare;
+
+  createBtn.addEventListener('click', async function(){
+    if (shareBusy) return;
+    setShareBusy(true);
+    try {
+      await api('/api/ai/share/invite', { method: 'POST' });
+      showMsg(msg, '分享链接已生成', true);
+      await loadAiShare();
+    } catch (err) {
+      showMsg(msg, err.message || '生成分享链接失败', false);
+    } finally {
+      setShareBusy(false);
+    }
+  });
+  copyBtn.addEventListener('click', function(){
+    var link = linkInput.value || (state.invite && state.invite.link) || '';
+    if (!link) { showMsg(msg, '请先生成分享链接', false); return; }
+    var done = function(){ showMsg(msg, '已复制分享链接', true); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(done, function(){ dsFallbackCopy(link, done); });
+        return;
+      }
+    } catch (e) {}
+    dsFallbackCopy(link, done);
+  });
+  resetBtn.addEventListener('click', function(){
+    confirmModal('重置分享链接', '重置后旧链接立即失效（已加入的成员不受影响）。确认？', async function(){
+      try {
+        await api('/api/ai/share/invite/reset', { method: 'POST' });
+        showMsg(msg, '分享链接已重置，旧链接已失效', true);
+        await loadAiShare();
+      } catch (err) { alertModal(err.message || '重置失败', { ok: false }); }
+    });
+  });
+  revokeBtn.addEventListener('click', function(){
+    confirmModal('撤销 AI 分享', '撤销后旧链接立即失效，且已加入的全部成员将被移出（不影响任何人的数据）。确认？', async function(){
+      try {
+        await api('/api/ai/share/invite/revoke', { method: 'POST' });
+        showMsg(msg, 'AI 分享已撤销', true);
+        await loadAiShare();
+      } catch (err) { alertModal(err.message || '撤销失败', { ok: false }); }
+    });
+  });
+  async function doAddMember() {
+    if (shareBusy) return;
+    var username = (usernameEl.value || '').trim();
+    if (!username) { showMsg(msg, '请输入对方账号名', false); return; }
+    setShareBusy(true);
+    try {
+      var r = await api('/api/ai/share/members', { method: 'POST', body: { username: username } });
+      usernameEl.value = '';
+      showMsg(msg, r.message || '已添加成员', true);
+      await loadAiShare();
+    } catch (err) {
+      showMsg(msg, err.message || '添加失败', false);
+    } finally {
+      setShareBusy(false);
+    }
+  }
+  addBtn.addEventListener('click', doAddMember);
+  usernameEl.addEventListener('keydown', function(e){
+    if (e.key === 'Enter') { e.preventDefault(); doAddMember(); }
+  });
+  membersEl.addEventListener('click', function(e){
+    var target = e.target && e.target.closest ? e.target.closest('[data-ai-share-remove]') : null;
+    if (!target) return;
+    var id = target.getAttribute('data-ai-share-remove');
+    if (!id) return;
+    confirmModal('移除成员', '确定把该成员移出 AI 共享？', async function(){
+      try {
+        await api('/api/ai/share/members/' + encodeURIComponent(id), { method: 'DELETE' });
+        showMsg(msg, '已移出该成员', true);
+        await loadAiShare();
+      } catch (err) { alertModal(err.message || '移除失败', { ok: false }); }
+    });
+  });
+  leaveBtn.addEventListener('click', function(){
+    var shared = state.shared_by;
+    if (!shared || !shared.member_id) return;
+    confirmModal('退出 AI 共享', '退出后你将不再使用对方共享的 AI（可凭原链接重新加入）。确认？', async function(){
+      try {
+        await api('/api/ai/share/members/' + encodeURIComponent(shared.member_id), { method: 'DELETE' });
+        showMsg(msg, '已退出 AI 共享', true);
+        await loadAiShare();
+      } catch (err) { alertModal(err.message || '退出失败', { ok: false }); }
+    });
+  });
+
+  function clearAiShareParam() {
+    try {
+      var u = new URL(location.href);
+      u.searchParams.delete('ai-share');
+      history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
+    } catch (e) {}
+  }
+  async function doJoinShare(code) {
+    try {
+      var r = await api('/api/ai/share/join', { method: 'POST', body: { code: code } });
+      try { sessionStorage.setItem('aiShareJoinedToast', r.message || '已加入 AI 共享'); } catch (e) {}
+      clearAiShareParam();
+      // 重新加载以刷新服务端直出的全局 AI 入口与共享面板；提示经 sessionStorage 跨刷新保留
+      location.reload();
+    } catch (err) {
+      showMsg(msg, err.message || '加入 AI 共享失败', false);
+      clearAiShareParam();
+      await loadAiShare();
+    }
+  }
+
+  try {
+    var joinedToast = sessionStorage.getItem('aiShareJoinedToast');
+    if (joinedToast) {
+      sessionStorage.removeItem('aiShareJoinedToast');
+      showToast(joinedToast, true);
+    }
+  } catch (e) {}
+  var joinCode = '';
+  try { joinCode = (new URLSearchParams(location.search).get('ai-share') || '').trim(); } catch (e) {}
+  if (joinCode) doJoinShare(joinCode);
+  else loadAiShare();
 })();
 
 // 设置页分段 tab：账号 / 偏好 / AI / 勉励 / 共享（复用 adm-tabs/adm-pane 样式，本页仅此一组）
