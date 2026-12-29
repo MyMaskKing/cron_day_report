@@ -2840,15 +2840,15 @@ function createD1Adapter(env) {
           "UPDATE ai_share_members SET revoked_at = datetime('now') WHERE id = ? AND revoked_at IS NULL"
         ).bind(id).run();
       },
-      // 成员的有效共享来源：成员关系与邀请均未撤销；多条时取最新加入的一条
+      // 成员的有效共享来源：只看成员关系是否未撤销（按账号名添加的成员没有邀请行也可生效；
+      // 撤销邀请时 revokeInvite 已批量软撤销该分享者全部成员）；多条时取最新加入的一条
       async findActiveMembership(memberUserId) {
         return await db.prepare(
           `SELECT m.id AS member_id, m.owner_user_id, m.joined_at,
                   u.username AS owner_username, u.nickname AS owner_nickname
            FROM ai_share_members m
-           JOIN ai_share_invites i ON i.owner_user_id = m.owner_user_id
            JOIN users u ON u.id = m.owner_user_id
-           WHERE m.member_user_id = ? AND m.revoked_at IS NULL AND i.revoked_at IS NULL
+           WHERE m.member_user_id = ? AND m.revoked_at IS NULL
            ORDER BY m.id DESC LIMIT 1`
         ).bind(memberUserId).first();
       }
